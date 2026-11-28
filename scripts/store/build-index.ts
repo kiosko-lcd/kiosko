@@ -302,6 +302,8 @@ async function main(): Promise<void> {
           problems.push(`its npm package (${latest}) predates kiosko-manifest.json: read from its repository (${fromRepo.version})`);
         }
       }
+      // Where an official plugin is useful, said by Kiosko until its package says it (official.ts).
+      if (manifest && o?.markets && !manifest.markets) manifest = { ...manifest, markets: o.markets };
       if (manifest) problems.push(...manifestProblems(manifest, { id, version: source === 'repository' ? manifest.version : latest, schema: manifestSchema }));
       // Official plugins' widgets are painted by the gallery, in every language; anything else comes from the package.
       const pictures = manifest ? copyPictures(id, latest, o ? { ...manifest, widgets: manifest.widgets.filter((w) => !shotsOfGallery[w.type]) } : manifest, now.pictures) : { shots: {}, posters: {}, videos: {} };

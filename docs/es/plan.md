@@ -725,7 +725,7 @@ Lo que cambia en el camino:
       LibreHardwareMonitor en Windows (por su servidor web o WMI): RPM,
       temperatura del líquido, curvas.
     - Encaja con el punto 21: al abrir un juego, la página de juego.
-20. **Precio de la luz por horas** (España, PVPC). Red Eléctrica publica el
+20. **Precio de la luz por horas** (España, PVPC). *Hecho* (2026-11-28): `kiosko-plugin-electricity` 0.1.1, plugin opcional, marcado en la tienda como «solo útil en España». Red Eléctrica publica el
     precio de cada hora del día y, hacia las 20:30, el de mañana: API de
     REData o ESIOS, gratis (ESIOS pide un token gratuito).
     - *Widgets*: el precio de ahora frente al del día (barato, normal, caro
@@ -1033,7 +1033,7 @@ Lo que cambia en el camino:
       API compatible) no se anuncia ni se documenta: en la web se ofrece lo
       que está disponible donde se lee.
 
-30. **Tu conexión** (`kiosko-plugin-network`). La red es lo primero que se
+30. **Tu conexión** (`kiosko-plugin-network`). *Hecho* (2026-11-28): `kiosko-plugin-network` 0.1.1, plugin opcional. La red es lo primero que se
     culpa y lo último que se mira:
     - *Qué*: latencia y jitter a varios destinos (el router, un DNS público,
       tus servidores) en una gráfica de minutos, pérdida de paquetes, un
@@ -1093,7 +1093,7 @@ Lo que cambia en el camino:
       onda u osciloscopio, con caída suave; en silencio, se apaga.
     - *A tener en cuenta*: solo se analiza en memoria, nunca se graba ni
       se envía; el CPU que cuesta, dicho antes de usarlo (punto 26).
-35. **Relojes con gracia** (`kiosko-plugin-clocks`): para paneles pequeños o
+35. **Relojes con gracia** (`kiosko-plugin-clocks`). *Hecho* (2026-11-28): `kiosko-plugin-clocks` 0.1.0, plugin opcional. Es para paneles pequeños o
     cuadrados y para los ratos sin nada que mirar. Reloj de palabras (en
     cada idioma: «son las tres y cuarto», 三點十五分), binario, tubos Nixie,
     reloj de arena que se vacía con la jornada laboral y el Juego de la Vida
@@ -1112,7 +1112,7 @@ Lo que cambia en el camino:
       completa solo con niveles altos de verdad.
     - *A tener en cuenta*: el Bluetooth en Windows y macOS pide permisos y
       va distinto que en Linux (BlueZ); empezar por Linux y ESPHome.
-37. **El planeta ahora** (`kiosko-plugin-world`):
+37. **El planeta ahora** (`kiosko-plugin-world`). *Hecho* (2026-11-28): `kiosko-plugin-world` 0.1.1, plugin opcional (también Meteosat, de EUMETSAT):
     - *Qué*: un mapa del mundo con la línea del día y la noche moviéndose,
       las ciudades de tu equipo con su hora y si están en horario laboral,
       y la Tierra entera vista por satélite, renovada cada 10 minutos.
@@ -1139,7 +1139,7 @@ Lo que cambia en el camino:
       una opción para no mostrar nada que no quieras en pantalla (solo
       progreso, sin imagen).
 
-39. **El problema de ajedrez del día** (`kiosko-plugin-chess`). Un interludio
+39. **El problema de ajedrez del día** (`kiosko-plugin-chess`). *Hecho* (2026-11-28): `kiosko-plugin-chess` 0.1.1, plugin opcional. Un interludio
     que se juega (`input: true`, como Doom) desde la página Jugar:
     - *Qué*: el problema del día de **Lichess** en el tablero, que resuelves
       con el mando o el teclado (cursor y casilla); al acertar, la jugada
@@ -1219,7 +1219,7 @@ Lo que cambia en el camino:
     - *De dónde*: **EventStreams** de Wikimedia (flujo público) y los eventos públicos de **GitHub**.
     - *A tener en cuenta*: solo dibujo de lo que llega, sin guardar nada; con un límite de eventos por segundo.
 
-53. **Una obra del día** (`kiosko-plugin-art`):
+53. **Una obra del día** (`kiosko-plugin-art`). *Hecho* (2026-11-28): `kiosko-plugin-art` 0.1.2, plugin opcional:
     - *Qué*: un cuadro o una fotografía de dominio público de un gran museo, con autor, año y museo, encajada a la forma del panel (recorte inteligente en barras largas, completa en cuadradas); también como interludio.
     - *De dónde*: Open Access del **Met**, **Art Institute of Chicago** (IIIF), **Rijksmuseum**; en Taiwán, los datos abiertos del **Museo del Palacio Nacional**. Sin clave salvo Rijksmuseum.
     - *A tener en cuenta*: solo obras de dominio público o CC0, y el crédito siempre en pantalla.

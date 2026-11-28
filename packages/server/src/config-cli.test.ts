@@ -94,6 +94,8 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'logs/kubernetes': { context: 'network', bin: 'exec' },
   'logs/loki': { url: 'network' },
   'hazards/alerts': { 'customFeeds[]': ['network', 'path'] },
+  'network/connection': { targets: 'network', blockerUrl: 'network' },
+  'runners/runners': { dockerHost: 'network', configToml: 'path', gitlabUrl: 'network', githubApi: 'network', metricsUrl: 'network' },
 };
 
 test('the plugins mark every option that runs programs, contacts hosts or reads paths', () => {

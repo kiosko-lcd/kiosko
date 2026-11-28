@@ -441,6 +441,13 @@ Some official plugins are **optional**: they don't come with Kiosko, and the
 | [hazards](https://github.com/kiosko-lcd/kiosko-plugin-hazards) | official warnings (NWS, tsunami.gov, CWA, AEMET, Meteoalarm, GDACS) as full-screen alerts on every panel; informational, not a substitute for official alerts |
 | [batteries](https://github.com/kiosko-lcd/kiosko-plugin-batteries) | the battery of your Bluetooth headphones, mouse, keyboard, controller, laptop and phone, with a warning before one runs out (UPower/BlueZ, Windows, macOS, KDE Connect) |
 | [switchbot](https://github.com/kiosko-lcd/kiosko-plugin-switchbot) | SwitchBot thermometers, door and presence sensors heard straight from the computer's Bluetooth (no hub, account or Home Assistant), with an alert for a door left open (Linux) |
+| [electricity](https://github.com/kiosko-lcd/kiosko-plugin-electricity) | the electricity price by the hour: now against the rest of the day, today's and tomorrow's bars, the cheapest hours for the washing machine (Spain's PVPC, from Red Eléctrica, no key; only useful in Spain for now) |
+| [network](https://github.com/kiosko-lcd/kiosko-plugin-network) | your connection: latency, jitter and loss to the router and public DNS, Wi-Fi signal, public IP, an occasional speed test, and what Pi-hole or AdGuard Home blocked |
+| [clocks](https://github.com/kiosko-lcd/kiosko-plugin-clocks) | clocks with grace: the time in words in every language, binary, Nixie tubes, a workday hourglass and the Game of Life drawing the time; nothing external |
+| [art](https://github.com/kiosko-lcd/kiosko-plugin-art) | a public-domain work of art a day from The Met, the Art Institute of Chicago, the Rijksmuseum or the National Palace Museum, fitted to the tile, credit always on screen; also as an interlude |
+| [runners](https://github.com/kiosko-lcd/kiosko-plugin-runners) | your CI runners: the GitLab runner container and its jobs, what its cache volumes cost on disk and when the disk runs out, the last cleanup; optionally GitLab's API, GitHub Actions self-hosted runners and the runner's metrics (read-only) |
+| [chess](https://github.com/kiosko-lcd/kiosko-plugin-chess) | Lichess's daily puzzle, played on the panel from the Play page; your puzzle rating and the correspondence games waiting for your move, with a token |
+| [world](https://github.com/kiosko-lcd/kiosko-plugin-world) | the planet now: the day and night line on a world map, your team's cities and working hours, and the whole Earth by satellite (GOES, Meteosat, Himawari) |
 
 Every official widget, painted with its sample data: run `kiosko gallery`
 (published to GitHub Pages by the `Gallery` workflow, together with the
