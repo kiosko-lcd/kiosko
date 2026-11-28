@@ -1,0 +1,124 @@
+# Neuigkeiten in Kiosko
+
+Die letzten Versionen, die neueste zuerst: was dir auffallen wird und was du
+dafür tun musst. Aktualisiere mit `npm install -g kiosko` (oder mit dem
+Windows-Installer von der
+[Release-Seite](https://github.com/kiosko-lcd/kiosko/releases)) und starte
+Kiosko neu. Aktualisierte Plugins kommen über **Plugins** im Editor. Die
+vollständige Liste mit jeder Korrektur steht in
+[CHANGELOG.md](../../CHANGELOG.md) (auf Englisch).
+
+Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
+„Auf dem Rechner des Autors“ heißt: eine echte Linux-Installation mit drei
+USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
+anders aus.
+
+## 0.2.16: halb so viel Speicher
+
+- **Etwa halb so viel Speicher.** Unter Linux stellt Kiosko beim Start die
+  Speicherverwaltung des Systems jetzt selbst für sich ein. Auf dem Rechner
+  des Autors ging es von etwa 1,1 GB auf etwa 0,55 GB, bei gleicher
+  CPU-Last. Nichts einzurichten; `KIOSKO_MALLOC=system` schaltet es ab.
+- **Bildschirme mit eigenem Thread lassen alte Bilder los**, die nichts mehr
+  zeigt (ein Regenradar schickt alle 10 Minuten ein neues).
+- **News 0.3.2**: Nachrichtenfotos erscheinen jetzt auch auf Bildschirmen,
+  die in einem eigenen Thread malen, und das Plugin hält weniger im
+  Speicher.
+
+## 0.2.15: jeder Browser als Bildschirm
+
+- **Ein altes Tablet oder Handy als Bildschirm.** Schalte im Editor
+  **Netzwerk-Bildschirme** ein, öffne auf dem Tablet die angezeigte Adresse
+  (oder scanne den QR-Code) und gib den Code ein, den das Tablet zeigt. Das
+  Bild passt sich dem Gerät an und dreht sich mit, und nach einem Neuladen
+  oder einem WLAN-Abbruch kommt es von selbst zurück. Siehe
+  [Browser-Bildschirme](browser-screens.md). Experimentell.
+- **Kacheln überspringen Widgets, die nichts zu zeigen haben.** Wechseln sich
+  mehrere Widgets in einer Kachel ab, gibt eines, das leer ist, noch lädt
+  oder fehlschlägt, seine Runde ab. So siehst du kein „lädt“ und keinen
+  Fehler mehr, während ein anderes Widget etwas zu zeigen hat. Jedes Widget
+  hat eine neue Einstellung, **Wenn es nichts anzuzeigen hat**: „Runde
+  abgeben“ (Standard), „Ausblenden“ oder „Immer zeigen“.
+- **Weniger CPU.** Bildschirme verwenden ihre Leinwände wieder, es werden
+  viel weniger Hilfsprogramme gestartet (von etwa 30 pro Minute auf 9), und
+  Text wird nach einem Neustart schneller gemalt. Ein Bildschirm, dessen
+  Panel seit einer Minute fehlt, gibt außerdem seinen Thread frei (etwa
+  45 MB). Von 0.2.12 bis 0.2.15 ging Kiosko auf dem Rechner des Autors von
+  **etwa 23 % eines Kerns auf etwa 2 %**.
+- **Kontextregeln können ein bestimmtes Profil einer Quelle lesen**, im
+  Editor unter **Quelle** gewählt.
+- **Niedrige Karten-Kacheln zeigen wieder ihr Widget**: Auf einer Karte von
+  etwa 50 px Höhe oder weniger fällt der Titel weg, wenn er dem Widget keinen
+  Platz ließe.
+- **Sandbox-Modus, für Entwickler.** `kiosko start --sandbox` startet ein
+  Wegwerf-Kiosko, das dein echtes nie berührt und sich nach 2 Stunden selbst
+  beendet. Siehe [Sandbox-Modus](../sandbox.md) (auf Englisch).
+- **Plugin-Updates**: Die meisten offiziellen Plugins sagen Kiosko jetzt,
+  wenn sie nichts zu zeigen haben (agents, art, calendar, chess, electricity,
+  gaming, github, gpu, homeassistant, logs, network, runners, usage, world);
+  system und switchbot brauchen weniger CPU.
+
+## 0.2.14: keine Arbeit für Bilder, die niemand sieht
+
+- Ein Bild, das aussieht wie das, das schon auf dem Panel ist, wird weder
+  kodiert noch gesendet; eine Uhr ohne Sekunden malt einmal pro Minute neu;
+  zwei Kopien desselben Widgets teilen sich eine Abfrage. In einem Test mit
+  der Konfiguration des Autors sank die CPU-Last von 16,9 % auf etwa 10 %
+  eines Kerns, mit denselben Bildern auf den Panels.
+- Der USB-Sender in `contrib/usb-sender` schläft, bis es ein neues Bild
+  gibt: 0,1 % statt 1,7 % eines Kerns auf einem Test-Panel. Installiere ihn
+  nach seiner README neu, um das zu bekommen.
+
+## 0.2.13: Bildschirme pausieren, wenn ihr Panel fehlt
+
+- Ein Bildschirm, dessen Panel ausgesteckt, offline oder ausgeschaltet ist,
+  wird nicht mehr gemalt, und Daten, die nur er braucht, werden nicht mehr
+  abgefragt. Er kommt von selbst zurück, mit einem vollständigen Bild,
+  sobald das Panel wieder da ist.
+- USB-Panels und ESP32-Bildschirme machen das von selbst. Bei einem
+  Bildschirm vom Typ „Bilddatei“ schalte **Pausieren, wenn das Panel
+  ausgesteckt ist** ein und wähle, woran Kiosko es erkennt: an der
+  USB-Seriennummer des Panels (**Seriennummern erkennen** listet sie auf), an
+  einer Herzschlag-Datei des Senders oder an einem Befehl.
+- Mit drei Bildschirmen und nur einem eingesteckten Panel: vorher etwa 22 %
+  eines Kerns, nachher etwa 7 %.
+
+## 0.2.12: Seiten nach Kontext, Quellprofile, JSON-Widgets
+
+- **Seiten, die von selbst kommen**, während ein Programm läuft, wenn ein
+  Wert eine Schwelle überschreitet, in einem Zeitfenster oder wenn ein Widget
+  dringend ist. Der Editor sagt, warum eine Seite gerade zu sehen ist. Siehe
+  [Seiten](pages.md).
+- **Quellprofile**: zwei Nachrichtenstapel, getrennte Kalender, mehrere
+  GitHub-, GitLab- oder Home-Assistant-Konten, und jede Kachel zeigt das,
+  das du wählst. Siehe [Datenquellen](data-sources.md).
+- **JSON-Widgets und Push**: Zeige einen Wert, eine Liste oder eine Zeile
+  Text von einer beliebigen JSON-Adresse, oder schicke Daten aus deinen
+  eigenen Skripten, mit einem Token aus **Einstellungen → Push**. Siehe
+  [JSON-Widgets und Push](rest-webhook.md).
+- **ESP32-Bildschirme**: ein Nachtmodus, der die Hintergrundbeleuchtung zu
+  den Stunden deiner Wahl dimmt (Firmware 0.1.4), der Editor bietet
+  Firmware-Updates an (nie automatisch), und ein Web-Installer auf
+  [kioskolcd.dev/flash](https://kioskolcd.dev/flash/) bespielt ein neues
+  Board aus Chrome oder Edge.
+
+**Sieben neue Plugins**, auf npm: Installiere sie über **Plugins → Von npm
+installieren**.
+
+- **art**: jeden Tag ein gemeinfreies Kunstwerk aus vier großen Museen.
+- **chess**: das tägliche Lichess-Rätsel, mit einem Gamecontroller oder der
+  Tastatur zu lösen.
+- **clocks**: die Uhrzeit in Worten, binär, als Nixie-Röhren, eine Sanduhr
+  für deinen Arbeitstag und das Spiel des Lebens, das die Uhrzeit zeichnet.
+- **electricity**: der Strompreis pro Stunde und die günstigsten Stunden
+  (vorerst der spanische PVPC-Tarif).
+- **network**: Latenz, Paketverlust, WLAN, öffentliche IP, Pi-hole oder
+  AdGuard Home, und ein Alarm, wenn die Verbindung abbricht.
+- **runners**: deine CI-Runner, ihre Jobs und wie viel Platte ihre Caches
+  belegen.
+- **world**: Tag und Nacht auf einer Weltkarte, die Städte deines Teams und
+  die Erde aus Sicht der Wettersatelliten.
+
+**Aktualisierte Plugins**: calendar 0.4.0 bringt **Deine Woche in
+Terminen**; news, calendar, github, gitlab und homeassistant können
+Quellprofile; news bekommt einen Themenfilter pro Kachel.

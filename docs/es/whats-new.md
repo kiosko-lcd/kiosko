@@ -1,0 +1,120 @@
+# Novedades de Kiosko
+
+Las últimas versiones, de la más nueva a la más antigua: lo que vas a notar y
+qué hacer para tenerlo. Actualiza con `npm install -g kiosko` (o con el
+instalador de Windows de la
+[página de versiones](https://github.com/kiosko-lcd/kiosko/releases)) y
+reinicia Kiosko. Los plugins actualizados llegan desde **Plugins** en el
+editor. La lista completa, con cada arreglo, está en
+[CHANGELOG.md](../../CHANGELOG.md) (en inglés).
+
+Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
+equipo del autor» quiere decir una instalación real en Linux con tres paneles
+USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
+
+## 0.2.16: la mitad de memoria
+
+- **Más o menos la mitad de memoria.** En Linux, Kiosko ajusta ahora para sí
+  el gestor de memoria del sistema al arrancar. En el equipo del autor pasó de
+  unos 1,1 GB a unos 0,55 GB, con el mismo uso de CPU. No hay nada que
+  configurar; `KIOSKO_MALLOC=system` lo desactiva.
+- **Las pantallas con hilo propio sueltan las imágenes viejas** que ya no
+  muestra nada (un radar de lluvia manda una nueva cada 10 minutos).
+- **News 0.3.2**: las fotos de las noticias aparecen por fin en las
+  pantallas que pintan en su propio hilo, y el plugin guarda menos en
+  memoria.
+
+## 0.2.15: cualquier navegador como pantalla
+
+- **Una tableta o un móvil viejo como pantalla.** Enciende **Pantallas por
+  la red** en el editor, abre en la tableta la dirección que te da (o escanea
+  su código QR) y escribe el código que enseña la tableta. La imagen se
+  ajusta al aparato y gira con él, y vuelve sola tras recargar la página o
+  perder la Wi-Fi. Mira [Pantallas en navegador](browser-screens.md).
+  Experimental.
+- **Las teselas se saltan los widgets que no tienen nada que mostrar.**
+  Cuando varios widgets se turnan en una tesela, el que está vacío, cargando
+  o fallando cede su turno, así que ya no ves «cargando» ni un error mientras
+  otro widget tiene algo que enseñar. Cada widget tiene una opción nueva,
+  **Cuando no tenga nada que mostrar**: «Ceder el turno» (por defecto),
+  «Ocultar» o «Mostrar siempre».
+- **Menos CPU.** Las pantallas reutilizan sus lienzos, se arrancan muchos
+  menos programas auxiliares (de unos 30 por minuto a 9) y el texto se pinta
+  antes tras un reinicio. Una pantalla cuyo panel lleva un minuto sin estar
+  libera además su hilo (unos 45 MB). De la 0.2.12 a la 0.2.15, Kiosko en el
+  equipo del autor pasó de **un 23 % de un núcleo a un 2 %**, más o menos.
+- **Las reglas de contexto pueden leer un perfil concreto de una fuente**,
+  que se elige en el editor bajo **Fuente**.
+- **Las teselas de tarjeta bajas vuelven a mostrar su widget**: en una
+  tarjeta de unos 50 px de alto o menos, el título se quita cuando no dejaría
+  sitio al widget.
+- **Modo sandbox, para desarrolladores.** `kiosko start --sandbox` arranca un
+  Kiosko de usar y tirar que nunca toca el tuyo de verdad y que se para solo
+  a las 2 horas. Mira [Modo sandbox](../sandbox.md) (en inglés).
+- **Plugins actualizados**: casi todos los plugins oficiales avisan ahora a
+  Kiosko cuando no tienen nada que mostrar (agents, art, calendar, chess,
+  electricity, gaming, github, gpu, homeassistant, logs, network, runners,
+  usage, world); system y switchbot gastan menos CPU.
+
+## 0.2.14: nada de trabajo para imágenes que nadie ve
+
+- Una imagen igual a la que ya está en el panel ya no se codifica ni se
+  envía; un reloj sin segundos se repinta una vez por minuto; dos copias del
+  mismo widget comparten una sola consulta. En una prueba con la
+  configuración del autor, la CPU bajó de un 16,9 % a cerca de un 10 % de un
+  núcleo, con las mismas imágenes en los paneles.
+- El emisor USB de `contrib/usb-sender` duerme hasta que hay una imagen
+  nueva: de un 1,7 % a un 0,1 % de un núcleo en un panel de prueba. Vuelve a
+  instalarlo como dice su README para tenerlo.
+
+## 0.2.13: las pantallas se pausan cuando falta su panel
+
+- Una pantalla cuyo panel está desenchufado, desconectado o apagado ya no se
+  pinta, y los datos que solo ella necesita dejan de pedirse. Vuelve sola,
+  con una imagen completa, cuando regresa el panel.
+- Los paneles USB y las pantallas ESP32 lo hacen solos. En una pantalla
+  «Fichero de frame», enciende **Pausar cuando su panel esté desenchufado** y
+  elige cómo lo sabe Kiosko: el número de serie USB del panel (**Detectar
+  números de serie** los lista), un archivo de latido del emisor o un
+  comando.
+- Con tres pantallas y un solo panel enchufado: cerca de un 22 % de un
+  núcleo antes, cerca de un 7 % después.
+
+## 0.2.12: páginas según el contexto, perfiles de fuentes, widgets JSON
+
+- **Páginas que salen solas** mientras corre un programa, cuando un valor
+  pasa de un umbral, en una franja horaria o cuando un widget es urgente. El
+  editor dice por qué está una página en pantalla. Mira [Páginas](pages.md).
+- **Perfiles de fuentes**: dos mazos de noticias, calendarios separados,
+  varias cuentas de GitHub, GitLab o Home Assistant, y cada tesela muestra el
+  que elijas. Mira [Fuentes de datos](data-sources.md).
+- **Widgets JSON y push**: muestra un valor, una lista o una línea de texto
+  de cualquier dirección JSON, o manda datos desde tus propios scripts con un
+  token de **Ajustes → Push**. Mira [Widgets JSON y push](rest-webhook.md).
+- **Pantallas ESP32**: un modo noche que baja la retroiluminación en las
+  horas que elijas (firmware 0.1.4), el editor ofrece las actualizaciones de
+  firmware (nunca automáticas) y un instalador web en
+  [kioskolcd.dev/flash](https://kioskolcd.dev/flash/) graba una placa nueva
+  desde Chrome o Edge.
+
+**Siete plugins nuevos**, en npm: instálalos desde **Plugins → Instalar desde
+npm**.
+
+- **art**: una obra de arte de dominio público cada día, de cuatro grandes
+  museos.
+- **chess**: el problema diario de Lichess, para resolver con un mando o el
+  teclado.
+- **clocks**: la hora en palabras, en binario, con tubos Nixie, un reloj de
+  arena para tu jornada y el Juego de la vida dibujando la hora.
+- **electricity**: el precio de la luz por horas y las horas más baratas
+  (de momento, la tarifa PVPC de España).
+- **network**: latencia, pérdida de paquetes, Wi-Fi, IP pública, Pi-hole o
+  AdGuard Home, y un aviso cuando se cae la conexión.
+- **runners**: tus runners de CI, sus trabajos y cuánto disco ocupan sus
+  cachés.
+- **world**: el día y la noche en un mapa del mundo, las ciudades de tu
+  equipo y la Tierra vista desde los satélites meteorológicos.
+
+**Plugins actualizados**: calendar 0.4.0 trae **Tu semana en reuniones**;
+news, calendar, github, gitlab y homeassistant admiten perfiles de fuentes;
+news añade un filtro de temas por tesela.
