@@ -60,6 +60,14 @@ namespaces or constructor parameter properties), ESM only, `.ts` extensions
 in imports, comments in English, user-facing texts in every language Kiosko
 speaks (see Translations).
 
+**Releases.** A version bump also adds its section to `CHANGELOG.md` (for
+users: what they will notice, with the numbers the PRs measured) and to
+`docs/whats-new.md` and its four translations, the site's "What's new" page;
+`packages/web/landing/docs.test.ts` fails until both name the version. The
+GitHub release of a `v*` tag takes its notes from that section
+(`node scripts/release-notes.mjs <version>` prints them); set the section's
+date when it is published.
+
 ## Translations
 
 Kiosko speaks the languages listed in `packages/sdk/src/languages.ts`:

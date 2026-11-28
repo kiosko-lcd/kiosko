@@ -1,0 +1,239 @@
+# Changelog
+
+What changed in each Kiosko release, written for the people who use it. The
+format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
+Kiosko uses [semantic versioning](https://semver.org/). Plugins have their own
+version numbers; the plugin releases that went out with a Kiosko release are
+listed under it.
+
+The same notes, in five languages, are on the site:
+[kioskolcd.dev/docs/whats-new/](https://kioskolcd.dev/docs/whats-new/).
+
+Most measurements quoted here come from the pull requests that made each
+change, run on copies of a real setup. "On the maintainer's machine" means
+that real Linux setup itself, read before and after updating: three 1920×462
+Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
+about 30 plugins. Your numbers will differ with your screens and widgets.
+
+## [0.2.16] - Unreleased
+
+### Changed
+
+- **Kiosko uses about half the memory.** On Linux (glibc, Node.js 23.11 or
+  newer), `kiosko start` now tunes the system's memory allocator for itself
+  when it starts (same process, so
+  systemd and launchers notice nothing; about half a second more to start).
+  On the maintainer's machine Kiosko went from about 1.1 GB to about 0.55 GB.
+  In a 2-hour test with a copy of that setup: about 855 MB before, 528 MB
+  after, with the same CPU use. If you already set `MALLOC_*` variables or
+  preload another allocator, Kiosko leaves them alone; `KIOSKO_MALLOC=system`
+  turns this off.
+- **Screens that paint in their own thread no longer pile up old pictures.**
+  A thread used to keep the last 256 pictures it had been sent, whether or not
+  anything still showed them; a rain radar, for example, sends a new one every
+  10 minutes, so after a couple of days that could reach about 270 MB. Now a
+  picture is kept only while some widget's data shows it.
+
+### Plugin releases
+
+- **news 0.3.2**: news photos now appear on screens that paint in their own
+  thread (they showed a plain band where the photo goes), and stories no
+  longer keep their feeds' text in memory. Photos are shrunk to fit 1920 px
+  per side and the main process keeps no decoded photos.
+
+## [0.2.15] - 2026-11-27
+
+### Added
+
+- **Any browser can be a screen.** An old tablet or a spare phone on your
+  network can show one Kiosko screen full-screen. Turn on **Network screens**
+  in the editor (off by default), open the address it shows (there is a QR
+  code), and type the 6-digit code the browser displays. The picture follows
+  the device's size and turns when it turns; after a reload or a Wi-Fi drop it
+  reconnects without pairing again. Pictures travel encrypted, only paired
+  browsers get them, and the editor itself stays reachable only from your own
+  computer. Experimental: not yet tried on real old Android WebViews or iPad
+  Safari. See [Browser screens](docs/browser-screens.md).
+- **Sandbox mode, for developers and testers.** `kiosko start --sandbox`
+  runs a throwaway Kiosko that cannot touch your real one: its settings, cache,
+  home folder, temp folder and Frame files all live inside the sandbox; USB
+  panels, Wi-Fi screens and the Home Assistant MQTT link are off unless you
+  allow them; it refuses the real port 7420, and it stops by itself after 2
+  hours (by default). The editor shows a SANDBOX badge. `kiosko sandbox list` and
+  `kiosko sandbox stop` find and stop the ones still running. See
+  [Sandbox mode](docs/sandbox.md).
+- **Context rules can read one profile of a source.** A rule that brings a
+  page up from a source's value (for example, "more than 5 tech stories") can
+  now pick which of the source's profiles it reads. The editor has a
+  **Profile** picker under **Source**.
+
+### Changed
+
+- **Tiles skip widgets with nothing to show.** In a tile with several widgets
+  taking turns, a widget that is empty, still loading or failing now passes
+  its turn to the others, so the tile shows something useful instead of
+  "loading" or an error. If none has anything, the first is shown as before;
+  tiles with a single widget behave exactly as before. Each widget has a new
+  setting, **When it has nothing to show**: "Pass its turn" (the default),
+  "Hide" or "Always show". Turns no longer flicker when a widget comes and
+  goes: whatever comes stays at least half a turn.
+- **Less CPU.** Each screen reuses the same canvases instead of making a new
+  one for every frame (the time spent cleaning up memory fell from 2.4 % to
+  1.1 % of a core); far fewer helper programs are started (about 30 a minute
+  down to about 9); text widgets reuse the letter widths they already measured,
+  so they paint faster after a restart. In a test with a copy of the
+  maintainer's setup, Kiosko went from about 10.4 % to 7.1 % of a core.
+- **A screen whose panel has been gone for a minute gives its thread back.**
+  That frees about 45 MB per screen; when the panel comes back, the first
+  picture takes about a second longer.
+- Together with 0.2.13 and 0.2.14: on the maintainer's machine, Kiosko went
+  from about 23 % of a core (0.2.12, with two of the three panels unplugged)
+  to about 2 % (0.2.15).
+
+### Fixed
+
+- **Short card tiles show their widget again.** On a short card with a title
+  (about 50 px tall or less), the title and padding took the whole height and
+  the widget showed only its name. Now the title is left out when it would
+  leave the widget no room for a line of text. Every other size looks exactly
+  the same.
+- **ESP32 screens no longer report odd round-trip times or drop out when the
+  computer's clock jumps** (for example when the time is set at boot).
+
+### Plugin releases
+
+Most of these teach a widget to say when it has nothing to show, so it passes
+its turn in a shared tile (see above).
+
+- **agents 0.3.1**: the sessions widget is "loading", not "empty", before its
+  source answers.
+- **art 0.1.2**: never shows a box, a cover or a frame instead of a
+  picture (some museum entries are photos of an album's case); the work
+  widget passes its turn until the picture has arrived.
+- **calendar 0.4.1**: the week-load widget passes its turn when there are no
+  working days to show.
+- **chess 0.1.1**, **electricity 0.1.1**, **gaming 0.1.1** (cooling),
+  **github 0.3.1** (while GitHub isn't set up), **gpu 0.2.4** (no GPU),
+  **homeassistant 0.3.1**, **logs 0.1.2**, **network 0.1.1**, **usage 0.3.1**
+  and **world 0.1.1**: their widgets pass their turn when they have nothing to
+  show.
+- **runners 0.1.2**: widgets pass their turn when no runner is set up; a tall
+  tile keeps room for the caches and free disk lines.
+- **switchbot 0.1.2**: asks Bluetooth once per scan instead of every 2 seconds
+  (less CPU).
+- **system 0.2.3**: the health widget checks for failed services every 3
+  minutes instead of on every refresh (less CPU).
+
+## [0.2.14] - 2026-11-27
+
+### Changed
+
+- **No work for frames nobody will see.** A frame that looks the same as the
+  one the panel already shows is no longer encoded or sent at all; a clock
+  without seconds repaints once a minute instead of every second; and two
+  copies of the same widget with the same options now share one fetch. In a
+  test with a copy of the maintainer's setup, Kiosko went from 16.9 % to about
+  10 % of a core, with exactly the same pictures on the panels. The news
+  screen, for example, went from 63 encoded frames a minute (of which only 5
+  were new) to 5.5.
+- **The USB sender in `contrib/usb-sender` sleeps until there is a new
+  frame.** It used to check the frame file 200 times a second. On a test
+  panel its CPU went from 1.7 % to 0.1 % of a core, and a new frame reaches
+  the panel sooner (about 0.4 ms instead of 2.9 ms). Reinstall it with the
+  `install` line in its README to get this.
+
+## [0.2.13] - 2026-11-27
+
+### Added
+
+- **Screens pause when their panel isn't there.** A screen whose panel is
+  unplugged, offline or switched off is no longer painted, encoded or sent,
+  and the data only it needs stops being fetched. It resumes by itself, with
+  a fresh full picture, the moment the panel is back. This works on its own
+  for USB panels and ESP32 Wi-Fi screens; a Frame file screen gets a new
+  option, **Pause when its panel is unplugged**, which watches the USB device
+  (by its serial), a heartbeat file the sender touches, or a command you give.
+  The editor shows «Panel disconnected · paused (saving CPU)», and
+  **Detect serials** lists the USB panels plugged in. With three screens and
+  only one panel plugged in, Kiosko went from about 22 % to about 7 % of a
+  core in testing.
+- `kiosko doctor` shows whether each Frame file screen's panel is present.
+- The USB sender in `contrib/usb-sender` touches a heartbeat file while its
+  panel is connected, so Kiosko can tell when it isn't.
+
+## [0.2.12] - 2026-11-27
+
+### Added
+
+- **Pages that come up by context.** A page can now come to the screen by
+  itself when a program is running (a game, for example), when a source's
+  value crosses a threshold, during a time window, or when one of its widgets
+  is urgent, and go away again afterwards. Rules have priorities and a short
+  hold so pages don't flicker; the editor shows why a page is on screen
+  ("fixed by: game open (steam)"). Configs without rules rotate exactly as
+  before. See [Pages](docs/pages.md).
+- **Source profiles.** A data source can now run several configurations side
+  by side: two news decks with different feeds, separate calendars, several
+  GitHub or GitLab accounts, several Home Assistant homes. Each tile picks the
+  profile it shows; **Settings → Data sources** shows them as tabs. See
+  [Data sources](docs/data-sources.md).
+- **JSON widgets and pushes from your own scripts.** New widgets show a value
+  (with thresholds and a history curve), a list or a line of text from any
+  JSON address, without writing a plugin. Or push data from a script, a cron
+  job or a home-automation tool with `POST /api/push/<name>` and a token you
+  create in **Settings → Push**. See [JSON widgets and push](docs/rest-webhook.md).
+- **Night mode for ESP32 screens.** Each Wi-Fi screen can dim its backlight
+  during the hours you choose, and the backlight goes off while Kiosko shows
+  the screen black (switched off, asleep or disabled). Alerts always light it.
+  Needs the screen's firmware 0.1.4.
+- **Firmware updates offered from the editor.** When a newer firmware is
+  available for an ESP32 screen, its card offers **Update firmware to …**. It
+  downloads the image from Kiosko's GitHub release, checks it, and updates
+  the screen over Wi-Fi. It is never automatic.
+- **Web installer for ESP32 screens** at
+  [kioskolcd.dev/flash](https://kioskolcd.dev/flash/), in five languages:
+  flash a new board from Chrome or Edge over USB, nothing to install.
+
+### Plugin releases
+
+New plugins, on npm (install them in **Plugins → Install from npm**):
+
+- **art 0.1.0**: a public-domain work of art of the day from The Met, the Art
+  Institute of Chicago, the Rijksmuseum or Taiwan's National Palace Museum,
+  fitted to the tile, always with its title, artist, museum and credit. No
+  keys.
+- **chess 0.1.0**: the Lichess daily puzzle, solved from Kiosko's Play page
+  with a game controller or the keyboard; with a Lichess token, your puzzle
+  rating and the games waiting for your move.
+- **clocks 0.1.0**: the time in words in five languages, a binary clock, Nixie
+  tubes, an hourglass that empties with your working day, and the Game of Life
+  drawing the time. No network.
+- **electricity 0.1.0**: the electricity price by the hour (Spain's regulated
+  PVPC tariff, from Red Eléctrica, no key), today's and tomorrow's bars, and
+  the cheapest hours.
+- **network 0.1.0**: latency, jitter and packet loss to your router and the
+  internet, Wi-Fi signal, public IP, an optional speed test (off by default),
+  what Pi-hole or AdGuard Home blocked, and an alert when the connection
+  drops.
+- **runners 0.1.0**: your CI runners: whether the GitLab runner is up and its
+  jobs, how much disk its caches take and how fast they grow, free space, and
+  optionally GitLab, GitHub Actions and Prometheus figures. Read only.
+- **world 0.1.0**: a world map with day and night as they are, your team's
+  cities and whether they are at work, and the whole Earth from the weather
+  satellites (GOES, Meteosat, Himawari) every 10 minutes. No keys.
+
+Updated plugins:
+
+- **calendar 0.4.0**: new **Your week in meetings** widget (meeting time
+  against free time for each working day, and your next free 2-hour block);
+  separate calendars as source profiles.
+- **github 0.3.0** and **gitlab 0.3.0**: several accounts, as source profiles.
+- **homeassistant 0.3.0**: several homes, as source profiles.
+- **news 0.3.0**: several news decks as source profiles, and a per-tile
+  **topics** filter (words to include, `!word` to leave out).
+
+[0.2.16]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.15...main
+[0.2.15]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.14...v0.2.15
+[0.2.14]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.13...v0.2.14
+[0.2.13]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.12...v0.2.13
+[0.2.12]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.11...v0.2.12
