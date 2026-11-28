@@ -114,7 +114,7 @@ class Host implements RunnerHost {
     this.device = new RelayDevice(post);
   }
 
-  log: LogFn = (scope, message) => this.post({ t: 'log', scope, message });
+  log: LogFn = (scope, message, level) => this.post({ t: 'log', scope, message, ...(level ? { level } : {}) });
   theme(): Theme {
     return themeById(this.config.theme);
   }
