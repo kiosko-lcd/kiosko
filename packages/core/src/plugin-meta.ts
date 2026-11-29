@@ -6,7 +6,7 @@
  * identity, authorship, versions, permissions, languages, widgets with their
  * sizes, options and screenshots.
  */
-import { SDK_CAPABILITIES, SDK_VERSION, capabilitiesIn, kioskoFor, missingCapabilities, risksOf, typesIn, satisfies, toJsonSchema, type Field, type Localized, type Permissions, type Platform, type PluginDefinition, type PluginMarkets, type Risk } from '@kiosko/sdk';
+import { SDK_CAPABILITIES, SDK_VERSION, capabilitiesIn, capabilitiesOf, defaultsOf, kioskoFor, missingCapabilities, risksOf, typesIn, satisfies, toJsonSchema, type Field, type Localized, type Permissions, type Platform, type PluginDefinition, type PluginMarkets, type Risk } from '@kiosko/sdk';
 
 const PLATFORMS: Platform[] = ['linux', 'darwin', 'win32'];
 
@@ -132,6 +132,19 @@ export interface ManifestWidget {
   urgent: boolean;
 }
 
+/** A kind of screen a plugin brings (the SDK's device.ts), as the store lists it. */
+export interface ManifestDevice {
+  type: string;
+  name: Localized;
+  description?: Localized;
+  icon?: string;
+  /** Its colours with its default options. */
+  color?: { kind: 'rgb' | 'gray' | 'mono' | 'palette'; levels?: number; colors?: string[] };
+  /** It asks for its picture (battery e-ink) rather than being sent frames. */
+  pull?: boolean;
+  options: Record<string, unknown> | null;
+}
+
 /** One picture of a widget, relative to the package. */
 export interface ManifestScreenshot {
   file: string;
@@ -185,6 +198,8 @@ export interface PluginManifest {
   /** Its background jobs (off until the user turns each on). */
   jobs?: { type: string; name: Localized; description?: Localized; everyMs?: number; at?: string[] }[];
   interludes: { type: string; name: Localized; description?: Localized; icon?: string; fps: number; input?: boolean; preview?: { video?: string; poster: string } }[];
+  /** The kinds of screen it brings (declared in `permissions.screens`), with what they show by default. Missing: none. */
+  devices?: ManifestDevice[];
   templates: { id: string; name: Localized; icon?: string; widgets: string[]; layouts?: ('wide' | 'square' | 'tall')[] }[];
   /** Where it is useful (country codes or `EU`), for the store. */
   markets?: PluginMarkets;
@@ -250,7 +265,7 @@ export function languagesOf(def: PluginDefinition): string[] {
     }
     for (const [k, x] of Object.entries(o)) if (typeof x !== 'function' && k !== 'default') walk(x, k);
   };
-  walk({ name: def.name, description: def.description, widgets: def.widgets, sources: def.sources, interludes: def.interludes, templates: def.templates, jobs: def.jobs });
+  walk({ name: def.name, description: def.description, widgets: def.widgets, sources: def.sources, interludes: def.interludes, devices: def.devices, templates: def.templates, jobs: def.jobs });
   if (!out.size) out.add('en');
   return [...out].sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
 }
@@ -275,6 +290,21 @@ export function riskyOptions(f: Field | undefined, prefix = ''): ManifestOption[
   return out;
 }
 
+/** A device of a plugin in its manifest: what it shows with its default options. */
+function manifestDevice(pluginId: string, d: NonNullable<PluginDefinition['devices']>[number]): ManifestDevice {
+  let color: ManifestDevice['color'];
+  let pull = false;
+  try {
+    const c = capabilitiesOf(d, (d.options ? defaultsOf(d.options) : {}) as never);
+    const m = c.color ?? { kind: 'rgb' as const };
+    color = m.kind === 'gray' ? { kind: 'gray', levels: m.levels } : m.kind === 'palette' ? { kind: 'palette', colors: [...m.colors] } : { kind: m.kind };
+    pull = c.mode === 'pull';
+  } catch {
+    /* listed without them */
+  }
+  return { type: `${pluginId}/${d.id}`, name: d.name, ...(d.description ? { description: d.description } : {}), ...(d.icon ? { icon: d.icon } : {}), ...(color ? { color } : {}), ...(pull ? { pull: true } : {}), options: d.options ? toJsonSchema(d.options) : null };
+}
+
 /**
  * The manifest of a plugin. `screenshots` maps widget ids to pictures
  * (relative paths in its package); `pkg` adds what only package.json knows.
@@ -290,6 +320,8 @@ export function pluginManifest(def: PluginDefinition, o: { screenshots?: Record<
   const support = { ...(bugsUrl(o.pkg?.bugs) ? { issues: bugsUrl(o.pkg?.bugs) } : {}), ...(homepage ? { docs: homepage } : {}), ...(def.support ?? {}) };
   const funding = def.funding ?? fundingUrl(o.pkg?.funding);
   const categories = [...new Set([...widgets.map((w) => w.category ?? 'info'), ...(def.category ? [def.category] : [])])];
+  // Only the screens it declares: the others are never offered (see the registry).
+  const declared = (def.devices ?? []).filter((d) => def.permissions?.screens?.includes(d?.id));
   return {
     manifest: 1,
     id: def.id,
@@ -312,6 +344,7 @@ export function pluginManifest(def: PluginDefinition, o: { screenshots?: Record<
       ...(def.sources ?? []).flatMap((s) => riskyOptions(s.options).map((r) => ({ ...r, path: `${def.id}/${s.id}: ${r.path}` }))),
       ...widgets.flatMap((w) => riskyOptions(w.options).map((r) => ({ ...r, path: `${def.id}/${w.id}: ${r.path}` }))),
       ...(def.interludes ?? []).flatMap((i) => riskyOptions(i.options).map((r) => ({ ...r, path: `${def.id}/${i.id}: ${r.path}` }))),
+      ...declared.flatMap((d) => riskyOptions(d.options).map((r) => ({ ...r, path: `${def.id}/${d.id}: ${r.path}` }))),
     ],
     requires: typesIn(def.requires).map((type) => ({ type, plugin: pluginOf(type) })),
     ...capabilityFields([...capabilitiesIn(def.requires), ...(meta.capabilities ?? [])]),
@@ -344,6 +377,7 @@ export function pluginManifest(def: PluginDefinition, o: { screenshots?: Record<
     })),
     ...(def.jobs?.length ? { jobs: def.jobs.map((j) => ({ type: `${def.id}/${j.id}`, name: j.name, ...(j.description ? { description: j.description } : {}), ...(j.everyMs ? { everyMs: j.everyMs } : {}), ...(j.at?.length ? { at: [...j.at] } : {}) })) } : {}),
     interludes: (def.interludes ?? []).map((i) => ({ type: `${def.id}/${i.id}`, name: i.name, ...(i.description ? { description: i.description } : {}), ...(i.icon ? { icon: i.icon } : {}), fps: i.fps, ...(i.input ? { input: true } : {}), ...(i.preview ? { preview: i.preview } : {}) })),
+    ...(declared.length ? { devices: declared.map((d) => manifestDevice(def.id, d)) } : {}),
     templates: (def.templates ?? []).map((tp) => ({
       id: tp.id,
       name: tp.name,

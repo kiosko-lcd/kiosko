@@ -44,7 +44,7 @@ export function stableVersions(p: Packument): string[] {
 /** What a newer version declares doing on top of the old one (hosts, programs, files, devices). */
 export function addedPermissions(before: Permissions | undefined, after: Permissions | undefined): Permissions {
   const out: Permissions = {};
-  for (const k of ['network', 'exec', 'files', 'devices', 'sources'] as const) {
+  for (const k of ['network', 'exec', 'files', 'devices', 'sources', 'screens'] as const) {
     const added = (after?.[k] ?? []).filter((v) => !(before?.[k] ?? []).includes(v));
     if (added.length) out[k] = added;
   }
@@ -284,6 +284,7 @@ export function entryFrom(i: EntryInput): { plugin: StorePlugin; file: StorePlug
       ...(i.posters?.[x.type] ? { poster: i.posters[x.type] } : {}),
       ...(i.posters?.[x.type] && i.videos?.[x.type] ? { video: i.videos[x.type] } : {}),
     })),
+    ...(m?.devices?.length ? { screens: m.devices.map((d) => ({ type: d.type, name: texts(d.name)!, ...(d.description ? { description: texts(d.description)! } : {}), ...(d.icon ? { icon: d.icon } : {}), ...(d.color ? { color: d.color } : {}), ...(d.pull ? { pull: true } : {}) })) } : {}),
     templates: (m?.templates ?? []).map((t) => ({ id: t.id, name: texts(t.name)!, layouts: t.layouts ?? ['wide'] })),
     ...(i.cover ? { cover: i.cover } : {}),
     ...(weekly !== undefined || i.github?.stars !== undefined ? { popularity: { ...(weekly !== undefined ? { weekly } : {}), ...(i.github?.stars !== undefined ? { stars: i.github.stars } : {}) } } : {}),

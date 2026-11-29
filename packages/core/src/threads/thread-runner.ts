@@ -340,6 +340,13 @@ export class ThreadRunner implements Runner {
     this.sendNeeded();
   }
 
+  /** Opens its device again (its plugin's code changed, or it was just installed). */
+  reopenDevice(): void {
+    if (this.deviceKey) this.device.close();
+    this.device = this.owner.openDevice(this.screen, (m) => this.owner.log(`screen:${this.screen.name}`, m));
+    this.deviceKey = JSON.stringify(this.screen.device);
+  }
+
   /** A plugin's code changed: a new thread loads them all again (an ES module can't be unloaded). */
   invalidate(): void {
     // A stopped one loads the new code when it starts again.

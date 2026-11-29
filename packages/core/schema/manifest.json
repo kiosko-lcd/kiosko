@@ -117,6 +117,23 @@
         }
       }
     },
+    "devices": {
+      "type": "array",
+      "description": "The kinds of screen it brings, declared in permissions.screens",
+      "items": {
+        "type": "object",
+        "required": ["type", "name"],
+        "properties": {
+          "type": { "$ref": "#/$defs/type" },
+          "name": { "$ref": "#/$defs/localized" },
+          "description": { "$ref": "#/$defs/localized" },
+          "icon": { "type": "string" },
+          "color": { "$ref": "#/$defs/colorMode" },
+          "pull": { "type": "boolean" },
+          "options": { "type": ["object", "null"] }
+        }
+      }
+    },
     "templates": {
       "type": "array",
       "items": {
@@ -170,6 +187,11 @@
       "required": ["w", "h"],
       "properties": { "w": { "type": "number", "minimum": 1 }, "h": { "type": "number", "minimum": 1 } }
     },
+    "colorMode": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": { "kind": { "enum": ["rgb", "gray", "mono", "palette"] }, "levels": { "type": "integer", "minimum": 2, "maximum": 256 }, "colors": { "type": "array", "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } } }
+    },
     "permissions": {
       "type": "object",
       "properties": {
@@ -177,7 +199,8 @@
         "exec": { "type": "array", "items": { "type": "string" } },
         "files": { "type": "array", "items": { "type": "string" } },
         "devices": { "type": "array", "items": { "type": "string" } },
-        "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" }
+        "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" },
+        "screens": { "type": "array", "items": { "type": "string" }, "description": "The kinds of screen it brings (the ids of its devices)" }
       },
       "additionalProperties": false
     },

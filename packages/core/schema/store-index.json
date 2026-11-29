@@ -32,7 +32,8 @@
         "exec": { "type": "array", "items": { "type": "string" } },
         "files": { "type": "array", "items": { "type": "string" } },
         "devices": { "type": "array", "items": { "type": "string" } },
-        "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" }
+        "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" },
+        "screens": { "type": "array", "items": { "type": "string" }, "description": "The kinds of screen it brings (the ids of its devices)" }
       },
       "additionalProperties": false
     },
@@ -136,6 +137,14 @@
             "type": "object",
             "required": ["type", "name"],
             "properties": { "type": { "type": "string" }, "name": { "$ref": "#/$defs/localized" }, "description": { "$ref": "#/$defs/localized" }, "icon": { "type": "string" }, "poster": { "$ref": "#/$defs/sitePath" }, "video": { "$ref": "#/$defs/sitePath" } }
+          }
+        },
+        "screens": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "name"],
+            "properties": { "type": { "type": "string" }, "name": { "$ref": "#/$defs/localized" }, "description": { "$ref": "#/$defs/localized" }, "icon": { "type": "string" }, "color": { "type": "object", "required": ["kind"], "properties": { "kind": { "enum": ["rgb", "gray", "mono", "palette"] }, "levels": { "type": "integer" }, "colors": { "type": "array", "items": { "type": "string" } } } }, "pull": { "type": "boolean" } }
           }
         },
         "cover": { "$ref": "#/$defs/sitePath" },

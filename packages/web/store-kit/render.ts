@@ -52,6 +52,7 @@ export const PERMS = [
   ['files', 'folder-open'],
   ['devices', 'usb'],
   ['sources', 'git-merge'],
+  ['screens', 'monitor'],
 ] as const;
 export type PermKey = (typeof PERMS)[number][0];
 
@@ -348,6 +349,10 @@ export function pluginPage(p: StorePlugin, detail: Pick<StorePluginFile, 'riskyO
         .join('')}</ul></section>`
     : '';
   const interludes = p.interludes.length ? `<section class="ks-section"><h2>${w(k, 'store-interludes')} <small>${p.interludes.length}</small></h2><ul class="ks-widget-list">${p.interludes.map((i) => `<li>${(i.poster ?? (p.interludes.length === 1 && p.cover)) ? `<span class="ks-thumb"><img src="${esc(k.root + (i.poster ?? p.cover))}" alt="" loading="lazy" decoding="async" /></span>` : `<span class="ks-thumb none">${icon(i.icon ?? 'clapperboard', 22)}</span>`}<div><b>${esc(textIn(i.name, lang))}</b><p class="ks-dim">${esc(textIn(i.description, lang))}</p></div></li>`).join('')}</ul></section>` : '';
+  // The kinds of screen it brings, with their colours and whether they ask for their picture.
+  const colors = (c: NonNullable<StorePlugin['screens']>[number]['color']) =>
+    !c || c.kind === 'rgb' ? say(k, 'store-screen-rgb') : c.kind === 'mono' ? say(k, 'store-screen-mono') : c.kind === 'gray' ? say(k, 'store-screen-gray').replace('{n}', String(c.levels ?? 2)) : say(k, 'store-screen-palette').replace('{n}', String(c.colors?.length ?? 0));
+  const screens = p.screens?.length ? `<section class="ks-section"><h2>${w(k, 'store-screens')} <small>${p.screens.length}</small></h2><ul class="ks-widget-list">${p.screens.map((x) => `<li><span class="ks-thumb none">${icon(x.icon ?? 'monitor', 22)}</span><div><b>${esc(textIn(x.name, lang))}</b><p class="ks-dim">${esc(textIn(x.description, lang))}</p><p class="ks-specs"><span>${esc(colors(x.color))}</span>${x.pull ? `<span>${w(k, 'store-screen-pull')}</span>` : ''}</p></div></li>`).join('')}</ul></section>` : '';
   const templates = p.templates.length ? `<section class="ks-section"><h2>${w(k, 'store-templates')}</h2><ul class="ks-plain">${p.templates.map((x) => `<li>${icon('layout-template', 15)} ${esc(textIn(x.name, lang))}</li>`).join('')}</ul></section>` : '';
   const pluginName = (id: string) => textIn(k.index.plugins.find((x) => x.id === id)?.name, lang) || id;
   const pluginLink = (id: string) => (k.index.plugins.some((x) => x.id === id && !x.hidden) ? `<a href="${esc(k.page(id))}">${esc(pluginName(id))}</a>` : esc(id));
@@ -398,6 +403,7 @@ export function pluginPage(p: StorePlugin, detail: Pick<StorePluginFile, 'riskyO
       <div>
         ${widgets}
         ${interludes}
+        ${screens}
         ${templates}
       </div>
       <aside>

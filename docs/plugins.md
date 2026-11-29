@@ -54,7 +54,7 @@ export default definePlugin({
 | Field | |
 |---|---|
 | `sdk` | The plugin API range it works with, as npm writes ranges. A Kiosko outside it doesn't load the plugin and says why. Put the same in package.json (`"kiosko": { "sdk": "^0.2.0" }`): that one is read **before** the plugin's code runs. |
-| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…), `sources` (other plugins' sources its own sources read, see *Sources that read other sources*: this one Kiosko does enforce). A promise, not yet a fence: plugins run with the user's rights. Keep it honest. |
+| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…), `sources` (other plugins' sources its own sources read, see *Sources that read other sources*: this one Kiosko does enforce), `screens` (the kinds of screen it brings: see *Screens from plugins*). A promise, not yet a fence: plugins run with the user's rights. Keep it honest. |
 | `requires`, `optional` | Types of other plugins (`plugin/source`). The editor says what `requires` is missing and offers to install it. `requires` also takes **capabilities** of Kiosko, without a slash (`jobs`, `source-deps`): see *Capabilities*. |
 | `jobs` | Background jobs, off until the user turns each on: see *Background jobs*. |
 | `platforms` | Operating systems it works on (`linux`, `darwin`, `win32`); omitted, all. npm's `os` in package.json says the same before running. |
@@ -792,6 +792,149 @@ when a job needs data a source reads, read it in the job.
 
 Before writing a job, check that a source isn't enough: a source runs only
 while something shows it, which is what the user wants almost always.
+## Screens from plugins
+
+A plugin can bring the support for a kind of screen: an e-ink board, a USB
+panel Kiosko doesn't know, a picture frame on the network. It declares a
+device, and a screen whose config names it sends its frames there:
+
+```js
+import { defineDevice, definePlugin, t } from '@kiosko/sdk';
+
+const board = defineDevice({
+  id: 'board',
+  name: { en: 'My e-ink board', es: 'Mi placa de tinta' },
+  options: t.object({ host: t.string({ default: '192.168.1.50', risk: 'network' }) }),
+  // What it can show; a function of the options when it depends on them.
+  capabilities: (o) => ({ formats: ['mono1'], color: { kind: 'mono' }, maxFps: 0.2, partial: true }),
+  open(ctx) {
+    const conn = connect(ctx.options.host);
+    return {
+      send: (frame) => conn.write(frame.changed ?? { x: 0, y: 0, w: frame.width, h: frame.height }, frame.data),
+      close: () => conn.end(),
+    };
+  },
+});
+
+export default definePlugin({
+  id: 'myboard',
+  // …
+  permissions: { screens: ['board'], network: ['lan'] },
+  devices: [board],
+});
+```
+
+and in config.json:
+
+```json
+"device": { "driver": "myboard/board", "host": "192.168.1.60" }
+```
+
+The options sit next to `driver`, as the device's `options` schema says;
+`kiosko config check` validates them like any other, and the editor shows
+them under Screens → Connection → *From a plugin*.
+
+**Declare it.** Every device must be listed in `permissions.screens`, or
+Kiosko leaves it out (and `kiosko plugins check` says so): whoever installs
+the plugin sees in the store and on the Plugins page that it will drive
+their screens. Declare what it touches too, as for the rest of the plugin:
+`devices: ['usb']` for hardware, `network: ['lan']` for screens on the local
+network, `files` for folders. In a sandbox (`kiosko start --sandbox`) a
+screen whose plugin declares hardware stays off unless `--sandbox-allow-usb`,
+and one that declares `lan` unless `--sandbox-allow-lan`: the editor still
+shows its frames.
+
+### Capabilities: what the screen can show
+
+Kiosko adapts every frame before the plugin sees it, so `send` gets
+something the screen can show as it is:
+
+| Capability | |
+|---|---|
+| `formats` | What it takes, in order of preference: `jpeg`, `png` (encoded pictures), `rgba` (4 bytes a pixel), `gray8` (a byte a pixel, 0 black … 255 white), `mono1` (a bit a pixel, 8 a byte, leftmost in the high bit, 1 = white, rows padded to a byte), `index8` (a byte a pixel: its colour's index in the palette). Kiosko uses the first that can carry `color`. |
+| `color` | `{ kind: 'rgb' }` (the default), `{ kind: 'gray', levels: 4 }`, `{ kind: 'mono' }` or `{ kind: 'palette', colors: ['#000000', '#FFFFFF', '#C8281E', …] }`. A `png` of a gray or mono screen is a grayscale PNG of 1, 2, 4 or 8 bits; of a palette, an indexed PNG: an 800×480 page in 1 bit is a few KB. |
+| `dither` | `ordered` (the default), `floyd-steinberg`, `atkinson` or `none`. The screen's config may choose another (`dither`). |
+| `maxBytes` | Largest frame it takes: a JPEG over it is encoded again at a lower quality. |
+| `maxFps` | Most frames a second (`0.2`: one every 5 s, an e-ink refresh). Frames in between are merged, the newest wins. Under 1, the screen plays no animations or interludes and alerts hold still. |
+| `rotates` | It turns the picture itself: Kiosko paints upright and calls `setRotation`. |
+| `mode` | `push` (the default) or `pull` (below). |
+| `presence` | It says whether its screen is there (`ctx.setPresence`): while it is `absent`, Kiosko paints nothing for it, as for an unplugged USB panel. |
+| `partial` | With a raw format, each frame says what changed since the one the screen has (`frame.changed`, null for all of it), for partial refreshes. |
+
+A frame (`DeviceFrame`) has `format`, `width` and `height` (as sent, turned
+for the panel), `stride` (bytes per row of a raw format), `data`, `color`,
+`seq` and `at`. A frame equal to the last one is never sent, in any format.
+
+**Dithering.** By default Kiosko dithers with an 8×8 Bayer matrix (ordered),
+not error diffusion. Pages are mostly flat colour and text, changing a little
+at a time, on screens that refresh slowly and often partially: with ordered
+dithering a pixel depends only on its own colour and place, so an unchanged
+page gives the same bytes (not sent again), a clock that ticks changes only
+the clock's corner (a small partial refresh, no ghosting elsewhere), and flat
+areas get an even pattern that doesn't shimmer from frame to frame. The
+pattern covers the middle of each step only, and the anti-aliased rim of a
+letter takes the nearest level, so text stays crisp at 1 bit. On a palette
+Kiosko mixes the colours whose average is closest (Knoll's pattern
+dithering), so a gray is black and white dots, not the nearest green.
+Floyd–Steinberg keeps more detail in photographs (cats, art, the APOD):
+pick it for a screen that shows mostly pictures.
+
+**The ink theme.** A screen whose device shows few colours gets, unless its
+config names a `theme`, the high-contrast `ink` theme: black on white paper,
+with its grays on the device's own levels (on 4 grays, the secondary text is
+exactly the dark gray, never dithered) or, on a palette, the alert colours
+taken from it (red for alerts on a Spectra 6). Widgets that paint with
+`ctx.theme` need nothing else; a widget with colours of its own can look at
+`ctx.theme.id.startsWith('ink')` and keep to black and white.
+
+### Pull screens
+
+A battery e-ink display wakes, asks for its picture, shows it and sleeps for
+minutes: nothing can be pushed to it. A device with `mode: 'pull'` serves the
+frame when asked and tells Kiosko when the next request will come:
+
+```js
+capabilities: { formats: ['png'], color: { kind: 'gray', levels: 4 }, mode: 'pull', presence: true, leadMs: 3000 },
+open(ctx) {
+  const server = createServer(async (req, res) => {
+    ctx.setPresence('present');
+    ctx.wakeAt(Date.now() + 15 * 60_000);          // it sleeps 15 min: painted 3 s before it wakes
+    const frame = ctx.latest() ?? (await ctx.paintNow());
+    res.end(frame?.data);
+  });
+  server.listen(ctx.options.port);
+  return { close: () => server.close() };
+},
+```
+
+Kiosko paints a pull screen once when it opens (so there is a picture to
+give), then only `leadMs` before each wake it was told about: no repaint on
+every change of data, no animations. `ctx.paintNow()` asks for a frame now
+(the screen woke early, someone pressed its button) and resolves with it, or
+with the latest after a timeout. Pull screens paint on the main thread.
+
+### An example: e-ink screens
+
+[`examples/device-plugins/kiosko-plugin-eink-sim`](../examples/device-plugins/kiosko-plugin-eink-sim/index.mjs)
+brings two screens, one of each kind:
+
+- `eink-sim/png-folder` (push) writes each frame to a folder as a PNG of 1
+  bit, 4 grays or the 6 colours of a Spectra 6 panel, at most one every 5 s.
+  A way to see what a page looks like on e-ink before buying one.
+- `eink-sim/trmnl` (pull) serves a fake of TRMNL's "bring your own server"
+  API on localhost: `GET /api/display` answers with the picture's address and
+  how long to sleep, `GET /image/<n>.png` with the latest frame. Try it with
+  `curl http://127.0.0.1:37480/api/display`.
+
+Copy the folder into Kiosko's plugins folder and give a screen
+`"device": { "driver": "eink-sim/png-folder", "dir": "~/eink", "colors": "gray4" }`.
+
+### The built-in drivers
+
+`virtual`, `usb`, `trcc`, `remote` and `browser` are Kiosko's own, as
+before. `file` goes the devices' way inside Kiosko (it is a device
+definition, with the config it always had): proof that the road a plugin's
+screen takes is the one Kiosko trusts for its own.
 
 ## Screens in threads of their own
 

@@ -8,7 +8,7 @@
  * `error`: breaks something Kiosko or the editor relies on. `warn`: against
  * a convention, or something a person installing it would want to know.
  */
-import { capabilitiesIn, hasCapability, isCapabilityName, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
+import { DEVICE_FORMATS, capabilitiesIn, capabilitiesOf, defaultsOf, hasCapability, isCapabilityName, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
 import { mayReadSource } from './data.ts';
 import { MIN_JOB_EVERY_MS, jobProblem } from './jobs.ts';
 import { isRegion, parseLicense } from './licenses.ts';
@@ -126,6 +126,28 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
   }
   for (const r of def.optional ?? []) if (!/^[a-z0-9][a-z0-9-]*\/[a-zA-Z0-9-]+$/.test(r)) add('error', 'plugin', `optional ${JSON.stringify(r)}: a type, plugin/thing`);
   for (const s of def.permissions?.sources ?? []) if (!/^[a-z0-9][a-z0-9-]*\/([a-zA-Z0-9-]+|\*)$/.test(s)) add('error', 'plugin', `permissions.sources ${JSON.stringify(s)}: a source type (plugin/source) or plugin/*`);
+  // Screens it brings: declared, with what they can show (the SDK's device.ts).
+  const screens = new Set(def.permissions?.screens ?? []);
+  for (const d of def.devices ?? []) {
+    const where = `${def.id}/${d?.id}`;
+    if (!d || !ID.test(d.id ?? '')) {
+      add('error', where, 'a device id: lowercase letters, digits and dashes');
+      continue;
+    }
+    if (!screens.has(d.id)) add('error', where, `declare it in \`permissions.screens: ['${d.id}']\`: Kiosko leaves out a screen a plugin doesn't declare`);
+    if (typeof d.open !== 'function') add('error', where, 'it needs `open(ctx)`');
+    try {
+      const c = capabilitiesOf(d, (d.options ? defaultsOf(d.options) : {}) as never);
+      if (!c.formats?.length) add('error', where, 'capabilities.formats: the formats it takes (jpeg, png, rgba, gray8, mono1, index8)');
+      for (const f of c.formats ?? []) if (!DEVICE_FORMATS.includes(f)) add('error', where, `capabilities.formats: "${f}" is not one of ${DEVICE_FORMATS.join(', ')}`);
+      if (c.mode === 'pull' && (c.formats ?? []).some((f) => f !== 'png' && f !== 'jpeg')) add('warn', where, 'a pull screen usually fetches a picture: offer png (or jpeg) first');
+      if (c.color?.kind === 'palette' && !(c.color.colors.length >= 2)) add('error', where, 'capabilities.color: a palette of at least 2 colours, #rrggbb');
+    } catch (err) {
+      add('error', where, `capabilities: ${(err as Error).message}`);
+    }
+  }
+  for (const id of screens) if (!(def.devices ?? []).some((d) => d?.id === id)) add('warn', 'plugin', `permissions.screens names "${id}", which is not one of its devices`);
+  if ((def.devices ?? []).length && !def.permissions?.devices?.length && !def.permissions?.network?.length && !def.permissions?.files?.length) add('warn', 'plugin', 'a screen reaches hardware, the network or files: say which in `permissions` (devices, network, files)');
   // The languages it says it speaks, checked against the ones its texts use.
   const used = languagesOf(def);
   const declared = def.languages;
@@ -188,6 +210,7 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
   for (const w of def.widgets ?? []) optionTexts(`${def.id}/${w.id}`, w.options);
   for (const s of def.sources ?? []) optionTexts(`${def.id}/${s.id}`, s.options);
   for (const i of def.interludes ?? []) optionTexts(`${def.id}/${i.id}`, i.options);
+  for (const d of def.devices ?? []) if (d?.options) optionTexts(`${def.id}/${d.id}`, d.options);
   for (const w of def.widgets ?? []) {
     const where = part('widget', w as WidgetDefinition<any, any>);
     out.push(...lintOptions(where, w.options, 'widget'));

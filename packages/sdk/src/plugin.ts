@@ -19,6 +19,7 @@
  */
 import type { Canvas, Image, SKRSContext2D, createCanvas, loadImage } from '@napi-rs/canvas';
 import type * as Kit from '@loksly/lcd-canvas-kit';
+import type { DeviceDefinition } from './device.ts';
 import type { Formatters } from './format.ts';
 import type { Localized, PluralForms } from './i18n.ts';
 import type { Field, Infer, ObjectField } from './schema.ts';
@@ -652,6 +653,12 @@ export interface Permissions {
    * other plugins". Kiosko 0.2.17 and later.
    */
   sources?: string[];
+  /**
+   * The kinds of screen it brings (the ids of its `devices`): every one must
+   * be here, or Kiosko leaves it out. The store lists them, so whoever
+   * installs it knows it will drive their screens.
+   */
+  screens?: string[];
 }
 
 /** One tile of a page template, in fractions of the page (0..1). */
@@ -745,6 +752,8 @@ export interface PluginDefinition {
    * and later (capability `jobs`); older ones ignore them.
    */
   jobs?: JobDefinition[];
+  /** Kinds of screen it brings (see device.ts); declare them in `permissions.screens`. */
+  devices?: DeviceDefinition<any>[];
   /** Page layouts the editor offers, built from its widgets (see `PageTemplate`). */
   templates?: PageTemplate[];
   /**

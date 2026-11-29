@@ -201,6 +201,18 @@ export interface PluginInfo {
   sources: { type: string; name: string; description: string; options: JsonSchema | null; intervalMs: number | null; polled: boolean; background?: boolean; profiles?: boolean; reads?: string[] }[];
   /** `input`: it can be played from the Play page. */
   interludes: { type: string; name: string; description: string; icon?: string; fps: number; input?: boolean; options: JsonSchema | null }[];
+  /** Kinds of screen it brings (`device.driver: '<type>'`), with what they show by default; missing from older servers. */
+  devices?: PluginDeviceInfo[];
+}
+
+/** A kind of screen a plugin brings, for the screen's Connection. */
+export interface PluginDeviceInfo {
+  type: string;
+  name: string;
+  description: string;
+  icon: string;
+  options: JsonSchema | null;
+  capabilities: { formats: readonly string[]; color?: { kind: 'rgb' } | { kind: 'gray'; levels: number } | { kind: 'mono' } | { kind: 'palette'; colors: readonly string[] }; mode?: 'push' | 'pull'; maxFps?: number } | null;
 }
 
 export interface JsonSchema {
