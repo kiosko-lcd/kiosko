@@ -674,6 +674,61 @@ What that means for a plugin:
 - `ctx.log` and paint times come back to the main thread; logs say which
   plugin as usual.
 
+## Isolation
+
+A plugin that is not Kiosko's own runs, by default, in a Node process of its
+own, started with Node's permission model, so what it declares in
+`permissions` is all it can do there. Kiosko's own plugins (built in and
+official) run in Kiosko's process, as always. The Plugins page has a switch
+for each third-party plugin (`plugins.isolate` in the config, by id) and
+says what it is let do; where the Node running Kiosko can't isolate (before
+22.13, or on Windows, not yet), it says so and the plugin runs in Kiosko's
+process.
+
+What its process may do:
+
+| | |
+| --- | --- |
+| Read | its own folder, its runtime dependencies, Kiosko's code (the SDK, the drawing kit, the canvas, the fonts), its `dataDir` and `cacheDir`, what it declares in `files`, and, for `files: ["user"]`, the paths the user typed in its options marked `risk: "path"` (it is started again when they change) |
+| Write | its `dataDir` and `cacheDir` only |
+| Programs | only if it declares `exec` (`--allow-child-process`). A program it starts is **not** fenced |
+| Network | only if it declares `network`, on Node 25 and later (`--allow-net`, all or nothing: no list of hosts). On Node 22 and 24 the network can't be fenced, and the Plugins page says so |
+| Native addons | none: the canvas is loaded first, then `process.dlopen` and `require` of `.node` files are turned off (the process needs `--allow-addons` for the canvas) unless it declares `devices: ["native"]` |
+| Environment | only the system's variables (`HOME`, `PATH`, `LANG`…) and those it declares in `env`; never the user's tokens |
+| Threads, WASI, the inspector | none |
+
+How it works: Kiosko registers a stand-in of the plugin whose hooks its
+process answers over IPC (data packed as for a screen's thread: pictures as
+bytes). `fetch`, `read`, `watch` and an interlude's `prepare` and `draw` are
+requests. The hooks Kiosko calls synchronously (`visible`, `empty`,
+`urgent`, `idle`, `redraw`, `alerts`, `choices`, `skip`) are answered from
+what the process said last about that data, asked again in the background
+whenever the data changes or every 5 s, with the defaults until the first
+answer. **`render` runs in the plugin's process**: it paints the widget at
+the tile's size, on a canvas of its own, and sends the pixels back, which
+Kiosko draws into the tile; until they come, the tile shows the widget's
+last picture at that size and is painted again in a quarter of a second.
+A screen painted in a thread of its own reaches the process through a port
+the main thread relays. Not offered while isolated: widget `animation`s
+(they need every frame painted before playing) and playable interludes
+(`input`).
+
+Its process is started again when it stops on its own (after 1 s, then 2, 4…
+up to a minute between tries), and stopped when the plugin is removed,
+reloaded or switched to Kiosko's process, or when Kiosko ends, however it
+ends: it ends with its IPC channel. Its memory is capped at 256 MB (V8's
+heap at three quarters of it, the whole process checked every 2 s).
+
+What it costs, measured on Linux with the probe plugin and `clocks/nixie`
+(medians of 40): a process of about 140 MB resident, of which about 38 MB
+are its own (the rest is Node and the canvas library, shared with Kiosko's
+process); about 0.6 s to start from sources; a `fetch` round trip of
+0.4–0.5 ms (0.02 ms in Kiosko's process); a 400×240 picture painted there,
+sent back and drawn of 3–4.5 ms (0.03–0.2 ms in Kiosko's process), off the
+frame's path, since the tile shows the last one meanwhile.
+
+The audit (below) says before installing what isolation would refuse.
+
 ## Testing your plugin
 
 `@kiosko/sdk/testing` paints widgets the way Kiosko does, with their demo data
