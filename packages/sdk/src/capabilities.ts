@@ -15,6 +15,13 @@
  * it needs instead of offering it.
  *
  * Pure: no Node, so the editor and the store's client use it too.
+ *
+ * Only what a plugin uses is a capability. What Kiosko does *to* a plugin
+ * is not: the audit of its code, running it isolated, giving an isolated
+ * one only the environment variables it declares (`permissions.env`). A
+ * plugin written for those runs the same on a Kiosko without them (an older
+ * one ignores `env` and gives it every variable), so there is nothing for
+ * it to require or check.
  */
 import { compareVersions } from './semver.ts';
 
@@ -50,6 +57,8 @@ export const CAPABILITY_SINCE = {
   'source-deps': '0.2.17',
   /** `PluginDefinition.jobs`: background jobs, off until the user turns each on. */
   jobs: '0.2.17',
+  /** `PluginDefinition.devices`: screens a plugin brings (`defineDevice`, `permissions.screens`), frames adapted to them, the `ink` theme (device.ts `DEVICES_CAPABILITY`). */
+  devices: '0.2.17',
 } as const satisfies Record<string, string>;
 
 export type Capability = keyof typeof CAPABILITY_SINCE;

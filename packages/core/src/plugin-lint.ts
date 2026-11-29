@@ -8,7 +8,7 @@
  * `error`: breaks something Kiosko or the editor relies on. `warn`: against
  * a convention, or something a person installing it would want to know.
  */
-import { DEVICE_FORMATS, capabilitiesIn, capabilitiesOf, defaultsOf, hasCapability, isCapabilityName, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
+import { DEVICES_CAPABILITY, DEVICE_FORMATS, capabilitiesIn, capabilitiesOf, defaultsOf, hasCapability, isCapabilityName, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
 import { mayReadSource } from './data.ts';
 import { MIN_JOB_EVERY_MS, jobProblem } from './jobs.ts';
 import { isRegion, parseLicense } from './licenses.ts';
@@ -147,6 +147,7 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
     }
   }
   for (const id of screens) if (!(def.devices ?? []).some((d) => d?.id === id)) add('warn', 'plugin', `permissions.screens names "${id}", which is not one of its devices`);
+  if ((def.devices ?? []).length && !capabilitiesIn(def.requires).includes(DEVICES_CAPABILITY)) add('warn', 'plugin', `it brings screens: add "${DEVICES_CAPABILITY}" to \`requires\` (and to "kiosko.requires" in package.json), or an older Kiosko loads it and offers none of them`);
   if ((def.devices ?? []).length && !def.permissions?.devices?.length && !def.permissions?.network?.length && !def.permissions?.files?.length) add('warn', 'plugin', 'a screen reaches hardware, the network or files: say which in `permissions` (devices, network, files)');
   // The languages it says it speaks, checked against the ones its texts use.
   const used = languagesOf(def);

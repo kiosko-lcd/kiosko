@@ -672,6 +672,10 @@ export interface Permissions {
   env?: string[];
 }
 
+/** Every kind of permission, once: what the store compares between versions and lists, the schemas and the editor show. */
+const PERMISSION_KINDS: { readonly [K in keyof Required<Permissions>]: true } = { network: true, exec: true, files: true, devices: true, sources: true, screens: true, env: true };
+export const PERMISSION_KEYS = Object.keys(PERMISSION_KINDS) as readonly (keyof Permissions)[];
+
 /** One tile of a page template, in fractions of the page (0..1). */
 export interface TemplateTile {
   x: number;

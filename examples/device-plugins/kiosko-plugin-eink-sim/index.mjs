@@ -154,6 +154,8 @@ export default definePlugin({
   name: { en: 'E-ink screens (example)', es: 'Pantallas de tinta (ejemplo)', de: 'E-Ink-Bildschirme (Beispiel)', 'zh-Hant': '電子紙螢幕（範例）', 'zh-Hans': '电子墨水屏（示例）' },
   version: '0.1.0',
   sdk: '^0.2.16',
+  // Screens from plugins came with Kiosko 0.2.17: an older one refuses it instead of loading it with none.
+  requires: ['devices'],
   languages: ['en', 'es', 'de', 'zh-Hant', 'zh-Hans'],
   description: {
     en: 'An example of screens from a plugin: an e-ink simulator writing PNGs, and a TRMNL-style screen that asks for its picture.',

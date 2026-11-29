@@ -9,6 +9,7 @@
     "plugin": "./index.js",
     "sdk": "^0.2.0",
     "requires": ["source-deps", "jobs"],
-    "languages": ["en", "es"]
+    "languages": ["en", "es"],
+    "manifest": "./kiosko-manifest.json"
   }
 }

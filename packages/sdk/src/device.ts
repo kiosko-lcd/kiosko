@@ -24,6 +24,7 @@
  *
  * Pure types and a few pure helpers: no Node.
  */
+import type { Capability } from './capabilities.ts';
 import type { BaseContext } from './plugin.ts';
 import type { Localized } from './i18n.ts';
 import type { Infer, ObjectField } from './schema.ts';
@@ -33,7 +34,7 @@ import type { Infer, ObjectField } from './schema.ts';
  * an engine that runs device plugins has `devices`. A plugin that only
  * brings a device can require it.
  */
-export const DEVICES_CAPABILITY = 'devices' as const;
+export const DEVICES_CAPABILITY = 'devices' as const satisfies Capability;
 
 /**
  * How the bytes of a frame come, one of the device's `formats`:

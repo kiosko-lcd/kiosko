@@ -8,6 +8,8 @@
   "kiosko": {
     "plugin": "./index.mjs",
     "sdk": "^0.2.16",
-    "languages": ["en", "es", "de", "zh-Hant", "zh-Hans"]
+    "languages": ["en", "es", "de", "zh-Hant", "zh-Hans"],
+    "requires": ["devices"],
+    "manifest": "./kiosko-manifest.json"
   }
 }

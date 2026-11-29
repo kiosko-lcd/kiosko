@@ -4,7 +4,7 @@
  * (scripts/store/build-index.ts) is tested with fixtures and never needs
  * the network in a unit test. See docs/es/tienda.md, §3 and §4.3.
  */
-import { CATEGORIES, compareVersions, kioskoFor, localize, parseVersion, satisfies, type Localized, type Permissions, type Platform } from '@kiosko/sdk';
+import { CATEGORIES, PERMISSION_KEYS, compareVersions, kioskoFor, localize, parseVersion, satisfies, type Localized, type Permissions, type Platform } from '@kiosko/sdk';
 import { validateJson, type JsonSchema } from '../config/jsonschema.ts';
 import { PANEL_PRESETS } from '../config/model.ts';
 import { licenseKind, parseLicense } from '../licenses.ts';
@@ -42,10 +42,10 @@ export function stableVersions(p: Packument): string[] {
     .sort((a, b) => compareVersions(b, a));
 }
 
-/** What a newer version declares doing on top of the old one (hosts, programs, files, devices, environment variables). */
+/** What a newer version declares doing on top of the old one: every kind of permission (`PERMISSION_KEYS`: hosts, programs, files, devices, sources it reads, screens it brings, environment variables). */
 export function addedPermissions(before: Permissions | undefined, after: Permissions | undefined): Permissions {
   const out: Permissions = {};
-  for (const k of ['network', 'exec', 'files', 'devices', 'sources', 'screens', 'env'] as const) {
+  for (const k of PERMISSION_KEYS) {
     const added = (after?.[k] ?? []).filter((v) => !(before?.[k] ?? []).includes(v));
     if (added.length) out[k] = added;
   }

@@ -707,6 +707,12 @@ instead of guessing from the version number:
 | `empty` | `empty` passes the tile's turn; `hideWhenEmpty` | 0.2.15 |
 | `source-deps` | sources that read other sources (`sources`, `ctx.sources`) | 0.2.17 |
 | `jobs` | background jobs (`jobs`) | 0.2.17 |
+| `devices` | screens from plugins (`devices`, `permissions.screens`), frames adapted to them, the `ink` theme | 0.2.17 |
+
+The audit, isolation and `permissions.env` are not capabilities: they are
+what Kiosko does to a plugin, not something a plugin uses, and a plugin
+written for them runs the same on a Kiosko without them (an older one
+ignores `env` and gives it every variable). There is nothing to require.
 
 **Something it can't do without**: put it in `requires`, next to the types
 of other plugins (those have a slash, capabilities don't), and in
