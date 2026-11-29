@@ -13,8 +13,9 @@
  * - It gets only the environment variables of the system (HOME, PATH,
  *   LANG…) and those its permissions name (`env`), not the user's tokens.
  */
-import { fork, type ChildProcess } from 'node:child_process';
+import { execFile, fork, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import type { MessagePort } from 'node:worker_threads';
 import type { Permissions } from '@kiosko/sdk';
 import { permissionArgs, type IsolationDirs, type IsolationGrant, type IsolationSupport } from './support.ts';
@@ -80,6 +81,34 @@ export function environmentFor(perms: Permissions | undefined, env: NodeJS.Proce
 function inheritedFlags(): string[] {
   return process.execArgv.filter((a) => /^--(conditions|experimental-strip-types|experimental-transform-types|no-experimental-strip-types|experimental-default-type)(=|$)/.test(a) || a === '-C');
 }
+
+/**
+ * A process' resident memory in bytes, read from outside it, or null where it can't be (Windows, where
+ * isolation isn't offered yet). A plugin stuck in a loop that allocates can't say how much it holds: its
+ * own reports come from its event loop, which the loop blocks, so Kiosko measures it itself.
+ */
+export async function residentBytes(pid: number, platform: NodeJS.Platform = process.platform): Promise<number | null> {
+  if (platform === 'linux') {
+    try {
+      const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(await readFile(`/proc/${pid}/status`, 'utf8'));
+      return m ? Number(m[1]) * 1024 : null;
+    } catch {
+      return null;
+    }
+  }
+  if (platform === 'darwin' || platform === 'freebsd' || platform === 'openbsd') {
+    return new Promise((resolve) => {
+      execFile('ps', ['-o', 'rss=', '-p', String(pid)], { timeout: 2000 }, (err, out) => {
+        const kb = Number(String(out).trim());
+        resolve(err || !Number.isFinite(kb) || kb <= 0 ? null : kb * 1024);
+      });
+    });
+  }
+  return null;
+}
+
+/** How often Kiosko measures an isolated plugin's memory from outside (a file read on Linux, `ps` elsewhere). */
+export const MEMORY_WATCH_MS = process.platform === 'linux' ? 250 : 1000;
 
 /** Every process started here, to stop them all when Kiosko exits. */
 const running = new Set<ChildProcess>();
@@ -169,6 +198,25 @@ export class IsolatedPlugin implements Caller {
     };
     child.stdout?.on('data', lines);
     child.stderr?.on('data', lines);
+    // Over its cap, whoever measured it (it, in its reports; Kiosko, from outside): stopped, and started again.
+    const cap = (this.o.memoryMb ?? 256) * 1024 * 1024;
+    const overCap = (rss: number) => {
+      if (rss <= cap || child !== this.child || child.exitCode !== null || child.signalCode !== null) return;
+      this.st.lastError = `it used ${Math.round(rss / 1048576)} MB, over its cap of ${this.o.memoryMb ?? 256} MB`;
+      this.log(`stopped: ${this.st.lastError}`);
+      child.kill('SIGKILL');
+    };
+    let measuring = false;
+    const watch = setInterval(() => {
+      if (measuring || !child.pid) return;
+      measuring = true;
+      void residentBytes(child.pid).then((rss) => {
+        measuring = false;
+        if (rss !== null) overCap(rss);
+      });
+    }, MEMORY_WATCH_MS);
+    watch.unref?.();
+    child.once('exit', () => clearInterval(watch));
     return new Promise<PluginDescriptor>((resolve, reject) => {
       let settled = false;
       child.on('message', (m: FromProcess) => {
@@ -209,12 +257,7 @@ export class IsolatedPlugin implements Caller {
           case 'mem': {
             this.st.rss = m.rss;
             this.st.heap = m.heap;
-            const cap = (this.o.memoryMb ?? 256) * 1024 * 1024;
-            if (m.rss > cap) {
-              this.st.lastError = `it used ${Math.round(m.rss / 1048576)} MB, over its cap of ${this.o.memoryMb ?? 256} MB`;
-              this.log(`stopped: ${this.st.lastError}`);
-              child.kill('SIGKILL');
-            }
+            overCap(m.rss);
             return;
           }
         }

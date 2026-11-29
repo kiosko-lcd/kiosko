@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,9 +9,10 @@ import { MessageChannel } from 'node:worker_threads';
 import { createCanvas } from '@napi-rs/canvas';
 import { DEFAULT_WORKDAY, themeById, type PluginDefinition, type SourceContext, type WidgetDefinition } from '@kiosko/sdk';
 import { normalize } from '../config/store.ts';
+import { isInside } from '../sandbox.ts';
 import { Registry } from '../registry.ts';
 import { Runtime } from '../runtime.ts';
-import { IsolatedPlugin, defaultProcessEntry, environmentFor } from './host.ts';
+import { IsolatedPlugin, MEMORY_WATCH_MS, defaultProcessEntry, environmentFor, residentBytes } from './host.ts';
 import { createIsolator, userPathsOf } from './index.ts';
 import { portCaller, stubPlugin } from './stub.ts';
 import { isolationSupport, kioskoCodeDirs, permissionArgs, type IsolationSupport } from './support.ts';
@@ -73,7 +74,9 @@ test('permissionArgs: its folders to read, its data to write, programs and the n
     const none = permissionArgs({}, dirs, n26, { home: join(dir, 'home') });
     assert.equal(none.args[0], '--permission');
     assert.ok(none.args.includes(`--allow-fs-read=${join(dir, 'plugin')}/`.replace(/\//g, process.platform === 'win32' ? '\\' : '/')) || none.args.some((a) => a.startsWith('--allow-fs-read=') && a.includes('plugin')));
-    assert.deepEqual(none.grant.write.map((p) => p.replace(/[\\/]+$/, '')), [join(dir, 'data'), join(dir, 'cache')]);
+    // Each folder and, when a link leads there (macOS: /var is /private/var), where it really is: Node checks both.
+    const andReal = (p: string) => [...new Set([p, realpathSync(p)])];
+    assert.deepEqual(none.grant.write.map((p) => p.replace(/[\\/]+$/, '')), [...andReal(join(dir, 'data')), ...andReal(join(dir, 'cache'))]);
     assert.ok(!none.args.includes('--allow-child-process'));
     assert.ok(!none.args.includes('--allow-net'));
     assert.ok(none.args.includes('--allow-addons'), 'the canvas is an addon');
@@ -121,7 +124,7 @@ before(() => {
 });
 after(() => rmSync(home, { recursive: true, force: true }));
 
-function host(o: { entry?: string; id?: string; memoryMb?: number; env?: NodeJS.ProcessEnv } = {}): IsolatedPlugin {
+function host(o: { entry?: string; id?: string; memoryMb?: number; env?: NodeJS.ProcessEnv; log?: (m: string) => void } = {}): IsolatedPlugin {
   const id = o.id ?? 'probe';
   return new IsolatedPlugin({
     id,
@@ -134,6 +137,7 @@ function host(o: { entry?: string; id?: string; memoryMb?: number; env?: NodeJS.
     home,
     backoffMs: 100,
     ...(o.memoryMb ? { memoryMb: o.memoryMb } : {}),
+    ...(o.log ? { log: o.log } : {}),
   });
 }
 
@@ -222,13 +226,31 @@ test('a crash: its process is started again (with a wait), and closing leaves no
   }
 });
 
+test('residentBytes: a process\' memory read from outside it (Linux, macOS), where isolation is offered', async () => {
+  const rss = await residentBytes(process.pid);
+  if (process.platform === 'linux' || process.platform === 'darwin') {
+    assert.ok(rss !== null && rss > 10 * 1048576, `rss ${rss}`);
+    // Close to what the process says of itself.
+    assert.ok(Math.abs(rss - process.memoryUsage.rss()) < 0.5 * process.memoryUsage.rss(), `${rss} vs ${process.memoryUsage.rss()}`);
+  } else assert.equal(rss, null);
+  assert.equal(await residentBytes(2 ** 22 + 12345), null, 'a process that isn\'t there');
+});
+
+// The probe's hog allocates in a loop that never yields: its own memory reports never come, Kiosko measures it.
 test('the memory cap: a plugin that eats memory is stopped and started again', { skip: skipUnless }, async () => {
-  const h = host({ memoryMb: 96 });
+  const logs: string[] = [];
+  // Above what the process holds idle (Node and the canvas: about 140-200 MB), so only the hog goes over it.
+  const h = host({ memoryMb: 512, log: (m) => logs.push(m) });
   try {
     await h.start();
     const first = h.status().pid!;
+    await until(() => h.status().rss > 0, 5000, 'its first report');
+    await sleep(MEMORY_WATCH_MS * 3);
+    assert.deepEqual([h.status().state, h.status().pid, h.status().restarts], ['running', first, 0], `idle, under its cap: ${logs.join('; ')}`);
     await assert.rejects(h.call('fetch', { type: 'tile', options: { hog: true }, sources: {}, timeoutMs: 20_000, now: Date.now() }, { timeoutMs: 25_000 }));
     assert.equal(alive(first), false);
+    // Stopped by its cap, not by the system running out of memory.
+    assert.ok(logs.some((l) => /^stopped: it used \d+ MB, over its cap of 512 MB$/.test(l)), logs.join('\n'));
     await until(() => h.status().state === 'running' && h.status().pid !== first, 15_000, 'started again');
   } finally {
     h.close();
@@ -576,16 +598,21 @@ test('requires (65) is checked before isolation starts a process', async () => {
 
 test('isolated in a sandbox: what it may read besides its own is the sandbox\'s', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiosko-iso-sb-'));
-  const was = { KIOSKO_SANDBOX: process.env.KIOSKO_SANDBOX, HOME: process.env.HOME };
+  const was = { KIOSKO_SANDBOX: process.env.KIOSKO_SANDBOX, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   try {
     for (const d of ['plugin', 'kiosko', 'data', 'sb/home']) mkdirSync(join(dir, d), { recursive: true });
     const n26: IsolationSupport = { available: true, node: 'v26.0.0', flag: '--permission', network: true };
     const dirs = { plugin: join(dir, 'plugin'), kiosko: [join(dir, 'kiosko')], data: join(dir, 'data'), cache: null, userPaths: ['/var/log/syslog', '~/notes.txt'] };
     process.env.KIOSKO_SANDBOX = join(dir, 'sb');
+    // What a sandbox sets (sandbox.ts `sandboxEnv`): HOME, and USERPROFILE, where Windows looks for home.
     process.env.HOME = join(dir, 'sb', 'home');
+    process.env.USERPROFILE = join(dir, 'sb', 'home');
     const g = permissionArgs({ files: ['~/.mangohud', '/etc/hosts', 'user'] }, dirs, n26).grant;
     assert.deepEqual(g.declared, [join(dir, 'sb', 'home', '.mangohud'), join(dir, 'sb', 'outside', 'etc', 'hosts'), join(dir, 'sb', 'outside', 'var', 'log', 'syslog'), join(dir, 'sb', 'home', 'notes.txt')]);
-    assert.ok(!g.read.some((p) => p.startsWith('/etc/') || p.startsWith('/var/')), 'nothing of the real machine besides its code');
+    // Everything it may read is in the test's folder (its own, the code given as Kiosko's, and the sandbox's), as it is or where it really is.
+    const roots = [dir, realpathSync(dir)];
+    const outside = g.read.filter((p) => !roots.some((r) => isInside(p, r)));
+    assert.deepEqual(outside, [], 'nothing of the real machine besides its code');
   } finally {
     for (const [k, v] of Object.entries(was)) {
       if (v === undefined) delete process.env[k];
