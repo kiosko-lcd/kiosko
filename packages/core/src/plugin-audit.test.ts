@@ -121,11 +121,13 @@ test('confidence: a bundled library is medium, still a warning; one on the allow
   assert.equal(exec.confidence, 'medium');
   assert.equal(exec.level, 'warn');
   assert.equal(exec.evidence[0]!.origin, 'sneaky');
-  const ical = '// src/index.ts\nimport { readFileSync } from "node:fs";\n// node_modules/ical.js/dist/ical.js\nvar zones = "/usr/share/zoneinfo/Europe/Madrid";\n';
-  const f = finding(ical, 'files')!;
+  const lib = '// src/index.ts\nimport { readFileSync } from "node:fs";\n// node_modules/tz-lib/dist/tz.js\nvar zones = "/usr/share/zoneinfo/Europe/Madrid";\n';
+  assert.deepEqual(audit(lib).undeclared, ['files']);
+  const allowlist = [{ package: 'tz-lib', kinds: ['files'] as const, reason: 'names zone files it never opens' }];
+  const f = auditFiles(new Map([['dist/index.js', lib]]), {}, { allowlist }).findings.find((x) => x.kind === 'files')!;
   assert.equal(f.status, 'allowed');
   assert.equal(f.level, 'info');
-  assert.match(f.reason!, /calendar/);
+  assert.match(f.reason!, /never opens/);
   // A file with no marks: whose code it is can't be told.
   assert.equal(scanCode('fetch(u)').hits[0]!.confidence, 'medium');
 });

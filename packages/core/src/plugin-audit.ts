@@ -93,10 +93,13 @@ export interface AuditReport {
  * (`// node_modules/<package>/…`) or an installed dependency. Keep each
  * entry narrow: the kinds it is inert for, and why.
  */
-export const AUDIT_ALLOWLIST: readonly { package: string; kinds: readonly AuditKind[]; reason: string }[] = [
-  // ical.js parses iCalendar text: its timezone service names Olson paths in comments and help texts only.
-  { package: 'ical.js', kinds: ['files'], reason: 'parses calendar text; the paths it names are never opened' },
-];
+export interface AllowedLibrary {
+  package: string;
+  kinds: readonly AuditKind[];
+  reason: string;
+}
+/** Empty today: the official plugins need none (their bundles are mostly their own code). */
+export const AUDIT_ALLOWLIST: readonly AllowedLibrary[] = [];
 
 /** Modules Kiosko gives every plugin (sdk-resolver.ts): they are Kiosko's, not the plugin's, code. */
 export const HOST_MODULES = ['@kiosko/sdk', '@loksly/lcd-canvas-kit', '@loksly/weather-astro', '@napi-rs/canvas'];
@@ -484,11 +487,11 @@ const MESSAGES: Record<AuditKind, { undeclared: string; declared: string }> = {
 };
 
 /** Builds the findings of `hits` against `declared`. */
-function judge(hits: (Hit & { origin: string; file: string })[], declared: Permissions): AuditFinding[] {
+function judge(hits: (Hit & { origin: string; file: string })[], declared: Permissions, allowlist: readonly AllowedLibrary[]): AuditFinding[] {
   const out: AuditFinding[] = [];
   const allowed = (h: { kind: AuditKind; origin: string }) => {
     const pkg = h.origin.replace(/^dependency /, '');
-    return AUDIT_ALLOWLIST.find((a) => a.package === pkg && a.kinds.includes(h.kind));
+    return allowlist.find((a) => a.package === pkg && a.kinds.includes(h.kind));
   };
   const make = (kind: AuditKind, status: AuditFinding['status'], hs: typeof hits, message: string, reason?: string) => {
     if (!hs.length) return;
@@ -512,7 +515,7 @@ function judge(hits: (Hit & { origin: string; file: string })[], declared: Permi
     const real = of.filter((h) => !h.note);
     const free = real.filter((h) => !allowed(h));
     const byAllow = real.filter((h) => allowed(h));
-    for (const a of AUDIT_ALLOWLIST.filter((x) => x.kinds.includes(kind))) make(kind, 'allowed', byAllow.filter((h) => allowed(h) === a), `${MESSAGES[kind].declared.replace(' (declared)', '')} only in ${a.package}`, a.reason);
+    for (const a of allowlist.filter((x) => x.kinds.includes(kind))) make(kind, 'allowed', byAllow.filter((h) => allowed(h) === a), `${MESSAGES[kind].declared.replace(' (declared)', '')} only in ${a.package}`, a.reason);
     if (kind === 'network' || kind === 'exec') {
       const isDeclared = !!declared[kind]?.length;
       make(kind, isDeclared ? 'declared' : 'undeclared', free, MESSAGES[kind][isDeclared ? 'declared' : 'undeclared']);
@@ -550,7 +553,7 @@ function judge(hits: (Hit & { origin: string; file: string })[], declared: Permi
  * ignored). `declared`: its permissions. `origins`: whose each file is when
  * it isn't the plugin's (`dependency ws`).
  */
-export function auditFiles(files: Map<string, string>, declared: Permissions, o: { origins?: Map<string, string> } = {}): Pick<AuditReport, 'findings' | 'undeclared' | 'files' | 'bytes'> {
+export function auditFiles(files: Map<string, string>, declared: Permissions, o: { origins?: Map<string, string>; allowlist?: readonly AllowedLibrary[] } = {}): Pick<AuditReport, 'findings' | 'undeclared' | 'files' | 'bytes'> {
   const hits: (Hit & { origin: string; file: string })[] = [];
   let bytes = 0;
   const read: string[] = [];
@@ -566,7 +569,7 @@ export function auditFiles(files: Map<string, string>, declared: Permissions, o:
       hits.push({ ...x, file, confidence, origin: dep ?? x.origin });
     }
   }
-  const findings = judge(hits, declared);
+  const findings = judge(hits, declared, o.allowlist ?? AUDIT_ALLOWLIST);
   return { findings, undeclared: [...new Set(findings.filter((f) => f.level === 'warn').map((f) => f.kind))], files: read, bytes };
 }
 
