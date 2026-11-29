@@ -9,7 +9,7 @@
  * It ends when Kiosko does: the IPC channel closing (Kiosko stopped, or
  * died) ends this process, so none is left behind.
  */
-import { mkdirSync } from 'node:fs';
+import { makeDirSync } from '../pseudo-fs.ts';
 import Module, { createRequire, syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import type { Graphics, InterludePlayer, PluginDefinition, RenderContext, SourceDefinition, WidgetDefinition } from '@kiosko/sdk';
@@ -105,7 +105,7 @@ export async function runPluginProcess(): Promise<void> {
   installSdkResolver();
   for (const d of [init.dataDir, init.cacheDir]) {
     try {
-      mkdirSync(d, { recursive: true });
+      makeDirSync(d);
     } catch {
       /* it gets the path anyway */
     }

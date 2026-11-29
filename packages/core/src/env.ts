@@ -2,7 +2,7 @@
  * What every plugin context shares: language, time formatters, place,
  * working week, log, canvas factory and a per-plugin data folder.
  */
-import { mkdirSync } from 'node:fs';
+import { makeDirSync } from './pseudo-fs.ts';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import * as kit from '@loksly/lcd-canvas-kit';
 import { createBaseContext, type BaseContext, type CanvasApi } from '@kiosko/sdk';
@@ -46,7 +46,7 @@ export function baseContext(cfg: Config, plugin: string, log: LogFn, now: number
       if (!cache) return this.dataDir;
       if (!cacheMade) {
         try {
-          mkdirSync(cache, { recursive: true });
+          makeDirSync(cache);
         } catch {
           return this.dataDir;
         }
@@ -57,7 +57,7 @@ export function baseContext(cfg: Config, plugin: string, log: LogFn, now: number
     get dataDir() {
       if (!made) {
         try {
-          mkdirSync(dir, { recursive: true });
+          makeDirSync(dir);
         } catch {
           /* read-only home: plugins get the path anyway */
         }
