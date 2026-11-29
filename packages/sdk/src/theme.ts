@@ -4,7 +4,14 @@
  *
  * The default (`midnight`) is the art direction of the original aimonitor:
  * the normal state is darkness, and colour is spent only on what claims you.
+ *
+ * `ink` is for screens of few colours (e-ink, reflective LCDs): black on
+ * white paper, nothing in between that would have to be dithered. A screen
+ * whose device shows only grays, black and white or a palette gets it by
+ * itself (`inkTheme`), with its grays and colours snapped to the device's.
  */
+import type { ColorMode } from './device.ts';
+
 export interface ThemeColors {
   /** Panel background. Kept near black: it's the backlight that wears out. */
   bg: string;
@@ -89,10 +96,71 @@ export const THEMES: Theme[] = [
     radius: 10,
     colors: { bg: '#F2EFE8', surface: '#FFFFFF', surfaceEdge: '#DDD8CC', ink: '#1F2328', inkDim: '#6B6F76', inkFaint: '#B4B0A6', accent: '#2F6FEB', alert: '#D92D20', warn: '#C27803', info: '#2F6FEB', ok: '#1E8E3E' },
   },
+  {
+    id: 'ink',
+    name: 'Ink',
+    ...base,
+    radius: 6,
+    // Black on white and nothing else: a gray would be dithered into dots, and small text in dots can't be read.
+    colors: { bg: '#FFFFFF', surface: '#FFFFFF', surfaceEdge: '#000000', ink: '#000000', inkDim: '#000000', inkFaint: '#000000', accent: '#000000', alert: '#000000', warn: '#000000', info: '#000000', ok: '#000000' },
+  },
 ];
 
 export const DEFAULT_THEME = THEMES[0]!;
 
 export function themeById(id: string | undefined): Theme {
   return THEMES.find((t) => t.id === id) ?? DEFAULT_THEME;
+}
+
+const hex = (c: string): [number, number, number] => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());
+  const n = m ? parseInt(m[1]!, 16) : 0;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+const toHex = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+const luma = ([r, g, b]: [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/** "Redmean" distance: close to how far apart two colours look, cheaply. */
+const dist = (a: [number, number, number], b: [number, number, number]) => {
+  const rm = (a[0] + b[0]) / 2;
+  const dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+  return (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
+};
+
+/**
+ * The theme for a screen of few colours: `ink`, with its gray on one of the
+ * device's own levels (4 grays: 85 exactly, so text and lines are never
+ * dithered) and, on a palette, the semaphore colours taken from the palette
+ * (red for alerts on a Spectra 6). `rgb`: `ink` as it is.
+ */
+export function inkTheme(color: ColorMode): Theme {
+  const ink = THEMES.find((t) => t.id === 'ink')!;
+  if (color.kind === 'rgb' || color.kind === 'mono' || (color.kind === 'gray' && color.levels <= 2)) return ink;
+  if (color.kind === 'gray') {
+    const n = Math.max(2, Math.min(256, Math.round(color.levels)));
+    const level = (v: number) => {
+      const k = Math.round((v / 255) * (n - 1));
+      const g = Math.round((k * 255) / (n - 1));
+      return toHex(g, g, g);
+    };
+    // One dark gray for what is secondary (text included: a light gray is too faint on paper), black for the rest.
+    return { ...ink, id: `ink-gray${n}`, name: `Ink (${n} grays)`, colors: { ...ink.colors, inkDim: level(85), inkFaint: level(85), surfaceEdge: level(85), warn: level(85), info: level(85) } };
+  }
+  const pal = color.colors.map(hex);
+  if (!pal.length) return ink;
+  const byLuma = [...pal].sort((a, b) => luma(a) - luma(b));
+  const dark = byLuma[0]!, light = byLuma[byLuma.length - 1]!;
+  const others = pal.filter((c) => c !== dark && c !== light);
+  const nearest = (want: string, fallback: [number, number, number]) => {
+    const w = hex(want);
+    // Only a colour that reads on the paper (not a pale yellow for text): at least a third darker than it.
+    const usable = others.filter((c) => luma(c) < luma(light) * 0.67);
+    return usable.length ? usable.reduce((best, c) => (dist(c, w) < dist(best, w) ? c : best)) : fallback;
+  };
+  const c = (x: [number, number, number]) => toHex(...x);
+  return {
+    ...ink,
+    id: 'ink-palette',
+    name: 'Ink (palette)',
+    colors: { ...ink.colors, bg: c(light), surface: c(light), ink: c(dark), inkDim: c(dark), inkFaint: c(dark), surfaceEdge: c(dark), accent: c(nearest('#2F6FEB', dark)), alert: c(nearest('#D92D20', dark)), warn: c(nearest('#C27803', dark)), info: c(nearest('#2F6FEB', dark)), ok: c(nearest('#1E8E3E', dark)) },
+  };
 }

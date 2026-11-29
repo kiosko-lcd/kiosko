@@ -19,6 +19,7 @@
  */
 import type { Canvas, Image, SKRSContext2D, createCanvas, loadImage } from '@napi-rs/canvas';
 import type * as Kit from '@loksly/lcd-canvas-kit';
+import type { DeviceDefinition } from './device.ts';
 import type { Formatters } from './format.ts';
 import type { Localized, PluralForms } from './i18n.ts';
 import type { Field, Infer, ObjectField } from './schema.ts';
@@ -626,6 +627,12 @@ export interface Permissions {
   files?: string[];
   /** Hardware or system services it talks to: `usb`, `audio` (whether the microphone is in use), `mpris` (what is playing), `bluetooth`… */
   devices?: string[];
+  /**
+   * The kinds of screen it brings (the ids of its `devices`): every one must
+   * be here, or Kiosko leaves it out. The store lists them, so whoever
+   * installs it knows it will drive their screens.
+   */
+  screens?: string[];
 }
 
 /** One tile of a page template, in fractions of the page (0..1). */
@@ -706,6 +713,8 @@ export interface PluginDefinition {
   widgets?: WidgetDefinition<any, any>[];
   sources?: SourceDefinition<any, any>[];
   interludes?: InterludeDefinition<any>[];
+  /** Kinds of screen it brings (see device.ts); declare them in `permissions.screens`. */
+  devices?: DeviceDefinition<any>[];
   /** Page layouts the editor offers, built from its widgets (see `PageTemplate`). */
   templates?: PageTemplate[];
   /**
