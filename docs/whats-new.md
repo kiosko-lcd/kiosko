@@ -10,6 +10,19 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.18: fixes, three more official plugins
+
+- **ntfy, share and board are official plugins** now, offered on the
+  Plugins page and in the store (never installed by default).
+- **An isolated plugin's widget no longer gets stuck on "Starting…"** when
+  it asked for live data while the plugin was starting or restarting.
+- **Alert titles fit on small screens**: "In Progress 5/3" is no longer cut
+  to "In Prog…" on a 480×320 panel; long titles take two or three lines.
+- **A `file` screen in `/proc` or `/sys` no longer freezes Kiosko**: the
+  screen says the folder can't be used.
+- **Plugin update**: homeassistant 0.3.2 shows when a camera picture was
+  taken (Blink says so), and can show its time.
+
 ## 0.2.17: plugins fenced in, background jobs
 
 - **Third-party plugins run fenced in.** A plugin that is not Kiosko's own

@@ -15,6 +15,47 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.18] - 2026-11-30
+
+### Added
+
+- **Three more official plugins: ntfy, share and board.** They are now
+  offered on the Plugins page and in the store as optional official plugins
+  (never installed by default): notifications from ntfy or Gotify, a link or
+  short text sent from your phone shown big with a QR code, and a kanban
+  board from GitHub Projects, GitLab, Trello or Linear. The store lists all
+  34 official plugins.
+
+### Fixed
+
+- **An isolated plugin's widget no longer stays on "Starting…".** When a
+  widget asked an isolated plugin for live data while the plugin's process
+  was still starting (at boot, or after it was restarted), the request was
+  refused and never made again. It is now kept and set up as soon as the
+  process is ready. Two related bugs went with it: a request stopped while
+  the process was down came back with the next process, and after a restart
+  a source that reads other sources got the values it had at first, not the
+  current ones.
+- **Alert titles fit on small screens.** On a 480×320 panel an alert such
+  as "In Progress 5/3" was cut to "In Prog…" (and to "In Pr…" on a 172×320
+  ESP32 screen). The title now takes the largest size at which it fits whole
+  on one, two or, on tall screens, three lines, and is only cut when nothing
+  else fits.
+- **A `file` screen in `/proc` or `/sys` no longer hangs Kiosko.** On
+  Node.js 22 and 24, creating a folder under `/proc` never returns, so a
+  `file` screen pointed there froze Kiosko. Such folders (also through a
+  symbolic link, or wherever those filesystems are mounted) are now refused,
+  and the screen says why. Plugins' own data and cache folders get the same
+  check.
+
+### Plugin releases
+
+- **homeassistant 0.3.2**: the camera widget counts a picture's age from
+  when the camera took it, when the camera says (Blink does), instead of
+  from when Kiosko first saw it: a two-week-old Blink picture no longer
+  reads "9 min ago". A new **Show when it was taken** option adds the clock
+  time, with the date when it is not from today.
+
 ## [0.2.17] - 2026-11-29
 
 ### Added
@@ -339,6 +380,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.18]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.17...v0.2.18
 [0.2.17]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.14...v0.2.15
