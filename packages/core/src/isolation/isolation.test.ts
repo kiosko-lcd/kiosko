@@ -83,6 +83,8 @@ test('permissionArgs: its folders to read, its data to write, programs and the n
     assert.ok(open.args.includes('--allow-net'));
     assert.equal(open.grant.network, 'open');
     assert.ok(open.grant.read.some((p) => p.includes('.mangohud')), 'what it declares in files, read only');
+    assert.deepEqual(open.grant.declared, [join(dir, 'home', '.mangohud'), '/var/log/syslog']);
+    assert.deepEqual(none.grant.declared, []);
     assert.ok(open.grant.read.includes('/var/log/syslog') || open.grant.read.some((p) => p.endsWith('syslog')));
     assert.ok(!open.grant.write.some((p) => p.includes('.mangohud')));
     // Node 24: the network can't be refused, and it says so.

@@ -92,7 +92,7 @@ export interface PluginIsolation {
   heap: number;
   restarts: number;
   lastError: string | null;
-  grant: { read: string[]; write: string[]; exec: boolean; network: 'fenced' | 'open' | 'unfenced'; native: boolean } | null;
+  grant: { read: string[]; write: string[]; declared?: string[]; exec: boolean; network: 'fenced' | 'open' | 'unfenced'; native: boolean } | null;
   since: number | null;
 }
 

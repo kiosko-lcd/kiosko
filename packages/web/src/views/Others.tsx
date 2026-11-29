@@ -85,8 +85,7 @@ function Isolation({ p }: { p: PluginInfo }) {
   const iso = p.isolation;
   const on = !!iso && iso.state !== 'closed';
   const g = iso?.grant;
-  const own = (path: string) => iso && g && g.write.includes(path);
-  const extra = g ? g.read.filter((x) => !own(x) && !/[\\/]node_modules[\\/]|[\\/]kiosko[^\\/]*[\\/]?$/i.test(x) && !x.startsWith(p.origin)) : [];
+  const extra = g?.declared ?? [];
   const lines = g
     ? [
         g.network === 'fenced' ? tr('iso.netFenced') : g.network === 'open' ? tr('iso.netOpen') : t('iso.netUnfenced', { node: support.node }),

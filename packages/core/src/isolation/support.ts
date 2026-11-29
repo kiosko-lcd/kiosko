@@ -74,6 +74,8 @@ export interface IsolationDirs {
 export interface IsolationGrant {
   read: string[];
   write: string[];
+  /** Of `read`, what it declares (`files`) and the paths its options hold: the rest is its own and Kiosko's code. */
+  declared: string[];
   /** It may run programs (`exec` declared): a program it starts is not fenced. */
   exec: boolean;
   /** The network: `fenced` (refused), `open` (declared, so allowed), `unfenced` (this Node can't refuse it). */
@@ -121,15 +123,19 @@ export function permissionArgs(perms: Permissions | undefined, dirs: IsolationDi
   const data = [dirs.data, ...(dirs.cache ? [dirs.cache] : [])];
   for (const p of [dirs.plugin, ...dirs.kiosko, ...data]) for (const x of withReal(p)) read.add(x);
   for (const p of data) for (const x of withReal(p)) write.add(x);
-  for (const f of perms?.files ?? []) if (f && f !== 'user') for (const x of withReal(expand(f, home))) read.add(x);
-  for (const f of dirs.userPaths ?? []) if (f) for (const x of withReal(expand(f, home))) read.add(x);
+  const declared = new Set<string>();
+  for (const f of [...(perms?.files ?? []).filter((x) => x !== 'user'), ...(dirs.userPaths ?? [])]) {
+    if (!f) continue;
+    declared.add(expand(f, home));
+    for (const x of withReal(expand(f, home))) read.add(x);
+  }
   const exec = !!perms?.exec?.length;
   const native = (perms?.devices ?? []).includes('native');
   const wantsNet = !!perms?.network?.length;
   const args = [support.flag, ...[...read].map((p) => `--allow-fs-read=${p}`), ...[...write].map((p) => `--allow-fs-write=${p}`), '--allow-addons'];
   if (exec) args.push('--allow-child-process');
   if (support.network && wantsNet) args.push('--allow-net');
-  return { args, grant: { read: [...read], write: [...write], exec, network: !support.network ? 'unfenced' : wantsNet ? 'open' : 'fenced', native } };
+  return { args, grant: { read: [...read], write: [...write], declared: [...declared], exec, network: !support.network ? 'unfenced' : wantsNet ? 'open' : 'fenced', native } };
 }
 
 /** The package folder a file of it is in (where its package.json is). */
