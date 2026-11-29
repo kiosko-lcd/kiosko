@@ -920,6 +920,9 @@ give), then only `leadMs` before each wake it was told about: no repaint on
 every change of data, no animations. `ctx.paintNow()` asks for a frame now
 (the screen woke early, someone pressed its button) and resolves with it, or
 with the latest after a timeout. Pull screens paint on the main thread.
+A tile still waiting for its picture (an isolated plugin's widget, painted
+in its own process) makes the screen paint again, within the lead, until
+the picture is there.
 
 ### An example: e-ink screens
 

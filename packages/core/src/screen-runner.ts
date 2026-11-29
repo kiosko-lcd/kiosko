@@ -97,6 +97,11 @@ function lazyFromFrame(out: Buffer, kind: 'png' | 'jpeg', turned = 0, spec: Outp
  * frame the editor may still ask for (`FrameInfo.image` paints it lazily):
  * `take` never gives that one, so there are two of each size.
  */
+/** A pull screen painted again while a tile asks to be painted this soon (a picture on its way, see `update`)… */
+export const PULL_SETTLE_MS = 300;
+/** …at most this many times, then it is given what there is. */
+export const PULL_SETTLE_TRIES = 12;
+
 export class FrameCanvases {
   private pool: Canvas[] = [];
   /** Canvases made so far (tests). */
@@ -258,6 +263,8 @@ export class ScreenRunner implements Runner {
   dirty = true;
   private nextAt = 0;
   private busy = false;
+  /** Paints of a pull screen in a row while a tile waits for its picture (see `update`). */
+  private pullSettles = 0;
   pinned: string | null = null;
   context: ContextPick | null = null;
   private playedSlot = new Map<string, number>();
@@ -515,7 +522,16 @@ export class ScreenRunner implements Runner {
       this.rt.log(`screen:${this.screen.name}`, `paint failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       this.busy = false;
-      pull?.painted(now);
+      if (pull) {
+        // A tile still waiting for its picture (an isolated plugin's, painted in its process) asks to be painted
+        // again within a quarter of a second: a pull screen is painted again, within its lead, until it has it,
+        // or it would show the picture before for a whole sleep.
+        if (this.nextAt - now <= PULL_SETTLE_MS && this.pullSettles < PULL_SETTLE_TRIES) this.pullSettles++;
+        else {
+          this.pullSettles = 0;
+          pull.painted(now);
+        }
+      }
     }
   }
 

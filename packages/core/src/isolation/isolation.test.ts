@@ -594,3 +594,37 @@ test('isolated in a sandbox: what it may read besides its own is the sandbox\'s'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('an isolated widget on a pull screen (68 and 69): the screen gets its picture, not the empty tile before it', { skip: skipUnless }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-iso-pull-'));
+  let rt: Runtime | null = null;
+  const reg = new Registry();
+  try {
+    const conf = normalize({
+      screens: [{ id: 'e', name: 'e', width: 32, height: 16, maxFps: 20, pixelShift: { enabled: false }, device: { driver: 'pulls/p' }, pages: [{ id: 'p', name: 'p', grid: { cols: 1, rows: 1, gap: 0, padding: 0 }, tiles: [{ id: 't', x: 0, y: 0, w: 1, h: 1, chrome: 'bare', widgets: [{ id: 'w', type: 'probe/tile', options: {} }] }] }] }],
+    });
+    type F = { data: Uint8Array; width: number; seq: number };
+    let ctx: { paintNow(): Promise<F | null>; latest(): F | null } | null = null;
+    reg.add({ id: 'pulls', name: 'Pulls', version: '1.0.0', requires: ['devices'], permissions: { screens: ['p'] }, devices: [{ id: 'p', name: 'P', capabilities: { formats: ['rgba'], mode: 'pull', leadMs: 3000 }, open: (c: never) => ((ctx = c), {}) }] } as unknown as PluginDefinition);
+    reg.isolator = createIsolator({ wants: (id) => id === 'probe', config: () => rt?.config ?? conf, support, env: { ...process.env, HOME: home }, home, dirsOf: (id) => ({ data: join(dir, 'data', id), cache: null }) });
+    await reg.loadOne(fixture(''));
+    assert.ok(reg.isolatedHost('probe'));
+    rt = new Runtime(reg, conf);
+    rt.start();
+    // The screen wakes and asks: what it is given is the probe's red, painted in its process, although the
+    // first paint of the tile had no picture of it yet (the tile was painted again until it came).
+    await until(() => ctx !== null, 10_000, 'opened');
+    const red = (f: F | null) => {
+      if (!f) return false;
+      const i = (8 * f.width + 16) * 4;
+      return f.data[i]! > 200 && f.data[i + 1]! < 40;
+    };
+    const f = await ctx!.paintNow();
+    assert.ok(red(f), `the pull screen got the isolated widget's picture (frame ${f?.seq})`);
+    assert.equal(ctx!.latest(), f);
+  } finally {
+    rt?.stop();
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
