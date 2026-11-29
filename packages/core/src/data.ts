@@ -3,7 +3,7 @@
  * pace, never blocking a frame. A change in any of them marks the screens
  * that show it as dirty (see Runtime).
  */
-import { errorMessage, validate, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
+import { errorMessage, validate, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
 import type { Config, WidgetInstance } from './config/model.ts';
 import { parseSourceKey, sourceKeysOf, sourceOptionsOf } from './config/profiles.ts';
 import { DEFAULT_TIMEOUT_MS, sourceOptionsField, sourceTimes } from './config/sources.ts';
@@ -13,6 +13,80 @@ import type { Registry } from './registry.ts';
 const DEFAULT_FETCH_MS = 10 * 60_000;
 /** After a failure, retry sooner than the normal interval but not in a loop. */
 const RETRY_MS = 60_000;
+/**
+ * A source that reads others (`SourceDefinition.sources`) is read again this
+ * long after one of them changes, so several changes close together make one
+ * read; never later than `DEP_MAX_WAIT_MS` after the first of them.
+ */
+export const DEP_DEBOUNCE_MS = 300;
+export const DEP_MAX_WAIT_MS = 1_200;
+/** Its first read waits this long at most for the sources it reads to bring something. */
+export const DEP_FIRST_WAIT_MS = 5_000;
+
+/**
+ * Whether plugin `reader` may read the data of source `type` (of another
+ * plugin) with `SourceDefinition.sources`: only if it lists it, or its
+ * plugin with `plugin/*`, in `permissions.sources`. Its own, always.
+ */
+export function mayReadSource(reader: Pick<PluginDefinition, 'id' | 'permissions'>, type: string): boolean {
+  const pid = type.split('/')[0];
+  if (pid === reader.id) return true;
+  const allowed = reader.permissions?.sources ?? [];
+  return allowed.includes(type) || allowed.includes(`${pid}/*`);
+}
+
+/**
+ * The nodes that are on a cycle of a graph (Tarjan's strongly connected
+ * components: those of more than one node, or one that reaches itself), each
+ * with one cycle through it, for the message.
+ */
+export function cyclicNodes(nodes: readonly string[], next: (n: string) => readonly string[]): Map<string, string[]> {
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const on = new Set<string>();
+  const out = new Map<string, string[]>();
+  let i = 0;
+  const strong = (v: string) => {
+    index.set(v, i);
+    low.set(v, i++);
+    stack.push(v);
+    on.add(v);
+    for (const w of next(v)) {
+      if (!index.has(w)) {
+        strong(w);
+        low.set(v, Math.min(low.get(v)!, low.get(w)!));
+      } else if (on.has(w)) low.set(v, Math.min(low.get(v)!, index.get(w)!));
+    }
+    if (low.get(v) !== index.get(v)) return;
+    const comp: string[] = [];
+    let w: string;
+    do {
+      w = stack.pop()!;
+      on.delete(w);
+      comp.push(w);
+    } while (w !== v);
+    if (comp.length === 1 && !next(v).includes(v)) return;
+    const inComp = new Set(comp);
+    for (const n of comp) {
+      // One way round, from n back to n, inside the component.
+      const path = [n];
+      const seen = new Set([n]);
+      let at = n;
+      for (;;) {
+        const step = next(at).find((x) => inComp.has(x) && (x === n || !seen.has(x)));
+        if (!step) break;
+        path.push(step);
+        if (step === n) break;
+        seen.add(step);
+        at = step;
+      }
+      out.set(n, path);
+    }
+  };
+  for (const n of nodes) if (!index.has(n)) strong(n);
+  return out;
+}
 
 /**
  * A signal for one read or fetch: aborted with `parent`, or after `ms` with a
@@ -87,6 +161,36 @@ interface SourceState {
   abort: AbortController;
   error?: string;
   updatedAt?: number;
+  /** The sources it reads (`SourceDefinition.sources`), by type, and the key each runs under (the same profile, where it has it). */
+  deps: [type: string, key: string][];
+  /** Sources it asks for that its plugin didn't declare in `permissions.sources`: not given. */
+  denied: string[];
+  /** When it started, for how long its first read waits for its dependencies. */
+  startedAt: number;
+  /** A dependency changed while it was reading: read again when it settles. */
+  wakeAfter?: boolean;
+  /** The first dependency change not yet read, for `DEP_MAX_WAIT_MS`. */
+  wokenAt?: number | undefined;
+  /** When to read again because a dependency changed (besides `nextAt`). */
+  wakeAt?: number | undefined;
+}
+
+/** How a source key is doing, for the editor (`status().sources`). */
+export interface SourceStatus {
+  type: string;
+  key: string;
+  profile: string | null;
+  ok: boolean;
+  error: string | null;
+  /** For the editor to say `error` in the user's language. */
+  code?: string;
+  params?: Record<string, string>;
+  updatedAt: number | null;
+  intervalMs?: number;
+  /** The source keys it reads (`SourceDefinition.sources`). */
+  reads?: string[];
+  /** Sources it asks for that its plugin may not read (see `mayReadSource`). */
+  denied?: string[];
 }
 
 /**
@@ -106,28 +210,81 @@ export class SourceHub {
     this.onChange = onChange;
   }
 
-  /** Keeps exactly the source keys in `wanted` running (with current options). */
+  /** Source keys refused because they read each other in a circle, with the circle. */
+  private cycles = new Map<string, string[]>();
+  /** What was said in the log, so it is said once (denied reads, cycles). */
+  private told = new Set<string>();
+
+  /**
+   * The sources a source key reads (`SourceDefinition.sources`), as the keys
+   * they run under (the same profile where they accept it, else the default
+   * one), and those its plugin may not read (see `mayReadSource`).
+   */
+  private depsOf(cfg: Config, key: string): { deps: [string, string][]; denied: string[] } {
+    const { type, profile } = parseSourceKey(key);
+    const def = this.registry.source(type);
+    if (!def?.sources?.length) return { deps: [], denied: [] };
+    const reader = this.registry.plugin(type.split('/')[0]!)?.def;
+    const allowed = def.sources.filter((t) => !reader || mayReadSource(reader, t));
+    const denied = def.sources.filter((t) => !allowed.includes(t));
+    return { deps: sourceKeysOf(cfg, allowed, profile, (x) => this.registry.source(x)).filter(([t]) => !!this.registry.source(t)), denied };
+  }
+
+  /**
+   * Keeps exactly the source keys in `wanted` running (with current options),
+   * and the sources they read (`SourceDefinition.sources`), and theirs: a
+   * source nobody needs any more lets go of its dependencies too. Sources
+   * that read each other in a circle are not started (see `failed`).
+   */
   retain(wanted: Set<string>, cfg: Config): void {
+    // Every key reachable from `wanted` through what each reads.
+    const graph = new Map<string, { deps: [string, string][]; denied: string[] }>();
+    const queue = [...wanted];
+    while (queue.length) {
+      const key = queue.shift()!;
+      if (graph.has(key)) continue;
+      const d = this.depsOf(cfg, key);
+      graph.set(key, d);
+      for (const [, k] of d.deps) if (!graph.has(k)) queue.push(k);
+    }
+    this.cycles = cyclicNodes([...graph.keys()], (k) => (graph.get(k)?.deps ?? []).map(([, x]) => x));
+    for (const [key, cycle] of this.cycles) this.tell(key, `cycle:${cycle.join('>')}`, `not started: it reads sources that read it back (${cycle.join(' → ')})`);
+    // What stays: from `wanted`, never through a source on a circle.
+    const keep = new Set<string>();
+    const walk = [...wanted];
+    while (walk.length) {
+      const key = walk.shift()!;
+      if (keep.has(key) || this.cycles.has(key)) continue;
+      keep.add(key);
+      for (const [, k] of graph.get(key)?.deps ?? []) walk.push(k);
+    }
     for (const [key, st] of this.states) {
-      if (!wanted.has(key) || this.optionsKey(cfg, key) !== st.optionsKey) {
+      if (!keep.has(key) || this.optionsKey(cfg, key) !== st.optionsKey) {
         st.stop?.();
         st.abort.abort();
         this.states.delete(key);
       }
     }
-    for (const key of wanted) {
-      if (this.states.has(key)) continue;
+    for (const key of keep) {
+      const { deps, denied } = graph.get(key)!;
+      for (const t of denied) this.tell(key, `denied:${t}`, `reads ${t} of another plugin, which its plugin doesn't declare in permissions.sources: not given`);
+      const running = this.states.get(key);
+      if (running) {
+        running.deps = deps;
+        running.denied = denied;
+        continue;
+      }
       const { type, profile } = parseSourceKey(key);
       const def = this.registry.source(type);
       if (!def) continue;
       const field = sourceOptionsField(def);
       const options = field ? (validate(field, sourceOptionsOf(cfg, key)).value as Record<string, unknown>) : {};
       const { intervalMs, timeoutMs } = sourceTimes(def, options);
-      const st: SourceState = { key, type, profile, def, optionsKey: this.optionsKey(cfg, key), options, intervalMs, timeoutMs, data: undefined, nextAt: 0, inflight: false, abort: new AbortController() };
+      const st: SourceState = { key, type, profile, def, optionsKey: this.optionsKey(cfg, key), options, intervalMs, timeoutMs, data: undefined, nextAt: 0, inflight: false, abort: new AbortController(), deps, denied, startedAt: Date.now() };
       this.states.set(key, st);
       if (def.watch) {
         try {
-          st.stop = def.watch(this.ctx(cfg, st), (data) => this.set(st, data));
+          st.stop = def.watch(this.ctx(cfg, st, st.abort.signal, true), (data) => this.set(st, data));
         } catch (err) {
           st.error = msg(err, cfg);
           this.log(key, `watch failed: ${st.error}`);
@@ -136,13 +293,63 @@ export class SourceHub {
     }
   }
 
+  /** Logs `message` for `key` once (until it stops being so). */
+  private tell(key: string, what: string, message: string): void {
+    const id = `${key}\u0000${what}`;
+    if (this.told.has(id)) return;
+    this.told.add(id);
+    this.log(key, message);
+  }
+
+  /** What a source reads now, by type (`ctx.sources`): a copy, or (`live`, for `watch`) read on every access. */
+  private depData(st: SourceState, live = false): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [type, key] of st.deps) {
+      if (live) Object.defineProperty(out, type, { enumerable: true, get: () => this.data(this.states.get(st.key)?.deps.find(([t]) => t === type)?.[1] ?? key) });
+      else out[type] = this.data(key);
+    }
+    return out;
+  }
+
+  /** Reads again soon the sources that read `key`, now that its data changed (see `DEP_DEBOUNCE_MS`). */
+  private wake(key: string): void {
+    const now = Date.now();
+    for (const st of this.states.values()) {
+      if (st.key === key || !st.def.read || !st.deps.some(([, k]) => k === key)) continue;
+      if (st.inflight) {
+        st.wakeAfter = true;
+        continue;
+      }
+      // A later change within the window moves the read on (debounce), up to the cap.
+      st.wokenAt ??= now;
+      st.wakeAt = Math.min(now + DEP_DEBOUNCE_MS, st.wokenAt + DEP_MAX_WAIT_MS);
+    }
+  }
+
+  /** A source's first read waits (up to `DEP_FIRST_WAIT_MS`) while a source it reads runs and has brought nothing yet. */
+  private waitsForDeps(st: SourceState, now: number): boolean {
+    if (st.updatedAt !== undefined || !st.deps.length || now - st.startedAt >= DEP_FIRST_WAIT_MS) return false;
+    return st.deps.some(([, k]) => {
+      const d = this.states.get(k);
+      return !!d && d.data === undefined && d.error === undefined;
+    });
+  }
+
   private optionsKey(cfg: Config, key: string): string {
     return JSON.stringify(sourceOptionsOf(cfg, key));
   }
 
-  private ctx(cfg: Config, st: SourceState, signal = st.abort.signal) {
+  private ctx(cfg: Config, st: SourceState, signal = st.abort.signal, live = false) {
     const [plugin] = st.type.split('/');
-    return { ...baseContext(cfg, plugin!, st.profile ? (_scope, m) => this.log(st.key, m) : this.log, Date.now()), options: st.options, signal, intervalMs: st.intervalMs, timeoutMs: st.timeoutMs, ...(st.profile ? { profile: st.profile } : {}) };
+    return {
+      ...baseContext(cfg, plugin!, st.profile ? (_scope, m) => this.log(st.key, m) : this.log, Date.now()),
+      options: st.options,
+      signal,
+      intervalMs: st.intervalMs,
+      timeoutMs: st.timeoutMs,
+      ...(st.profile ? { profile: st.profile } : {}),
+      ...(st.def.sources ? { sources: this.depData(st, live) } : {}),
+    };
   }
 
   private set(st: SourceState, data: unknown): void {
@@ -156,6 +363,7 @@ export class SourceHub {
     }
     st.data = data;
     this.onChange(st.key);
+    this.wake(st.key);
   }
 
   /**
@@ -166,8 +374,11 @@ export class SourceHub {
    */
   tick(cfg: Config, now: number): void {
     for (const st of this.states.values()) {
-      if (!st.def.read || st.inflight || now < st.nextAt) continue;
+      const due = now >= st.nextAt || (st.wakeAt !== undefined && now >= st.wakeAt);
+      if (!st.def.read || st.inflight || !due || this.waitsForDeps(st, now)) continue;
       st.inflight = true;
+      st.wakeAfter = false;
+      st.wokenAt = st.wakeAt = undefined;
       const d = deadline(st.abort.signal, st.timeoutMs);
       const fail = (err: unknown) => {
         const was = st.error !== undefined;
@@ -198,6 +409,11 @@ export class SourceHub {
         .finally(() => {
           d.done();
           st.inflight = false;
+          // A source it reads changed meanwhile: what it just made may be stale already.
+          if (st.wakeAfter) {
+            st.wakeAfter = false;
+            st.wakeAt = Date.now() + DEP_DEBOUNCE_MS;
+          }
         });
     }
   }
@@ -207,9 +423,9 @@ export class SourceHub {
     return this.states.get(key)?.data;
   }
 
-  /** Whether a source key's last read (or its watch) failed. */
+  /** Whether a source key's last read (or its watch) failed, or it was not started for reading itself in a circle. */
   failed(key: string): boolean {
-    return this.states.get(key)?.error !== undefined;
+    return this.cycles.has(key) || this.states.get(key)?.error !== undefined;
   }
 
   /** The sources running now, with their options. */
@@ -231,8 +447,22 @@ export class SourceHub {
     return out;
   }
 
-  status() {
-    return [...this.states.values()].map((s) => ({ type: s.type, key: s.key, profile: s.profile, ok: !s.error, error: s.error ?? null, updatedAt: s.updatedAt ?? null, ...(s.def.read ? { intervalMs: s.intervalMs } : {}) }));
+  status(): SourceStatus[] {
+    return [
+      ...[...this.states.values()].map((s): SourceStatus => ({
+        type: s.type,
+        key: s.key,
+        profile: s.profile,
+        ok: !s.error,
+        error: s.error ?? null,
+        updatedAt: s.updatedAt ?? null,
+        ...(s.def.read ? { intervalMs: s.intervalMs } : {}),
+        ...(s.deps.length ? { reads: s.deps.map(([, k]) => k) } : {}),
+        ...(s.denied.length ? { denied: s.denied } : {}),
+      })),
+      // Not running: they read each other in a circle.
+      ...[...this.cycles].map(([key, cycle]): SourceStatus => ({ ...parseSourceKey(key), key, ok: false, error: `reads sources that read it back (${cycle.join(' → ')})`, code: 'sourceCycle', params: { cycle: cycle.join(' → ') }, updatedAt: null })),
+    ];
   }
 
   stop(): void {
