@@ -18,6 +18,7 @@ export interface Permissions {
   sources?: string[];
   /** The kinds of screen it brings (its devices' ids). */
   screens?: string[];
+  env?: string[];
 }
 
 /** A text by language tag; `en` is always there. */
@@ -91,6 +92,16 @@ export interface StoreScreen {
   pull?: boolean;
 }
 
+/** What plugin-audit.ts looks for (its `AuditKind`; repeated here so the editor needs none of its Node code). */
+export type StoreAuditKind = 'network' | 'exec' | 'files' | 'dynamic-code' | 'env' | 'native';
+
+/** See `StorePlugin.audit`. */
+export interface StoreAudit {
+  version: string;
+  uses: StoreAuditKind[];
+  undeclared: StoreAuditKind[];
+}
+
 export interface StorePlugin {
   id: string;
   package: string;
@@ -140,6 +151,12 @@ export interface StorePlugin {
     manifest: 'ok' | 'repository' | 'missing' | 'invalid';
     problems?: string[];
   };
+  /**
+   * Its latest release's code, read without running it (plugin-audit.ts):
+   * what it uses (`network`, `exec`…) and what of that its permissions don't
+   * say. Missing: not audited (its tarball couldn't be read).
+   */
+  audit?: StoreAudit;
   /** Taken out of the store (an id that steals another's, a manifest that lies). */
   hidden?: boolean;
 }

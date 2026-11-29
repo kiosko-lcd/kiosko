@@ -644,7 +644,11 @@ export interface Permissions {
   exec?: string[];
   /** Files or folders it reads or writes besides its own `dataDir`/`cacheDir` (`~/.aimonitor/sessions`); `user` for paths the user configures. */
   files?: string[];
-  /** Hardware or system services it talks to: `usb`, `audio` (whether the microphone is in use), `mpris` (what is playing), `bluetooth`… */
+  /**
+   * Hardware or system services it talks to: `usb`, `audio` (whether the
+   * microphone is in use), `mpris` (what is playing), `bluetooth`…; `native`
+   * when it loads a native addon of its own (which nothing can fence).
+   */
   devices?: string[];
   /**
    * Data of other plugins' sources it reads with `SourceDefinition.sources`
@@ -659,6 +663,13 @@ export interface Permissions {
    * installs it knows it will drive their screens.
    */
   screens?: string[];
+  /**
+   * Environment variables it reads besides the system's own (`HOME`, `PATH`,
+   * `LANG`…): `GITHUB_TOKEN`, `OLLAMA_HOST`. The audit (`kiosko plugins
+   * audit`) reports the ones it reads without listing them. Kiosko 0.2.17
+   * and later; older ones ignore it.
+   */
+  env?: string[];
 }
 
 /** One tile of a page template, in fractions of the page (0..1). */

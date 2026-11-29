@@ -40,6 +40,11 @@
       "types": "./dist/sandbox.d.ts",
       "default": "./dist/sandbox.js"
     },
+    "./plugin-process": {
+      "source": "./src/isolation/child.ts",
+      "types": "./dist/isolation/child.d.ts",
+      "default": "./dist/isolation/child.js"
+    },
     "./release-notes": {
       "source": "./src/release-notes-md.ts",
       "types": "./dist/release-notes-md.d.ts",

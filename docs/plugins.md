@@ -54,7 +54,7 @@ export default definePlugin({
 | Field | |
 |---|---|
 | `sdk` | The plugin API range it works with, as npm writes ranges. A Kiosko outside it doesn't load the plugin and says why. Put the same in package.json (`"kiosko": { "sdk": "^0.2.0" }`): that one is read **before** the plugin's code runs. |
-| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…), `sources` (other plugins' sources its own sources read, see *Sources that read other sources*: this one Kiosko does enforce), `screens` (the kinds of screen it brings: see *Screens from plugins*). A promise, not yet a fence: plugins run with the user's rights. Keep it honest. |
+| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…; `native` for a native addon of its own), `env` (environment variables it reads besides the system's own `HOME`, `PATH`…: `GITHUB_TOKEN`), `sources` (other plugins' sources its own sources read, see *Sources that read other sources*: this one Kiosko does enforce), `screens` (the kinds of screen it brings: see *Screens from plugins*). A promise, and checked: `kiosko plugins audit` reads the built code without running it and says what it uses undeclared (the store and the Plugins page show it), and a third-party plugin run isolated can do only what it declares (see "Isolation" below). Keep it honest. |
 | `requires`, `optional` | Types of other plugins (`plugin/source`). The editor says what `requires` is missing and offers to install it. `requires` also takes **capabilities** of Kiosko, without a slash (`jobs`, `source-deps`): see *Capabilities*. |
 | `jobs` | Background jobs, off until the user turns each on: see *Background jobs*. |
 | `platforms` | Operating systems it works on (`linux`, `darwin`, `win32`); omitted, all. npm's `os` in package.json says the same before running. |
@@ -974,6 +974,61 @@ What that means for a plugin:
 - `ctx.log` and paint times come back to the main thread; logs say which
   plugin as usual.
 
+## Isolation
+
+A plugin that is not Kiosko's own runs, by default, in a Node process of its
+own, started with Node's permission model, so what it declares in
+`permissions` is all it can do there. Kiosko's own plugins (built in and
+official) run in Kiosko's process, as always. The Plugins page has a switch
+for each third-party plugin (`plugins.isolate` in the config, by id) and
+says what it is let do; where the Node running Kiosko can't isolate (before
+22.13, or on Windows, not yet), it says so and the plugin runs in Kiosko's
+process.
+
+What its process may do:
+
+| | |
+| --- | --- |
+| Read | its own folder, its runtime dependencies, Kiosko's code (the SDK, the drawing kit, the canvas, the fonts), its `dataDir` and `cacheDir`, what it declares in `files`, and, for `files: ["user"]`, the paths the user typed in its options marked `risk: "path"` (it is started again when they change) |
+| Write | its `dataDir` and `cacheDir` only |
+| Programs | only if it declares `exec` (`--allow-child-process`). A program it starts is **not** fenced |
+| Network | only if it declares `network`, on Node 25 and later (`--allow-net`, all or nothing: no list of hosts). On Node 22 and 24 the network can't be fenced, and the Plugins page says so |
+| Native addons | none: the canvas is loaded first, then `process.dlopen` and `require` of `.node` files are turned off (the process needs `--allow-addons` for the canvas) unless it declares `devices: ["native"]` |
+| Environment | only the system's variables (`HOME`, `PATH`, `LANG`…) and those it declares in `env`; never the user's tokens |
+| Threads, WASI, the inspector | none |
+
+How it works: Kiosko registers a stand-in of the plugin whose hooks its
+process answers over IPC (data packed as for a screen's thread: pictures as
+bytes). `fetch`, `read`, `watch` and an interlude's `prepare` and `draw` are
+requests. The hooks Kiosko calls synchronously (`visible`, `empty`,
+`urgent`, `idle`, `redraw`, `alerts`, `choices`, `skip`) are answered from
+what the process said last about that data, asked again in the background
+whenever the data changes or every 5 s, with the defaults until the first
+answer. **`render` runs in the plugin's process**: it paints the widget at
+the tile's size, on a canvas of its own, and sends the pixels back, which
+Kiosko draws into the tile; until they come, the tile shows the widget's
+last picture at that size and is painted again in a quarter of a second.
+A screen painted in a thread of its own reaches the process through a port
+the main thread relays. Not offered while isolated: widget `animation`s
+(they need every frame painted before playing) and playable interludes
+(`input`).
+
+Its process is started again when it stops on its own (after 1 s, then 2, 4…
+up to a minute between tries), and stopped when the plugin is removed,
+reloaded or switched to Kiosko's process, or when Kiosko ends, however it
+ends: it ends with its IPC channel. Its memory is capped at 256 MB (V8's
+heap at three quarters of it, the whole process checked every 2 s).
+
+What it costs, measured on Linux with the probe plugin and `clocks/nixie`
+(medians of 40): a process of about 140 MB resident, of which about 38 MB
+are its own (the rest is Node and the canvas library, shared with Kiosko's
+process); about 0.6 s to start from sources; a `fetch` round trip of
+0.4–0.5 ms (0.02 ms in Kiosko's process); a 400×240 picture painted there,
+sent back and drawn of 3–4.5 ms (0.03–0.2 ms in Kiosko's process), off the
+frame's path, since the tile shows the last one meanwhile.
+
+The audit (below) says before installing what isolation would refuse.
+
 ## Testing your plugin
 
 `@kiosko/sdk/testing` paints widgets the way Kiosko does, with their demo data
@@ -992,8 +1047,32 @@ assert.deepEqual(checkPlugin(plugin), []);                     // every widget, 
 `kiosko plugins check [folder]` runs the same painting check plus the
 conventions of this guide (option names and units, threshold pairs, risks,
 languages missing from texts, demos, sizes, what it uses from other plugins)
-and exits with an error when something throws. `createBaseContext({ now,
-locale })` builds the host-independent part of a context for other unit tests.
+and exits with an error when something throws. It also runs the audit.
+`createBaseContext({ now, locale })` builds the host-independent part of a
+context for other unit tests.
+
+### The audit
+
+`kiosko plugins audit <folder|package|file.tgz>` reads a plugin's published
+code (its bundle and any runtime dependency installed beside it; never its
+sources, docs or dev tools) without running it, and reports what it can do
+against what its `permissions` declare: the network (`fetch`, `node:http`,
+`net`, `tls`, `dgram`, `WebSocket`, undici, the SDK's `createHttp`), child
+processes, files outside its own folders (fixed paths and the home folder),
+code made from text (`eval`, `new Function`, `import()` of a computed name),
+environment variables (`process.env.X`) and native addons. A bundle carries
+whole libraries whose code paths are mostly never taken, so each finding says
+how sure it is: `high` (the plugin's own code), `medium` (a bundled library,
+marked `// node_modules/<package>/…` by esbuild, or a bundle without marks)
+and `low` (only mentioned). Only `high` and `medium` findings of something
+undeclared are warnings, and the command exits with 1 when there is one.
+Not counted: a widget's own `fetch` hook, `demo` data, option defaults and
+placeholders of options marked `risk: "path"`, texts that mention a path,
+`/dev/null` and the like. A bundled library known to mention a capability it
+never uses is listed, with why, in `AUDIT_ALLOWLIST` (core's
+plugin-audit.ts). The store's index audits every release and flags what is
+used undeclared; the Plugins page shows the result on third-party plugins.
+`--all` lists every place found, `--json` the whole report.
 
 While Kiosko runs: `kiosko plugins dev [folder]` links your checkout and
 reloads it on every build, without restarting. The Plugins page lists load

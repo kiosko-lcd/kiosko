@@ -10,6 +10,11 @@ import { acceptsProfiles } from './config/profiles.ts';
 import { canRunInBackground, sourceOptionsField, sourceTiming } from './config/sources.ts';
 import { declaredLanguages, fullType, packageMeta, pluginOf, refusalOf } from './plugin-meta.ts';
 import { installSdkResolver } from './sdk-resolver.ts';
+import type { MessagePort } from 'node:worker_threads';
+import type { Config } from './config/model.ts';
+import type { IsolationStatus } from './isolation/host.ts';
+import type { IsolationSupport } from './isolation/support.ts';
+import type { PluginDescriptor } from './isolation/protocol.ts';
 import { capabilitiesIn, capabilitiesOf, defaultsOf, localize, toJsonSchema, typesIn, type Choice, type DeviceDefinition, type InterludeDefinition, type PluginDefinition, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
 
 export interface LoadedPlugin {
@@ -18,6 +23,28 @@ export interface LoadedPlugin {
   origin: string;
   enabled: boolean;
   error?: string;
+}
+
+/**
+ * Runs some plugins in a process of their own (isolation/): asked for each
+ * plugin found in a folder, before its code is imported. Returns the
+ * stand-in to register (its hooks answered by that process), or null to
+ * import the plugin here, as usual.
+ */
+export interface Isolator {
+  load(o: { id: string; folder: string; entry: string; pkg: Record<string, any> }): Promise<{ def: PluginDefinition; host: IsolatedHost } | null>;
+  /** The config changed (language, place, the paths its options hold). */
+  configure?(cfg: Config, registry: Registry): void;
+  /** What this Node can fence (for the Plugins page). */
+  readonly support?: IsolationSupport;
+}
+
+/** What the registry keeps of an isolated plugin (see isolation/host.ts). */
+export interface IsolatedHost {
+  readonly descriptor: PluginDescriptor | null;
+  status(): IsolationStatus;
+  connect(port: MessagePort): void;
+  close(): void;
 }
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -69,6 +96,10 @@ export class Registry {
   /** The module each plugin's code came from (its URL), for a screen's thread to load it too. */
   private modules = new Map<string, string>();
   private reloads = 0;
+  /** Set before loading: which plugins run in a process of their own (see `Isolator`). */
+  isolator: Isolator | null = null;
+  /** The isolated ones, by id. */
+  private isolated = new Map<string, IsolatedHost>();
 
   /** `code` and `params`: for the editor to say why in the user's language (see `refusalOf`). */
   private refuse(r: { id?: string | undefined; version?: string | undefined; origin: string; reason: string; code?: string; params?: Record<string, string> }): void {
@@ -105,7 +136,20 @@ export class Registry {
   remove(id: string): boolean {
     this.entries.delete(id);
     this.modules.delete(id);
+    this.isolated.get(id)?.close();
+    this.isolated.delete(id);
     return this.plugins.delete(id);
+  }
+
+  /** The process an isolated plugin runs in, or undefined when it runs here. */
+  isolatedHost(id: string): IsolatedHost | undefined {
+    return this.isolated.get(id);
+  }
+
+  /** Stops every isolated plugin's process (Kiosko stopping). */
+  close(): void {
+    for (const h of this.isolated.values()) h.close();
+    this.isolated.clear();
   }
 
   /**
@@ -118,13 +162,17 @@ export class Registry {
     const e = this.entries.get(id);
     if (!e) return this.plugins.has(id) ? `"${id}" is built in and can't be reloaded` : `"${id}" is not loaded`;
     const old = this.plugins.get(id)!;
+    const oldHost = this.isolated.get(id);
+    const oldModule = this.modules.get(id);
     this.plugins.delete(id);
+    this.isolated.delete(id);
     const problems = this.problems.length;
     try {
       // Unique per reload: two within the same millisecond would get the first one's cached module.
       const def = await this.loadEntry(e.entry, e.origin, `${Date.now()}-${++this.reloads}`);
       if (def && this.plugins.has(id)) {
         this.plugins.get(id)!.enabled = old.enabled;
+        if (oldHost && oldHost !== this.isolated.get(id)) oldHost.close();
         return null;
       }
     } catch (err) {
@@ -133,6 +181,8 @@ export class Registry {
     // The new code didn't load: keep the old one running.
     this.plugins.set(id, old);
     this.entries.set(id, e);
+    if (oldHost) this.isolated.set(id, oldHost);
+    if (oldModule) this.modules.set(id, oldModule);
     return this.problems.slice(problems).map((p) => p.message).join('; ') || `"${id}" did not load again`;
   }
 
@@ -174,8 +224,12 @@ export class Registry {
    * rest by the URL of their module (the version reloaded last, if it was).
    * Plugins added with no module (a test's) can't be loaded there.
    */
-  threadPlugins(): { id: string; origin: string; module: string | null }[] {
-    return this.list().map(({ def, origin }) => ({ id: def.id, origin, module: this.modules.get(def.id) ?? null }));
+  threadPlugins(): { id: string; origin: string; module: string | null; isolated?: PluginDescriptor }[] {
+    return this.list().map(({ def, origin }) => {
+      // An isolated one: its stand-in is made there from its description, and talks to its process through the main thread.
+      const iso = this.isolated.get(def.id)?.descriptor;
+      return { id: def.id, origin, module: iso ? null : (this.modules.get(def.id) ?? null), ...(iso ? { isolated: iso } : {}) };
+    });
   }
 
   /** Where a loaded plugin came from (its folder), or undefined for a built-in one. */
@@ -280,6 +334,27 @@ export class Registry {
   }
 
   private async loadEntry(entry: string, origin: string, version?: string): Promise<PluginDefinition | undefined> {
+    if (this.isolator) {
+      const pkg = (() => {
+        try {
+          return JSON.parse(readFileSync(join(origin, 'package.json'), 'utf8')) as Record<string, any>;
+        } catch {
+          return {};
+        }
+      })();
+      const id = packageMeta(pkg).id ?? origin.split(/[\\/]/).pop()!.replace(/\.m?js$/, '').replace(/^kiosko-plugin-/, '');
+      // A plugin that fails in its process is not then run here, unfenced: it isn't loaded.
+      const iso = await this.isolator.load({ id, folder: origin, entry, pkg });
+      if (iso) {
+        const before = this.plugins.size;
+        this.add(iso.def, origin);
+        if (this.plugins.size > before) {
+          this.entries.set(iso.def.id, { entry, origin });
+          this.isolated.set(iso.def.id, iso.host);
+        } else iso.host.close();
+        return iso.def;
+      }
+    }
     // A query makes Node import the file again (ES modules are cached by URL): how `reload` gets new code.
     const url = pathToFileURL(entry).href + (version ? `?v=${version}` : '');
     const mod = (await import(url)) as { default?: PluginDefinition };
@@ -353,6 +428,8 @@ export class Registry {
       builtin: origin === 'builtin',
       origin,
       enabled,
+      /** Running in a process of its own (isolation/): how it is doing and what it is let do. */
+      ...(this.isolated.has(def.id) ? { isolation: this.isolated.get(def.id)!.status() } : {}),
       widgets: (def.widgets ?? []).map((w) => ({
         type: `${def.id}/${w.id}`,
         name: L(w.name),

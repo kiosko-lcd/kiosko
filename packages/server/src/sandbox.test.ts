@@ -172,7 +172,9 @@ function productionConfig(prod: ReturnType<typeof production>, jsonUrl: string):
   const usb = newScreen('USB', 320, 240, { driver: 'usb', serial: 'REAL-PANEL' });
   // A tablet paired with the real Kiosko, whose network-screens server listens on the LAN.
   const tablet = newScreen('Tablet', 800, 480, { driver: 'browser', uid: 'abcdefabcdef', key: 'ab'.repeat(32) });
-  return { ...structuredClone(DEFAULT_CONFIG), locale: 'en', screens: [a, b, usb, tablet], server: { host: '0.0.0.0', port: 7420 }, networkScreens: { enabled: true, host: '0.0.0.0', port: NET_PORT } };
+  // The probe runs in Kiosko's process: what is tested here is where the sandbox sends what a plugin writes
+  // (isolated, it may write only its own folders: isolation.test.ts).
+  return { ...structuredClone(DEFAULT_CONFIG), locale: 'en', plugins: { disabled: [], isolate: { probe: false } }, screens: [a, b, usb, tablet], server: { host: '0.0.0.0', port: 7420 }, networkScreens: { enabled: true, host: '0.0.0.0', port: NET_PORT } };
 }
 
 test('a sandboxed Kiosko writes nothing outside its folder: config, plugins, caches, Frame files, ~, temp', async (t) => {

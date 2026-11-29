@@ -387,12 +387,20 @@ export interface Config {
    * one configuration per source, the default one (see config/profiles.ts).
    */
   sourceProfiles?: Record<string, Record<string, SourceProfile>>;
-  /**
-   * `disabled`: ids of plugins switched off. `jobs`: the plugins' background
-   * jobs (`plugin/job`) the user turned on; every other one is off (see
-   * jobs.ts). Missing: none.
-   */
-  plugins: { disabled: string[]; jobs?: Record<string, boolean> };
+  plugins: {
+    disabled: string[];
+    /**
+     * The plugins' background jobs (`plugin/job`) the user turned on; every
+     * other one is off (see jobs.ts). Missing: none.
+     */
+    jobs?: Record<string, boolean>;
+    /**
+     * Whether each third-party plugin runs in a process of its own, fenced
+     * by what it declares (isolation/), by id. Missing: on, where this Node
+     * can do it. Kiosko's own plugins always run in Kiosko's process.
+     */
+    isolate?: Record<string, boolean>;
+  };
   screens: Screen[];
   server: { host: string; port: number };
   /** Kiosko as a device in Home Assistant, over MQTT (see docs/homeassistant.md). Absent = off. */

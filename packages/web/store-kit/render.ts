@@ -53,6 +53,7 @@ export const PERMS = [
   ['devices', 'usb'],
   ['sources', 'git-merge'],
   ['screens', 'monitor'],
+  ['env', 'variable'],
 ] as const;
 export type PermKey = (typeof PERMS)[number][0];
 
@@ -285,6 +286,15 @@ export function permissions(perms: StorePlugin['permissions'], k: Kit): string {
     : `<p class="ks-perm-none">${icon('shield-check', 18)}<span>${w(k, 'store-perm-none')}</span></p>`;
 }
 
+/** What its latest release's code was seen to use without declaring it (the index's `audit`), or that it matches. */
+export function auditLine(p: StorePlugin, k: Kit): string {
+  const a = p.audit;
+  if (!a) return '';
+  if (!a.undeclared.length) return `<p class="ks-audit ok">${icon('shield-check', 15)}<span>${w(k, 'store-audit-ok')}</span></p>`;
+  const kinds = list(a.undeclared.map((x) => say(k, `store-audit-kind-${x}`)), k.lang);
+  return `<p class="ks-audit warn">${icon('shield-alert', 15)}<span>${esc(say(k, 'store-audit-undeclared').replace('{what}', kinds))}</span></p>`;
+}
+
 /** Its options that act for the person (they run, connect or read what is written in them), folded. */
 export function riskyOptions(risky: StorePluginFile['riskyOptions'], k: Kit): string {
   return risky.length ? `<details class="ks-risky"><summary>${icon('info', 15)}<span>${esc(plural(k, 'store-risky', risky.length))}</span></summary><ul class="ks-mono">${risky.map((r) => `<li>${esc(r.path)}</li>`).join('')}</ul></details>` : '';
@@ -407,7 +417,7 @@ export function pluginPage(p: StorePlugin, detail: Pick<StorePluginFile, 'riskyO
         ${templates}
       </div>
       <aside>
-        <section class="ks-section ks-box"><h2>${icon('shield', 17)}${w(k, 'store-does')}</h2>${permissions(p.permissions, k)}${riskyOptions(risky, k)}<p class="ks-fine">${w(k, 'store-perm-note')}</p></section>
+        <section class="ks-section ks-box"><h2>${icon('shield', 17)}${w(k, 'store-does')}</h2>${permissions(p.permissions, k)}${riskyOptions(risky, k)}${auditLine(p, k)}<p class="ks-fine">${w(k, 'store-perm-note')}</p></section>
         <section class="ks-section ks-box"><dl class="ks-facts">${facts.map(([dt, dd]) => `<dt>${dt}</dt><dd>${dd}</dd>`).join('')}</dl></section>
         <section class="ks-section ks-box"><h2>${icon('history', 17)}${w(k, 'store-versions')}</h2><ul class="ks-plain ks-versions">${versions}</ul>${weekly}</section>
         ${links ? `<section class="ks-section ks-box"><h2>${icon('life-buoy', 17)}${w(k, 'store-support')}</h2><p class="ks-links-row">${links}</p></section>` : ''}

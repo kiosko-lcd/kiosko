@@ -406,6 +406,8 @@ export function InstallDialog({ p, st, risky = p.riskyOptions, onClose }: { p: S
         ))}
       </ul>
       {risky > 0 && <p class="ks-note warn small"><Icon name="triangle-alert" size={15} /> <span>{t('store.risky', { n: risky })}</span></p>}
+      {/* Its code, read by the store without running it, uses what it doesn't declare. */}
+      {!!p.audit?.undeclared.length && <p class="ks-note warn small" title={tr('audit.help')}><Icon name="shield-alert" size={15} /> <span>{t('audit.undeclared', { what: listOf(p.audit.undeclared.map((k) => tr(`audit.kind.${k}`))) })}</span></p>}
       <p class="muted small">{tr('store.permNote')}</p>
       {missing.length > 0 && <p class="small">{t('store.alsoInstalls', { list: list(missing.map((x) => textIn(x.name, lang))) })}</p>}
       {per.length > 0 && p.widgets.length > 0 && (

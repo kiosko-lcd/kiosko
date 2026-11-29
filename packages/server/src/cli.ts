@@ -19,7 +19,7 @@ import { boot } from './sandbox-boot.ts';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { Registry, Runtime, cjkFontStatus, discoverRemote, installSdkResolver, presenceNow, scriptFontStatus, systemLocale, listUsb, loadConfig, paths, resolveLocale, saveConfig, type Config } from '@kiosko/core';
+import { Registry, Runtime, cjkFontStatus, createIsolator, discoverRemote, installSdkResolver, presenceNow, scriptFontStatus, systemLocale, listUsb, loadConfig, paths, resolveLocale, saveConfig, type Config } from '@kiosko/core';
 import { hanScript } from '@kiosko/sdk';
 import { BUILTIN_PLUGINS, OFFICIAL_PLUGINS } from './builtin.ts';
 import { configCommand } from './config-cli.ts';
@@ -84,12 +84,32 @@ const opt = (name: string) => {
 const SCREEN_THREAD = ['./screen-thread.js', './screen-thread.ts'].map((f) => new URL(f, import.meta.url)).find((u) => existsSync(u));
 const THREADS = SCREEN_THREAD ? { threadEntry: SCREEN_THREAD } : {};
 
-async function registry(): Promise<Registry> {
+/** The entry point of an isolated plugin's process: next to this file, compiled in the published bundle or not here. */
+const PLUGIN_PROCESS = ['./plugin-process.js', './plugin-process.ts'].map((f) => new URL(f, import.meta.url)).find((u) => existsSync(u));
+
+/**
+ * Third-party plugins run in a process of their own, fenced by what they
+ * declare (core's isolation/), unless the config's `plugins.isolate` says
+ * no for one; Kiosko's own run here. `config` is the config now (the
+ * runtime's, once there is one).
+ */
+function isolator(config: () => Config, log: (scope: string, message: string) => void): ReturnType<typeof createIsolator> {
+  const official = new Set(OFFICIAL_PLUGINS.map((o) => o.id));
+  return createIsolator({
+    wants: (id) => !official.has(id) && (config().plugins.isolate?.[id] ?? true),
+    config,
+    ...(PLUGIN_PROCESS ? { processEntry: PLUGIN_PROCESS } : {}),
+    log,
+  });
+}
+
+async function registry(o: { isolator?: Registry['isolator'] } = {}): Promise<Registry> {
   // The official plugins, installed with npm next to this CLI, import the SDK and the canvas:
   // point them at ours. (`loadDir` does it too, but only when the user's plugins folder exists,
   // which on a fresh install it doesn't.)
   installSdkResolver();
   const r = new Registry();
+  if (o.isolator) r.isolator = o.isolator;
   for (const p of BUILTIN_PLUGINS) r.add(p);
   // The plugins folder first: a linked checkout overrides the bundled copy.
   await r.loadDir(paths.plugins);
@@ -177,7 +197,11 @@ async function main(): Promise<void> {
             }
           })()
         : null;
-      const reg = await registry();
+      // The isolator reads the config as it is now: the file's before the runtime starts, the runtime's after.
+      let rtNow: Runtime | null = null;
+      const fileCfg = loadConfig(path).config;
+      const iso = isolator(() => rtNow?.config ?? fileCfg, (scope, message) => (rtNow ? rtNow.log(scope, message) : process.env.KIOSKO_QUIET === '1' ? undefined : console.log(`${scope}: ${message}`)));
+      const reg = await registry({ isolator: iso });
       const cfg = await config(reg, path);
       const host = sbStart?.host ?? opt('--host') ?? cfg.server.host;
       const port = sbStart?.port ?? Number(opt('--port') ?? cfg.server.port);
@@ -185,6 +209,7 @@ async function main(): Promise<void> {
       const shown = host === '0.0.0.0' || host === '::' || !host ? '127.0.0.1' : host;
       const editorAt = `http://${shown.includes(':') ? `[${shown}]` : shown}:${port}`;
       const rt = new Runtime(reg, cfg, { demo: flag('--demo'), welcome: true, editorUrl: editorAt, textWidths: paths.cache('kiosko'), jobsState: join(paths.home, 'jobs.json'), ...THREADS });
+      rtNow = rt;
       if (flag('--demo')) console.log('demo mode: every widget shows sample data, nothing is read');
       rt.start();
       const expires = sbStart?.ttlMs ? Date.now() + sbStart.ttlMs : null;

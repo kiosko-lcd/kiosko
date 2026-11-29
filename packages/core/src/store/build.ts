@@ -8,6 +8,7 @@ import { CATEGORIES, compareVersions, kioskoFor, localize, parseVersion, satisfi
 import { validateJson, type JsonSchema } from '../config/jsonschema.ts';
 import { PANEL_PRESETS } from '../config/model.ts';
 import { licenseKind, parseLicense } from '../licenses.ts';
+import type { AuditReport } from '../plugin-audit.ts';
 import { packageMeta, type PluginManifest } from '../plugin-meta.ts';
 import { fitsPresets } from './fit.ts';
 import type { Badge, StoreIndex, StorePlugin, StorePluginFile, StoreRelease, StoreWidget, Texts, Tier, Withdrawn, WithdrawnEntry } from './types.ts';
@@ -41,10 +42,10 @@ export function stableVersions(p: Packument): string[] {
     .sort((a, b) => compareVersions(b, a));
 }
 
-/** What a newer version declares doing on top of the old one (hosts, programs, files, devices). */
+/** What a newer version declares doing on top of the old one (hosts, programs, files, devices, environment variables). */
 export function addedPermissions(before: Permissions | undefined, after: Permissions | undefined): Permissions {
   const out: Permissions = {};
-  for (const k of ['network', 'exec', 'files', 'devices', 'sources', 'screens'] as const) {
+  for (const k of ['network', 'exec', 'files', 'devices', 'sources', 'screens', 'env'] as const) {
     const added = (after?.[k] ?? []).filter((v) => !(before?.[k] ?? []).includes(v));
     if (added.length) out[k] = added;
   }
@@ -178,6 +179,8 @@ export interface EntryInput {
   /** A picture for its card when it has none of its widgets (from the site's root). */
   cover?: string;
   withdrawn?: readonly WithdrawnEntry[];
+  /** Its latest release read without running it (`auditTarball`). */
+  audit?: Pick<AuditReport, 'version' | 'findings' | 'undeclared'> | null;
 }
 
 /** The categories (and their names) the store browses by, from the SDK. */
@@ -240,6 +243,8 @@ export function entryFrom(i: EntryInput): { plugin: StorePlugin; file: StorePlug
   const npmNames = (p.maintainers ?? []).map((x) => x.name).filter((x): x is string => !!x);
   const weekly = i.downloads ? downloadsBucket(weeklyDownloads(i.downloads)) : undefined;
   if (i.github?.archived) problems.push('its repository is archived');
+  const audit = i.audit ? { version: i.audit.version ?? latest.version, uses: [...new Set(i.audit.findings.filter((f) => f.status !== 'note' && f.status !== 'allowed' && f.confidence !== 'low').map((f) => f.kind))], undeclared: i.audit.undeclared } : null;
+  if (audit?.undeclared.length) problems.push(`its code uses what it doesn't declare: ${audit.undeclared.join(', ')} (kiosko plugins audit ${p.name})`);
   const description = texts(m?.description) ?? (typeof pkg.description === 'string' && pkg.description ? { en: pkg.description } : undefined);
   const plugin: StorePlugin = {
     id,
@@ -287,6 +292,7 @@ export function entryFrom(i: EntryInput): { plugin: StorePlugin; file: StorePlug
     ...(m?.devices?.length ? { screens: m.devices.map((d) => ({ type: d.type, name: texts(d.name)!, ...(d.description ? { description: texts(d.description)! } : {}), ...(d.icon ? { icon: d.icon } : {}), ...(d.color ? { color: d.color } : {}), ...(d.pull ? { pull: true } : {}) })) } : {}),
     templates: (m?.templates ?? []).map((t) => ({ id: t.id, name: texts(t.name)!, layouts: t.layouts ?? ['wide'] })),
     ...(i.cover ? { cover: i.cover } : {}),
+    ...(audit ? { audit } : {}),
     ...(weekly !== undefined || i.github?.stars !== undefined ? { popularity: { ...(weekly !== undefined ? { weekly } : {}), ...(i.github?.stars !== undefined ? { stars: i.github.stars } : {}) } } : {}),
     health: {
       lastRelease: latest.date,

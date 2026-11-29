@@ -200,7 +200,8 @@
         "files": { "type": "array", "items": { "type": "string" } },
         "devices": { "type": "array", "items": { "type": "string" } },
         "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" },
-        "screens": { "type": "array", "items": { "type": "string" }, "description": "The kinds of screen it brings (the ids of its devices)" }
+        "screens": { "type": "array", "items": { "type": "string" }, "description": "The kinds of screen it brings (the ids of its devices)" },
+        "env": { "type": "array", "items": { "type": "string" }, "description": "Environment variables it reads besides the system's own" }
       },
       "additionalProperties": false
     },

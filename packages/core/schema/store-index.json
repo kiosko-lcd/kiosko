@@ -33,7 +33,8 @@
         "files": { "type": "array", "items": { "type": "string" } },
         "devices": { "type": "array", "items": { "type": "string" } },
         "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" },
-        "screens": { "type": "array", "items": { "type": "string" }, "description": "The kinds of screen it brings (the ids of its devices)" }
+        "screens": { "type": "array", "items": { "type": "string" }, "description": "The kinds of screen it brings (the ids of its devices)" },
+        "env": { "type": "array", "items": { "type": "string" }, "description": "Environment variables it reads besides the system's own" }
       },
       "additionalProperties": false
     },
@@ -171,9 +172,21 @@
             "problems": { "type": "array", "items": { "type": "string" } }
           }
         },
+        "audit": {
+          "type": "object",
+          "description": "Its latest release's code read without running it (plugin-audit.ts): what it uses, and what of that it doesn't declare",
+          "required": ["version", "uses", "undeclared"],
+          "properties": {
+            "version": { "type": "string" },
+            "uses": { "type": "array", "items": { "$ref": "#/$defs/auditKind" } },
+            "undeclared": { "type": "array", "items": { "$ref": "#/$defs/auditKind" } }
+          },
+          "additionalProperties": false
+        },
         "hidden": { "type": "boolean", "description": "Out of the store (an id that is another plugin's, or taken out by hand)" }
       }
     },
-    "https": { "type": "string", "pattern": "^https://" }
+    "https": { "type": "string", "pattern": "^https://" },
+    "auditKind": { "enum": ["network", "exec", "files", "dynamic-code", "env", "native"] }
   }
 }

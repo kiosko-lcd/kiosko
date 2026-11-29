@@ -75,6 +75,10 @@ export interface PluginPermissions {
   devices?: string[];
   /** Other plugins' sources whose data it reads (`calendar/events`, `calendar/*`). */
   sources?: string[];
+  /** The kinds of screen it brings (its devices' ids). */
+  screens?: string[];
+  /** Environment variables it reads besides the system's own (Kiosko 0.2.17 and later). */
+  env?: string[];
 }
 
 /** A plugin's background job (see the SDK's `JobDefinition`): off until the user turns it on. */
@@ -99,6 +103,28 @@ export interface JobStatusInfo {
   lastSuccessAt: number | null;
   failures: number;
   problem: string | null;
+}
+
+/** What a capability the audit looks for is (see core's plugin-audit.ts). */
+export type AuditKind = 'network' | 'exec' | 'files' | 'dynamic-code' | 'env' | 'native';
+
+/** A third-party plugin's code, read without running it, against what it declares (server's plugin-audits.ts). */
+export interface PluginAudit {
+  undeclared: AuditKind[];
+  uses: AuditKind[];
+  findings: { kind: AuditKind; status: 'undeclared' | 'declared' | 'allowed' | 'note'; level: 'warn' | 'info'; confidence: 'high' | 'medium' | 'low'; message: string; items: string[] }[];
+}
+
+/** An isolated plugin's process (core's isolation/host.ts `IsolationStatus`). */
+export interface PluginIsolation {
+  state: 'starting' | 'running' | 'restarting' | 'failed' | 'closed';
+  pid: number | null;
+  rss: number;
+  heap: number;
+  restarts: number;
+  lastError: string | null;
+  grant: { read: string[]; write: string[]; declared?: string[]; exec: boolean; network: 'fenced' | 'open' | 'unfenced'; native: boolean } | null;
+  since: number | null;
 }
 
 export interface TemplateTileInfo {
@@ -193,6 +219,10 @@ export interface PluginInfo {
   builtin: boolean;
   origin: string;
   enabled: boolean;
+  /** Third-party plugins only: what its code does against what it declares. Missing on Kiosko's own plugins and from older servers. */
+  audit?: PluginAudit;
+  /** Running in a process of its own: how it is doing, and what it is let do. */
+  isolation?: PluginIsolation;
   widgets: WidgetInfo[];
   /**
    * `options` include Kiosko's `intervalMs` and `timeoutMs` for polled sources, and `background` for those that may run with no widget.
@@ -431,6 +461,8 @@ export interface AppState {
   restartNeeded: boolean;
   /** `bundled: false`: offered here, not installed with Kiosko. */
   official: { id: string; npm: string; bundled?: boolean }[];
+  /** Whether third-party plugins can run fenced in a process of their own here. Missing from older servers. */
+  isolation?: { available: boolean; node: string; network: boolean; reason?: string };
   demo: boolean;
   /** A sandboxed Kiosko (`kiosko start --sandbox`): its folder, when its time to live ends it, what it may touch. */
   sandbox?: { dir: string; expires: number | null; allow: string[] } | null;
@@ -528,6 +560,7 @@ export const api = {
   cancelKioskoUpdate: () => fetch('/api/kiosko/update/cancel', { method: 'POST', headers: H, body: '{}' }).then((r) => ok<KioskoUpdateState>(r)),
   /** Who answers now (after a restart: the new version). */
   version: () => fetch('/api/version', { cache: 'no-store' }).then((r) => ok<{ version: string; instance: string }>(r)),
+  setPluginIsolated: (id: string, isolate: boolean) => fetch(`/api/plugins/${encodeURIComponent(id)}/isolate`, { method: 'POST', headers: H, body: JSON.stringify({ isolate }) }).then((r) => ok<AppState>(r)),
   setPluginEnabled: (id: string, enabled: boolean) => fetch(`/api/plugins/${encodeURIComponent(id)}/enabled`, { method: 'POST', headers: H, body: JSON.stringify({ enabled }) }).then((r) => ok<AppState>(r)),
   /** A plugin's background job (`plugin/job`) on or off. */
   setJobEnabled: (type: string, enabled: boolean) => {

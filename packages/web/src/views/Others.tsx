@@ -29,7 +29,7 @@ async function pluginAction(run: () => Promise<AppState | { state: AppState; pro
   }
 }
 
-const PERMISSION_ICONS: Record<keyof PluginInfo['permissions'], string> = { network: 'globe', exec: 'square-terminal', files: 'folder-open', devices: 'usb', sources: 'git-merge' };
+const PERMISSION_ICONS: Record<keyof PluginInfo['permissions'], string> = { network: 'globe', exec: 'square-terminal', files: 'folder-open', devices: 'usb', sources: 'git-merge', screens: 'monitor', env: 'variable' };
 
 /** Why a plugin was not loaded, in the user's language when the server said which reason it was. */
 export function refusedText(r: AppState['refused'][number]): string {
@@ -92,6 +92,25 @@ function PluginJobs({ p }: { p: PluginInfo }) {
   );
 }
 
+/**
+ * A third-party plugin's audit: its code read without running it, against
+ * what it declares. Green when nothing undeclared was found, amber with what
+ * it uses without saying so; the details in the tooltip.
+ */
+function AuditBadge({ p }: { p: PluginInfo }) {
+  const a = p.audit;
+  if (!a) return null;
+  const kinds = (list: string[]) => listOf(list.map((k) => tr(`audit.kind.${k}` as Parameters<typeof tr>[0])));
+  const bad = a.undeclared.length > 0;
+  const details = a.findings.filter((f) => f.level === 'warn').map((f) => `${tr(`audit.kind.${f.kind}` as Parameters<typeof tr>[0])}: ${f.items.slice(0, 4).join(', ')}`);
+  const title = sentences(tr('audit.help'), ...(bad ? details : []));
+  return (
+    <div class={`audit-badge ${bad ? 'warn' : 'ok'}`} title={title}>
+      <Icon name={bad ? 'shield-alert' : 'shield-check'} size={13} /> {bad ? t('audit.undeclared', { what: kinds(a.undeclared) }) : tr('audit.ok')}
+    </div>
+  );
+}
+
 /** What a plugin says it does on the machine, as chips: "Internet: api.github.com", "Runs: nvidia-smi". */
 function Permissions({ p }: { p: PluginInfo }) {
   const entries = (Object.keys(PERMISSION_ICONS) as (keyof PluginInfo['permissions'])[]).filter((k) => p.permissions[k]?.length);
@@ -104,6 +123,53 @@ function Permissions({ p }: { p: PluginInfo }) {
           <Icon name={PERMISSION_ICONS[k]} size={12} /> {labelled(tr(`perm.${k}`), listOf(p.permissions[k]!.map(what)))}
         </span>
       ))}
+    </div>
+  );
+}
+
+/**
+ * A third-party plugin's process of its own (core's isolation/): the switch,
+ * what it is let do there, and how it is doing; or why this Node can't.
+ */
+function Isolation({ p }: { p: PluginInfo }) {
+  const a = app.value!;
+  const [busy, setBusy] = useState(false);
+  const support = a.isolation;
+  if (!support || KIOSKO_DEMO) return null;
+  if (!support.available) {
+    return (
+      <p class="iso-line muted small">
+        <Icon name="box" size={13} /> {t('iso.unavailable', { why: support.reason ?? support.node })}
+      </p>
+    );
+  }
+  const iso = p.isolation;
+  const on = !!iso && iso.state !== 'closed';
+  const g = iso?.grant;
+  const extra = g?.declared ?? [];
+  const lines = g
+    ? [
+        g.network === 'fenced' ? tr('iso.netFenced') : g.network === 'open' ? tr('iso.netOpen') : t('iso.netUnfenced', { node: support.node }),
+        g.exec ? tr('iso.execYes') : tr('iso.execNo'),
+        extra.length ? t('iso.filesMore', { n: extra.length }) : tr('iso.filesOwn'),
+      ]
+    : [];
+  const state = !iso ? '' : iso.state === 'running' ? t('iso.running', { mb: Math.round(iso.rss / 1048576) }) : iso.state === 'failed' ? t('iso.failed', { why: iso.lastError ?? '' }) : iso.state === 'restarting' ? tr('iso.restarting') : tr('iso.starting');
+  return (
+    <div class={`iso-line ${on ? 'on' : ''}`}>
+      <div class="iso-head">
+        <Icon name={on ? 'box' : 'square-dashed'} size={13} />
+        <span title={tr('iso.help')}>{tr('iso.title')}</span>
+        {on && <span class={`pill iso-state ${iso!.state}`}>{state}</span>}
+        <div class="tb-spacer" />
+        <Toggle checked={on} onChange={async (v) => {
+          if (busy) return;
+          setBusy(true);
+          await pluginAction(() => api.setPluginIsolated(p.id, v), tr(v ? 'iso.toastOn' : 'iso.toastOff'));
+          setBusy(false);
+        }} />
+      </div>
+      {on ? <p class="muted small" title={extra.join('\n')}>{sentences(...lines.map((l) => `${l}.`))}</p> : <p class="muted small">{tr('iso.off')}</p>}
     </div>
   );
 }
@@ -330,6 +396,8 @@ export default definePlugin({
             </div>
             <Permissions p={p} />
             <PluginJobs p={p} />
+            <AuditBadge p={p} />
+            {!p.builtin && !isOfficial(p.id) && <Isolation p={p} />}
             {p.requires.filter((r) => !r.ok).map((r) => (
               <div class="plugin-needs">
                 <Icon name="triangle-alert" size={13} /> {tr('plugins.needs')} <span class="mono">{r.type}</span>
