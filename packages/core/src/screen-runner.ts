@@ -814,7 +814,7 @@ export class ScreenRunner implements Runner {
     }
     const outs = await Promise.all(sent.map((x) => x.out));
     const what = items.map((x) => `${x.animatable.type} ${x.play.plan.id}`).join(' + ');
-    this.rt.log(`screen:${screen.name}`, `animating ${what}: ${sent.length} frames at ${fps} fps (painted in ${Date.now() - t0} ms)`);
+    this.rt.log(`screen:${screen.name}`, `animating ${what}: ${sent.length} frames at ${fps} fps (painted in ${Date.now() - t0} ms)`, 'debug');
     const holdAt = hold ? Math.max(0, Math.min(sent.length - 1, hold.index - 1)) : -1;
     let start = Date.now();
     for (let k = 0; k < sent.length; k++) {

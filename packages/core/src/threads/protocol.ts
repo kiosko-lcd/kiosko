@@ -64,7 +64,7 @@ export interface ThreadState {
 export type FromThread =
   /** Plugins loaded; `problems`: the ones that could not be. */
   | { t: 'ready'; problems: string[] }
-  | { t: 'log'; scope: string; message: string }
+  | { t: 'log'; scope: string; message: string; level?: 'debug' }
   | { t: 'paintTime'; instance: string; type: string; ms: number; now: number }
   | { t: 'frame'; info: Omit<FrameInfo, 'image'> }
   | { t: 'state'; state: ThreadState }

@@ -188,12 +188,12 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     this.apps = lister ? new ProcessWatch(lister, (m) => this.log('context', m), o.appsEveryMs) : null;
   }
 
-  log: LogFn = (scope, message) => {
+  log: LogFn = (scope, message, level) => {
     const e = { at: Date.now(), scope, message };
     this.logs.push(e);
     if (this.logs.length > 500) this.logs.splice(0, this.logs.length - 500);
     this.emit('log', e);
-    if (process.env.KIOSKO_QUIET !== '1') console.log(`[${new Date(e.at).toISOString().slice(11, 19)}] ${scope}: ${message}`);
+    if (process.env.KIOSKO_QUIET !== '1' && (level !== 'debug' || process.env.KIOSKO_DEBUG === '1')) console.log(`[${new Date(e.at).toISOString().slice(11, 19)}] ${scope}: ${message}`);
   };
 
   theme(): Theme {

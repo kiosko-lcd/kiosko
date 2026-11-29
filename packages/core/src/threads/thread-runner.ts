@@ -215,7 +215,7 @@ export class ThreadRunner implements Runner {
         return;
       }
       case 'log':
-        this.owner.log(m.scope, m.message);
+        this.owner.log(m.scope, m.message, m.level);
         return;
       case 'paintTime':
         this.owner.paintTime(m.instance, m.type, m.ms, m.now);

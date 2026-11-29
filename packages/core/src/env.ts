@@ -25,7 +25,13 @@ export function resolveLocale(cfg: Pick<Config, 'locale'>): string {
   return !cfg.locale || cfg.locale === 'auto' ? systemLocale() : cfg.locale;
 }
 
-export type LogFn = (scope: string, msg: string) => void;
+/**
+ * Where Kiosko tells what it does. `debug` lines are kept for the editor's Log
+ * (in memory) but not written to the console, and so not to the system
+ * journal on disk, unless `KIOSKO_DEBUG=1`: routine chatter (each animation)
+ * shouldn't wear the SSD.
+ */
+export type LogFn = (scope: string, msg: string, level?: 'debug') => void;
 
 /** The base context for `plugin`. `dataDir` is created the first time it's read. */
 export function baseContext(cfg: Config, plugin: string, log: LogFn, now: number): BaseContext {
