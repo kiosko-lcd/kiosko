@@ -29,7 +29,7 @@ export function normalize(raw: unknown): Config {
     sources: c.sources ?? {},
     // Only when there are any: a config without profiles stays as it was.
     ...(profiles ? { sourceProfiles: profiles } : {}),
-    plugins: { disabled: c.plugins?.disabled ?? [] },
+    plugins: { disabled: c.plugins?.disabled ?? [], ...jobSwitches(c.plugins?.jobs), ...(isolateOf(c.plugins?.isolate) ? { isolate: isolateOf(c.plugins?.isolate)! } : {}) },
     server: { ...DEFAULT_CONFIG.server, ...(c.server ?? {}) },
     ...(c.homeassistant && typeof c.homeassistant === 'object' ? { homeassistant: normalizeHa(c.homeassistant) } : {}),
     ...(c.networkScreens && typeof c.networkScreens === 'object' ? { networkScreens: normalizeNet(c.networkScreens) } : {}),
@@ -108,6 +108,8 @@ function normalizeScreen(s: Partial<Screen>, i: number): Screen {
     jpegQuality: s.jpegQuality ?? 90,
     maxBytes: Math.max(0, Math.round(s.maxBytes ?? DEFAULT_MAX_BYTES)),
     maxFps: s.maxFps ?? 12,
+    ...(typeof s.theme === 'string' && s.theme.trim() ? { theme: s.theme.trim() } : {}),
+    ...(s.dither === 'ordered' || s.dither === 'floyd-steinberg' || s.dither === 'atkinson' || s.dither === 'none' ? { dither: s.dither } : {}),
     ...(s.readingDistance === 'near' || s.readingDistance === 'far' ? { readingDistance: s.readingDistance } : {}),
     ...(typeof s.textScale === 'number' && Number.isFinite(s.textScale) && s.textScale !== 1 ? { textScale: Math.min(TEXT_SCALE.max, Math.max(TEXT_SCALE.min, s.textScale)) } : {}),
     ...(typeof s.diagonalIn === 'number' && s.diagonalIn > 0 ? { diagonalIn: s.diagonalIn } : {}),
@@ -171,4 +173,18 @@ export function normalizeAlerts(raw: unknown): { alerts?: ScreenAlerts } {
   const quiet = q && typeof q === 'object' && HHMM.test(String(q.start)) && HHMM.test(String(q.end)) && q.start !== q.end ? { start: q.start, end: q.end } : undefined;
   if (minLevel === 'info' && !quiet) return {};
   return { alerts: { minLevel, ...(quiet ? { quiet } : {}) } };
+}
+
+/** The jobs turned on (`plugins.jobs`): only `true` is kept, and only when there is one. */
+function jobSwitches(raw: unknown): { jobs?: Record<string, boolean> } {
+  if (!raw || typeof raw !== 'object') return {};
+  const on = Object.entries(raw as Record<string, unknown>).filter(([k, v]) => v === true && k.includes('/'));
+  return on.length ? { jobs: Object.fromEntries(on.map(([k]) => [k, true])) } : {};
+}
+
+/** `plugins.isolate`, booleans by plugin id only; missing when it says nothing. */
+function isolateOf(v: unknown): Record<string, boolean> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, x]) => /^[a-z0-9][a-z0-9-]*$/.test(k) && typeof x === 'boolean')) as Record<string, boolean>;
+  return Object.keys(out).length ? out : null;
 }

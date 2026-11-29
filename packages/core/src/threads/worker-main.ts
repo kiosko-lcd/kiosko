@@ -18,6 +18,9 @@ import { ScreenRunner, TICK_MS, type FrameInfo, type RunnerHost } from '../scree
 import { installSdkResolver } from '../sdk-resolver.ts';
 import { keepTextWidths } from '../text-widths.ts';
 import { PictureCache } from './clone.ts';
+import { contextConfig } from '../isolation/index.ts';
+import type { ContextConfig } from '../isolation/protocol.ts';
+import { portCaller, stubPlugin, tagIsolated } from '../isolation/stub.ts';
 import type { FromThread, ThreadInit, ThreadState, ToThread } from './protocol.ts';
 
 /** How often the thread tells its memory, at most. */
@@ -26,11 +29,20 @@ const HEAP_EVERY_MS = 5_000;
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The plugins of the main thread, loaded here: the built-in ones from `builtins`, the rest from their modules. */
-export async function loadThreadPlugins(list: ThreadInit['plugins'], builtins: PluginDefinition[]): Promise<{ registry: Registry; problems: string[] }> {
+export async function loadThreadPlugins(list: ThreadInit['plugins'], builtins: PluginDefinition[], o: { cfg?: () => Partial<ContextConfig>; log?: LogFn } = {}): Promise<{ registry: Registry; problems: string[] }> {
   installSdkResolver();
   const registry = new Registry();
   const problems: string[] = [];
   for (const p of list) {
+    if (p.isolated) {
+      // Its code stays in its own process: a stand-in that asks it, through the main thread.
+      if (!p.port) {
+        problems.push(`${p.id}: isolated, with no way to reach its process`);
+        continue;
+      }
+      registry.add(stubPlugin(p.isolated, portCaller(p.port), { ...(o.cfg ? { cfg: o.cfg } : {}), log: (m) => o.log?.(p.id, m) }), p.origin);
+      continue;
+    }
     if (p.origin === 'builtin') {
       const def = builtins.find((d) => d.id === p.id);
       if (def) registry.add(def);
@@ -179,7 +191,8 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
   port.on('message', (m: ToThread) => (handle ? handle(m) : early.push(m)));
 
   if (init.textWidths) keepTextWidths(init.textWidths);
-  const { registry, problems } = await loadThreadPlugins(init.plugins, builtins);
+  let cfgNow = init.config;
+  const { registry, problems } = await loadThreadPlugins(init.plugins, builtins, { cfg: () => contextConfig(cfgNow), log: (scope, message) => post({ t: 'log', scope, message }) });
   registry.setDisabled(init.config.plugins.disabled);
   const host = new Host(init, registry, post);
   const runner = new ScreenRunner(init.screen, host);
@@ -227,6 +240,7 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
     switch (m.t) {
       case 'apply': {
         host.config = m.config;
+        cfgNow = m.config;
         registry.setDisabled(m.config.plugins.disabled);
         runner.reconfigure(m.screen as Screen);
         host.visible();
@@ -234,6 +248,7 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
       }
       case 'data': {
         const value = host.pictures.unpack(m.value, [...(m.instance ? [`instance:${m.instance}`] : []), ...(m.source ? [`source:${m.source}`] : [])]);
+        if (m.ref !== undefined) tagIsolated(value, m.ref);
         if (m.instance) {
           if (value === undefined) host.data.delete(m.instance);
           else host.data.set(m.instance, value);

@@ -16,6 +16,7 @@ import { DEFAULT_CONFIG, newScreen, newTile, newWidget, type Config } from '@kio
 import { listSandboxes, type SandboxEntry } from '@kiosko/core/sandbox';
 import { parseSandboxArgs } from './sandbox-args.ts';
 import { SandboxRefusal, sandboxCommand, sandboxConfig, sandboxListen, sandboxTtl } from './sandbox-cli.ts';
+import { freePort } from './listening.test-helper.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const CLI = join(ROOT, 'packages/server/src/cli.ts');
@@ -150,8 +151,6 @@ export default { id: 'probe', name: 'Probe', version: '1.0.0', widgets: [{ id: '
 }, render() {} }] };
 `;
 
-/** The network-screens port of the production config the sandbox copies. */
-const NET_PORT = 37488;
 
 /** Whether something accepts a TCP connection at host:port. */
 function accepts(host: string, port: number): Promise<boolean> {
@@ -164,7 +163,8 @@ function accepts(host: string, port: number): Promise<boolean> {
   });
 }
 
-function productionConfig(prod: ReturnType<typeof production>, jsonUrl: string): Config {
+/** `netPort`: the network-screens port of the production config the sandbox copies. */
+function productionConfig(prod: ReturnType<typeof production>, jsonUrl: string, netPort: number): Config {
   const a = newScreen('Frames A', 320, 240, { driver: 'file', dir: '$XDG_RUNTIME_DIR/kiosko-frames/a' });
   a.pages[0]!.tiles = [newTile({ x: 0, y: 0, w: 12, h: 12 }, [newWidget('probe/w'), newWidget('core/json', { url: jsonUrl, select: 'v', chart: 'below' })])];
   const b = newScreen('Frames B', 320, 240, { driver: 'file', dir: join(prod.dirs.run, 'frames-abs') });
@@ -172,7 +172,9 @@ function productionConfig(prod: ReturnType<typeof production>, jsonUrl: string):
   const usb = newScreen('USB', 320, 240, { driver: 'usb', serial: 'REAL-PANEL' });
   // A tablet paired with the real Kiosko, whose network-screens server listens on the LAN.
   const tablet = newScreen('Tablet', 800, 480, { driver: 'browser', uid: 'abcdefabcdef', key: 'ab'.repeat(32) });
-  return { ...structuredClone(DEFAULT_CONFIG), locale: 'en', screens: [a, b, usb, tablet], server: { host: '0.0.0.0', port: 7420 }, networkScreens: { enabled: true, host: '0.0.0.0', port: NET_PORT } };
+  // The probe runs in Kiosko's process: what is tested here is where the sandbox sends what a plugin writes
+  // (isolated, it may write only its own folders: isolation.test.ts).
+  return { ...structuredClone(DEFAULT_CONFIG), locale: 'en', plugins: { disabled: [], isolate: { probe: false } }, screens: [a, b, usb, tablet], server: { host: '0.0.0.0', port: 7420 }, networkScreens: { enabled: true, host: '0.0.0.0', port: netPort } };
 }
 
 test('a sandboxed Kiosko writes nothing outside its folder: config, plugins, caches, Frame files, ~, temp', async (t) => {
@@ -185,13 +187,15 @@ test('a sandboxed Kiosko writes nothing outside its folder: config, plugins, cac
   t.after(() => http.close());
   const jsonUrl = `http://127.0.0.1:${(http.address() as { port: number }).port}/`;
   const prodConfig = join(prod.kioskoHome, 'config.json');
-  writeFileSync(prodConfig, `${JSON.stringify(productionConfig(prod, jsonUrl), null, 2)}\n`);
+  // Ports the system picks, free now: fixed ones collide with what parallel test files listen on.
+  const NET_PORT = await freePort();
+  writeFileSync(prodConfig, `${JSON.stringify(productionConfig(prod, jsonUrl, NET_PORT), null, 2)}\n`);
   // The probe plugin, in the sandbox's own plugins folder.
   mkdirSync(join(sb, 'kiosko', 'plugins', 'probe'), { recursive: true });
   writeFileSync(join(sb, 'kiosko', 'plugins', 'probe', 'index.mjs'), PROBE);
   const before = snapshot(prod.root);
 
-  const port = 37481;
+  const port = await freePort();
   const k = kiosko(t, ['start', '--sandbox', sb, '--port', String(port), '--host', '0.0.0.0', '--sandbox-config', prodConfig, '--sandbox-ttl', '5m'], { ...prod.env, KIOSKO_SANDBOX_REGISTRY: registry });
   await k.waitFor(/SANDBOX — editor at/);
   const base = `http://127.0.0.1:${port}`;
@@ -277,7 +281,7 @@ test('a sandbox ends by itself when its TTL is over, and removes the temp folder
   const registry = tmp(t, 'reg');
   // The system temp folder, where a sandbox without a folder makes one.
   const sys = tmp(t, 'systmp');
-  const k = kiosko(t, ['--sandbox', '--port', '37482', '--sandbox-ttl', '2s'], { ...prod.env, TMPDIR: sys, TMP: sys, TEMP: sys, KIOSKO_SANDBOX_REGISTRY: registry });
+  const k = kiosko(t, ['--sandbox', '--port', String(await freePort()), '--sandbox-ttl', '2s'], { ...prod.env, TMPDIR: sys, TMP: sys, TEMP: sys, KIOSKO_SANDBOX_REGISTRY: registry });
   await k.waitFor(/SANDBOX — editor at/);
   const dir = /Everything it writes is in (\S+)/.exec(k.output())![1]!;
   assert.ok(dir.startsWith(join(sys, 'kiosko-sandbox-')), dir);
@@ -295,11 +299,12 @@ test('with --sandbox-exit-with-parent a sandbox ends when the process that start
   const log = join(tmp(t, 'log'), 'kiosko.log');
   // A parent that starts the sandbox, says its pid, and waits to be killed. Detached: on Windows,
   // libuv's job object would otherwise end the child with it, and this would test nothing.
+  const port = await freePort();
   const parentCode = `
     const { spawn } = require('node:child_process');
     const fs = require('node:fs');
     const out = fs.openSync(${JSON.stringify(log)}, 'a');
-    const c = spawn(process.execPath, ['--conditions=source', ${JSON.stringify(CLI)}, 'start', '--sandbox', ${JSON.stringify(sb)}, '--port', '37485', '--sandbox-exit-with-parent'], { stdio: ['ignore', out, out], detached: true });
+    const c = spawn(process.execPath, ['--conditions=source', ${JSON.stringify(CLI)}, 'start', '--sandbox', ${JSON.stringify(sb)}, '--port', '${port}', '--sandbox-exit-with-parent'], { stdio: ['ignore', out, out], detached: true });
     console.log(c.pid);
     setInterval(() => {}, 1000);
   `;
@@ -329,7 +334,8 @@ test('kiosko sandbox list and stop find and stop running sandboxes', async (t) =
   const registry = tmp(t, 'reg');
   const sb = join(tmp(t, 'sb'), 'box');
   const env = { ...prod.env, KIOSKO_SANDBOX_REGISTRY: registry };
-  const k = kiosko(t, ['start', '--sandbox', sb, '--port', '37484'], env);
+  const port = await freePort();
+  const k = kiosko(t, ['start', '--sandbox', sb, '--port', String(port)], env);
   await k.waitFor(/SANDBOX — editor at/);
   await until('listed', () => listSandboxes(registry).length === 1);
   // Not spawnSync: this process must be free to reap the sandbox it started when it ends.
@@ -345,8 +351,8 @@ test('kiosko sandbox list and stop find and stop running sandboxes', async (t) =
   const list = await cli('list', '--json');
   assert.equal(list.status, 0, list.stderr);
   const entries = JSON.parse(list.stdout) as SandboxEntry[];
-  assert.deepEqual(entries.map((e) => [e.pid, e.port, e.dir]), [[k.child.pid, 37484, resolve(sb)]]);
-  assert.match((await cli('list')).stdout, new RegExp(`pid ${k.child.pid}  http://127\\.0\\.0\\.1:37484/`));
+  assert.deepEqual(entries.map((e) => [e.pid, e.port, e.dir]), [[k.child.pid, port, resolve(sb)]]);
+  assert.match((await cli('list')).stdout, new RegExp(`pid ${k.child.pid}  http://127\\.0\\.0\\.1:${port}/`));
   const stop = await cli('stop', 'all');
   assert.equal(stop.status, 0, stop.stdout + stop.stderr);
   assert.match(stop.stdout, /stopped pid/);

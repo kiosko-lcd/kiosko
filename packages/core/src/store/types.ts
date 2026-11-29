@@ -14,6 +14,11 @@ export interface Permissions {
   exec?: string[];
   files?: string[];
   devices?: string[];
+  /** Other plugins' sources whose data it reads (`calendar/events`). */
+  sources?: string[];
+  /** The kinds of screen it brings (its devices' ids). */
+  screens?: string[];
+  env?: string[];
 }
 
 /** A text by language tag; `en` is always there. */
@@ -39,6 +44,10 @@ export interface StoreRelease {
   integrity: string;
   /** Plugin API range it declares (`kiosko.sdk`). */
   sdk?: string;
+  /** Capabilities of Kiosko it requires (`kiosko.requires` without a slash: `jobs`, `source-deps`). */
+  capabilities?: string[];
+  /** The first Kiosko that has them all, when the store knows it ("needs Kiosko 0.2.17 or later"). */
+  kiosko?: string;
   platforms?: Platform[];
   /** npm has a provenance attestation for it (published from CI). */
   provenance?: { repository?: string; workflow?: string };
@@ -69,6 +78,28 @@ export interface StoreWidget {
   shots?: Record<string, string>;
   /** Its size. */
   shotSize?: { w: number; h: number };
+}
+
+/** A kind of screen a plugin brings, for the store. */
+export interface StoreScreen {
+  type: string;
+  name: Texts;
+  description?: Texts;
+  icon?: string;
+  /** `rgb`, `gray` (with its levels), `mono` or `palette` (with its colours). */
+  color?: { kind: 'rgb' | 'gray' | 'mono' | 'palette'; levels?: number; colors?: string[] };
+  /** It asks for its picture when it wakes (battery e-ink), rather than being sent frames. */
+  pull?: boolean;
+}
+
+/** What plugin-audit.ts looks for (its `AuditKind`; repeated here so the editor needs none of its Node code). */
+export type StoreAuditKind = 'network' | 'exec' | 'files' | 'dynamic-code' | 'env' | 'native';
+
+/** See `StorePlugin.audit`. */
+export interface StoreAudit {
+  version: string;
+  uses: StoreAuditKind[];
+  undeclared: StoreAuditKind[];
 }
 
 export interface StorePlugin {
@@ -105,6 +136,8 @@ export interface StorePlugin {
   resources?: { memoryMb?: number; cpu?: 'low' | 'medium' | 'high' };
   widgets: StoreWidget[];
   interludes: { type: string; name: Texts; description?: Texts; icon?: string; poster?: string; video?: string }[];
+  /** The kinds of screen it brings (e-ink boards, USB panels), with what they show. Missing: none. */
+  screens?: StoreScreen[];
   /** A picture for its card when it has no widget pictures (an interlude's poster, its docs/), from the site's root. */
   cover?: string;
   templates: { id: string; name: Texts; layouts: ('wide' | 'square' | 'tall')[] }[];
@@ -118,6 +151,12 @@ export interface StorePlugin {
     manifest: 'ok' | 'repository' | 'missing' | 'invalid';
     problems?: string[];
   };
+  /**
+   * Its latest release's code, read without running it (plugin-audit.ts):
+   * what it uses (`network`, `exec`…) and what of that its permissions don't
+   * say. Missing: not audited (its tarball couldn't be read).
+   */
+  audit?: StoreAudit;
   /** Taken out of the store (an id that steals another's, a manifest that lies). */
   hidden?: boolean;
 }

@@ -75,7 +75,17 @@ export type DeviceConfig =
    * id it made (`uid`) and proves the pairing `key` (secret). With `follow` (the
    * default) the screen takes the browser's size and orientation.
    */
-  | { driver: 'browser'; uid: string; id?: string; key?: string; follow?: boolean };
+  | { driver: 'browser'; uid: string; id?: string; key?: string; follow?: boolean }
+  | PluginDeviceConfig;
+
+/**
+ * A screen a plugin brings (the SDK's device.ts): `driver` is `plugin/device`,
+ * and its options sit next to it, as its `options` schema says.
+ */
+export interface PluginDeviceConfig {
+  driver: `${string}/${string}`;
+  [option: string]: unknown;
+}
 
 /** Whether the panel turns the picture itself (Kiosko then paints it the page's way round). */
 export function deviceRotates(d: DeviceConfig): boolean {
@@ -261,6 +271,14 @@ export interface Screen {
   /** Frames per second ceiling for animations. */
   maxFps: number;
   /**
+   * The theme of this screen, by id. Missing: the config's, except on a
+   * screen of few colours (e-ink, a black-and-white LCD), which gets the
+   * high-contrast `ink` theme with its own grays or palette (`inkTheme`).
+   */
+  theme?: string;
+  /** How frames are dithered down to a screen of few colours; missing: as its device suggests (`ordered` if it doesn't). */
+  dither?: 'ordered' | 'floyd-steinberg' | 'atkinson' | 'none';
+  /**
    * How far the people reading it sit: with the panel's pixel size it sets
    * the smallest Chinese, Japanese or Korean text that can be read, which
    * Kiosko never paints smaller (see `legibleCjkPx`).
@@ -369,7 +387,20 @@ export interface Config {
    * one configuration per source, the default one (see config/profiles.ts).
    */
   sourceProfiles?: Record<string, Record<string, SourceProfile>>;
-  plugins: { disabled: string[] };
+  plugins: {
+    disabled: string[];
+    /**
+     * The plugins' background jobs (`plugin/job`) the user turned on; every
+     * other one is off (see jobs.ts). Missing: none.
+     */
+    jobs?: Record<string, boolean>;
+    /**
+     * Whether each third-party plugin runs in a process of its own, fenced
+     * by what it declares (isolation/), by id. Missing: on, where this Node
+     * can do it. Kiosko's own plugins always run in Kiosko's process.
+     */
+    isolate?: Record<string, boolean>;
+  };
   screens: Screen[];
   server: { host: string; port: number };
   /** Kiosko as a device in Home Assistant, over MQTT (see docs/homeassistant.md). Absent = off. */

@@ -1,0 +1,352 @@
+{
+  "manifest": 1,
+  "id": "eink-sim",
+  "package": "kiosko-plugin-eink-sim",
+  "name": {
+    "en": "E-ink screens (example)",
+    "es": "Pantallas de tinta (ejemplo)",
+    "de": "E-Ink-Bildschirme (Beispiel)",
+    "zh-Hant": "電子紙螢幕（範例）",
+    "zh-Hans": "电子墨水屏（示例）"
+  },
+  "version": "0.1.0",
+  "description": {
+    "en": "An example of screens from a plugin: an e-ink simulator writing PNGs, and a TRMNL-style screen that asks for its picture.",
+    "es": "Un ejemplo de pantallas aportadas por un plugin: un simulador de tinta electrónica que escribe PNG y una pantalla tipo TRMNL que pide su imagen.",
+    "de": "Ein Beispiel für Bildschirme aus einem Plugin: ein E-Ink-Simulator, der PNGs schreibt, und ein Bildschirm im TRMNL-Stil, der sein Bild holt.",
+    "zh-Hant": "外掛提供螢幕的範例：寫出 PNG 的電子紙模擬器，以及自行索取畫面的 TRMNL 式螢幕。",
+    "zh-Hans": "插件提供屏幕的示例：写出 PNG 的电子墨水屏模拟器，以及自行获取画面的 TRMNL 式屏幕。"
+  },
+  "license": "MIT",
+  "sdk": "^0.2.16",
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "languages": [
+    "en",
+    "es",
+    "de",
+    "zh-Hant",
+    "zh-Hans"
+  ],
+  "categories": [
+    "scene"
+  ],
+  "tags": [],
+  "permissions": {
+    "screens": [
+      "png-folder",
+      "trmnl"
+    ],
+    "files": [
+      "user"
+    ],
+    "network": [
+      "lan"
+    ]
+  },
+  "riskyOptions": [
+    {
+      "path": "eink-sim/png-folder: dir",
+      "risk": [
+        "path"
+      ],
+      "secret": false
+    },
+    {
+      "path": "eink-sim/trmnl: host",
+      "risk": [
+        "network"
+      ],
+      "secret": false
+    },
+    {
+      "path": "eink-sim/trmnl: token",
+      "risk": [],
+      "secret": true
+    }
+  ],
+  "requires": [],
+  "capabilities": [
+    "devices"
+  ],
+  "kiosko": "0.2.17",
+  "optional": [],
+  "widgets": [],
+  "sources": [],
+  "interludes": [],
+  "devices": [
+    {
+      "type": "eink-sim/png-folder",
+      "name": {
+        "en": "E-ink simulator (PNG folder)",
+        "es": "Simulador de tinta electrónica (carpeta de PNG)",
+        "de": "E-Ink-Simulator (PNG-Ordner)",
+        "zh-Hant": "電子紙模擬器（PNG 資料夾）",
+        "zh-Hans": "电子墨水屏模拟器（PNG 文件夹）"
+      },
+      "description": {
+        "en": "Writes each frame as a PNG of the panel's colours to a folder, as an e-ink panel would show it.",
+        "es": "Escribe cada fotograma en una carpeta como un PNG con los colores del panel, tal y como lo mostraría una pantalla de tinta electrónica.",
+        "de": "Schreibt jedes Bild als PNG in den Farben des Panels in einen Ordner, so wie ein E-Ink-Panel es zeigen würde.",
+        "zh-Hant": "把每個畫面以面板的色彩寫成 PNG 存到資料夾，就像電子紙面板顯示的樣子。",
+        "zh-Hans": "把每一帧以面板的颜色写成 PNG 存到文件夹，就像电子墨水屏显示的那样。"
+      },
+      "icon": "book-open",
+      "color": {
+        "kind": "mono"
+      },
+      "options": {
+        "default": {
+          "dir": "~/kiosko-eink",
+          "colors": "mono",
+          "keep": 5
+        },
+        "x-ui": {},
+        "type": "object",
+        "properties": {
+          "dir": {
+            "title": "Folder",
+            "default": "~/kiosko-eink",
+            "x-ui": {
+              "label": {
+                "en": "Folder",
+                "es": "Carpeta",
+                "de": "Ordner",
+                "zh-Hant": "資料夾",
+                "zh-Hans": "文件夹"
+              }
+            },
+            "x-risk": "path",
+            "type": "string"
+          },
+          "colors": {
+            "title": "Colours",
+            "default": "mono",
+            "x-ui": {
+              "label": {
+                "en": "Colours",
+                "es": "Colores",
+                "de": "Farben",
+                "zh-Hant": "色彩",
+                "zh-Hans": "颜色"
+              },
+              "labels": {
+                "mono": {
+                  "en": "Black and white (1 bit)",
+                  "es": "Blanco y negro (1 bit)",
+                  "de": "Schwarz-Weiß (1 Bit)",
+                  "zh-Hant": "黑白（1 位元）",
+                  "zh-Hans": "黑白（1 位）"
+                },
+                "gray4": {
+                  "en": "4 grays",
+                  "es": "4 grises",
+                  "de": "4 Graustufen",
+                  "zh-Hant": "4 階灰",
+                  "zh-Hans": "4 级灰度"
+                },
+                "spectra6": {
+                  "en": "6 colours (Spectra 6)",
+                  "es": "6 colores (Spectra 6)",
+                  "de": "6 Farben (Spectra 6)",
+                  "zh-Hant": "6 色（Spectra 6）",
+                  "zh-Hans": "6 色（Spectra 6）"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "mono",
+              "gray4",
+              "spectra6"
+            ]
+          },
+          "keep": {
+            "title": "Numbered copies kept",
+            "default": 5,
+            "x-ui": {
+              "label": {
+                "en": "Numbered copies kept",
+                "es": "Copias numeradas que guarda",
+                "de": "Aufbewahrte nummerierte Kopien",
+                "zh-Hant": "保留的編號副本",
+                "zh-Hans": "保留的编号副本"
+              }
+            },
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "type": "eink-sim/trmnl",
+      "name": {
+        "en": "TRMNL-style screen (asks over HTTP)",
+        "es": "Pantalla tipo TRMNL (pide por HTTP)",
+        "de": "Bildschirm im TRMNL-Stil (fragt per HTTP)",
+        "zh-Hant": "TRMNL 式螢幕（透過 HTTP 索取）",
+        "zh-Hans": "TRMNL 式屏幕（通过 HTTP 获取）"
+      },
+      "description": {
+        "en": "A battery e-ink screen that wakes, asks for its picture and sleeps: served here at /api/display, like TRMNL's own server.",
+        "es": "Una pantalla de tinta a batería que despierta, pide su imagen y vuelve a dormir: se le sirve aquí en /api/display, como el servidor de TRMNL.",
+        "de": "Ein E-Ink-Bildschirm mit Akku, der aufwacht, sein Bild holt und wieder schläft: hier unter /api/display bereitgestellt, wie TRMNLs eigener Server.",
+        "zh-Hant": "使用電池的電子紙螢幕：喚醒、索取畫面後再休眠；此處在 /api/display 提供，就像 TRMNL 自己的伺服器。",
+        "zh-Hans": "使用电池的电子墨水屏：唤醒、获取画面后再休眠；这里在 /api/display 提供，就像 TRMNL 自己的服务器。"
+      },
+      "icon": "battery-medium",
+      "color": {
+        "kind": "mono"
+      },
+      "pull": true,
+      "options": {
+        "default": {
+          "host": "127.0.0.1",
+          "port": 37480,
+          "token": "",
+          "refreshMinutes": 15,
+          "colors": "mono"
+        },
+        "x-ui": {},
+        "type": "object",
+        "properties": {
+          "host": {
+            "title": "Listen on",
+            "description": "127.0.0.1: this computer only; 0.0.0.0: the local network (a real screen).",
+            "default": "127.0.0.1",
+            "x-ui": {
+              "label": {
+                "en": "Listen on",
+                "es": "Escuchar en",
+                "de": "Lauscht auf",
+                "zh-Hant": "監聽位址",
+                "zh-Hans": "监听地址"
+              },
+              "help": {
+                "en": "127.0.0.1: this computer only; 0.0.0.0: the local network (a real screen).",
+                "es": "127.0.0.1: solo este ordenador; 0.0.0.0: la red local (una pantalla de verdad).",
+                "de": "127.0.0.1: nur dieser Rechner; 0.0.0.0: das lokale Netz (ein echter Bildschirm).",
+                "zh-Hant": "127.0.0.1：僅限本機；0.0.0.0：區域網路（實體螢幕）。",
+                "zh-Hans": "127.0.0.1：仅本机；0.0.0.0：局域网（真实屏幕）。"
+              }
+            },
+            "x-risk": "network",
+            "type": "string"
+          },
+          "port": {
+            "title": "Port",
+            "description": "0: any free port.",
+            "default": 37480,
+            "x-ui": {
+              "label": {
+                "en": "Port",
+                "es": "Puerto",
+                "de": "Port",
+                "zh-Hant": "連接埠",
+                "zh-Hans": "端口"
+              },
+              "help": {
+                "en": "0: any free port.",
+                "es": "0: cualquier puerto libre.",
+                "de": "0: ein beliebiger freier Port.",
+                "zh-Hant": "0：任一空閒連接埠。",
+                "zh-Hans": "0：任意空闲端口。"
+              }
+            },
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "token": {
+            "title": "Access token",
+            "description": "What the screen sends as Access-Token. Empty: any. Secret: leave it empty (or a placeholder such as \"<token>\"). Kiosko keeps the value it already has, or asks for it in the editor.",
+            "default": "",
+            "x-ui": {
+              "label": {
+                "en": "Access token",
+                "es": "Token de acceso",
+                "de": "Zugangstoken",
+                "zh-Hant": "存取權杖",
+                "zh-Hans": "访问令牌"
+              },
+              "help": {
+                "en": "What the screen sends as Access-Token. Empty: any.",
+                "es": "Lo que la pantalla manda como Access-Token. Vacío: cualquiera.",
+                "de": "Was der Bildschirm als Access-Token schickt. Leer: beliebig.",
+                "zh-Hant": "螢幕以 Access-Token 傳送的值。留空：不限。",
+                "zh-Hans": "屏幕以 Access-Token 发送的值。留空：不限。"
+              },
+              "secret": true
+            },
+            "x-secret": true,
+            "type": "string"
+          },
+          "refreshMinutes": {
+            "title": "Wakes every (min)",
+            "default": 15,
+            "x-ui": {
+              "label": {
+                "en": "Wakes every (min)",
+                "es": "Despierta cada (min)",
+                "de": "Wacht auf alle (min)",
+                "zh-Hant": "喚醒間隔（分鐘）",
+                "zh-Hans": "唤醒间隔（分钟）"
+              }
+            },
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "colors": {
+            "title": "Colours",
+            "default": "mono",
+            "x-ui": {
+              "label": {
+                "en": "Colours",
+                "es": "Colores",
+                "de": "Farben",
+                "zh-Hant": "色彩",
+                "zh-Hans": "颜色"
+              },
+              "labels": {
+                "mono": {
+                  "en": "Black and white (1 bit)",
+                  "es": "Blanco y negro (1 bit)",
+                  "de": "Schwarz-Weiß (1 Bit)",
+                  "zh-Hant": "黑白（1 位元）",
+                  "zh-Hans": "黑白（1 位）"
+                },
+                "gray4": {
+                  "en": "4 grays",
+                  "es": "4 grises",
+                  "de": "4 Graustufen",
+                  "zh-Hant": "4 階灰",
+                  "zh-Hans": "4 级灰度"
+                },
+                "spectra6": {
+                  "en": "6 colours (Spectra 6)",
+                  "es": "6 colores (Spectra 6)",
+                  "de": "6 Farben (Spectra 6)",
+                  "zh-Hant": "6 色（Spectra 6）",
+                  "zh-Hans": "6 色（Spectra 6）"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "mono",
+              "gray4",
+              "spectra6"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "templates": []
+}

@@ -12,7 +12,7 @@
  * happens: never the whole registry of data again.
  */
 import { existsSync } from 'node:fs';
-import { Worker } from 'node:worker_threads';
+import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
 import { PAD_KEYS, type PadEvent } from '@kiosko/sdk';
 import type { ShownAlert } from '../alerts.ts';
 import { widgetsOf, type Config, type Page, type Screen } from '../config/model.ts';
@@ -23,6 +23,7 @@ import type { ScreenFrameStats } from '../frame-stats.ts';
 import type { Registry } from '../registry.ts';
 import type { FrameInfo, Runner } from '../screen-runner.ts';
 import { Unclonable, pack } from './clone.ts';
+import { isolatedRef } from '../isolation/stub.ts';
 import type { FromThread, ThreadInit, ThreadState, ToThread } from './protocol.ts';
 
 /**
@@ -134,10 +135,20 @@ export class ThreadRunner implements Runner {
 
   private start(): void {
     const generation = ++this.generation;
+    // Isolated plugins: a port each, the main thread relaying to their processes.
+    const ports: MessagePort[] = [];
+    const plugins = this.owner.registry.threadPlugins().map((p) => {
+      const host = p.isolated ? this.owner.registry.isolatedHost(p.id) : undefined;
+      if (!host) return p;
+      const { port1, port2 } = new MessageChannel();
+      host.connect(port1);
+      ports.push(port2);
+      return { ...p, port: port2 };
+    });
     const init: ThreadInit = {
       config: this.owner.config,
       screen: this.screen,
-      plugins: this.owner.registry.threadPlugins(),
+      plugins,
       demo: this.owner.demoMode,
       maxConcurrent: this.owner.maxConcurrent,
       playIdleMs: this.owner.playIdleMs,
@@ -150,7 +161,7 @@ export class ThreadRunner implements Runner {
       paused: this.paused,
       ...(this.owner.textWidthsDir ? { textWidths: this.owner.textWidthsDir } : {}),
     };
-    const w = new Worker(this.entry, { workerData: init, name: `kiosko screen ${this.screen.id}` } as ConstructorParameters<typeof Worker>[1]);
+    const w = new Worker(this.entry, { workerData: init, transferList: ports, name: `kiosko screen ${this.screen.id}` } as ConstructorParameters<typeof Worker>[1]);
     this.worker = w;
     w.on('message', (m: FromThread) => generation === this.generation && this.onMessage(m));
     w.on('error', (err) => generation === this.generation && this.fail(`the thread failed: ${err instanceof Error ? err.message : String(err)}`));
@@ -202,7 +213,8 @@ export class ThreadRunner implements Runner {
       this.fail(`the data of ${change.instance ? `widget ${change.instance}` : change.source} can't go to another thread: ${err.message}`);
       return;
     }
-    this.post({ t: 'data', ...change, value: packed, ...(failed ? { failed } : {}) });
+    const ref = isolatedRef(value);
+    this.post({ t: 'data', ...change, value: packed, ...(failed ? { failed } : {}), ...(ref !== undefined ? { ref } : {}) });
   }
 
   private onMessage(m: FromThread): void {
@@ -338,6 +350,13 @@ export class ThreadRunner implements Runner {
     this.screen = screen;
     this.post({ t: 'apply', config: this.owner.config, screen });
     this.sendNeeded();
+  }
+
+  /** Opens its device again (its plugin's code changed, or it was just installed). */
+  reopenDevice(): void {
+    if (this.deviceKey) this.device.close();
+    this.device = this.owner.openDevice(this.screen, (m) => this.owner.log(`screen:${this.screen.name}`, m));
+    this.deviceKey = JSON.stringify(this.screen.device);
   }
 
   /** A plugin's code changed: a new thread loads them all again (an ES module can't be unloaded). */

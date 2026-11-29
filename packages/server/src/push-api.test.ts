@@ -7,6 +7,7 @@ import { normalize, Registry, Runtime } from '@kiosko/core';
 import core, { pushes, PUSH_LIMITS, type PushData } from '@kiosko/plugin-core';
 import { parsePushBody, PUSH_RATE } from './push-api.ts';
 import { startServer } from './server.ts';
+import { portOf } from './listening.test-helper.ts';
 
 process.env.KIOSKO_QUIET = '1';
 
@@ -30,9 +31,8 @@ test('POST /api/push/<name>: token-checked, size- and rate-limited, kept on disk
   const cfg = normalize({ push: { hooks: [{ name: 'garage', token: TOKEN }, { name: 'weak', token: 'short' }] }, screens: [{ id: 'desk', name: 'Desk', width: 64, height: 32, device: { driver: 'virtual' }, pages: [page] }] });
   const rt = new Runtime(registry, cfg);
   rt.start();
-  // Below 40 000: Windows reserves blocks of its dynamic range (49 152 and up), and listening there fails with EACCES.
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port, configPath: join(dir, 'config.json'), webDir: dir, home: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath: join(dir, 'config.json'), webDir: dir, home: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const port = await portOf(srv.server);
   t.after(() => {
     srv.close();
     rt.stop();
@@ -111,8 +111,8 @@ test('a push name removed from the config forgets its payloads and refuses its t
   const dir = mkdtempSync(join(tmpdir(), 'kiosko-push-'));
   const rt = new Runtime(new Registry(), normalize({ push: { hooks: [{ name: 'deploy', token: TOKEN }] }, screens: [] }));
   rt.start();
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port, configPath: join(dir, 'config.json'), webDir: dir, home: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath: join(dir, 'config.json'), webDir: dir, home: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const port = await portOf(srv.server);
   t.after(() => {
     srv.close();
     rt.stop();

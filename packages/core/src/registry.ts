@@ -8,9 +8,14 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acceptsProfiles } from './config/profiles.ts';
 import { canRunInBackground, sourceOptionsField, sourceTiming } from './config/sources.ts';
-import { declaredLanguages, fullType, incompatibility, packageMeta, pluginOf } from './plugin-meta.ts';
+import { declaredLanguages, fullType, packageMeta, pluginOf, refusalOf } from './plugin-meta.ts';
 import { installSdkResolver } from './sdk-resolver.ts';
-import { localize, toJsonSchema, type Choice, type InterludeDefinition, type PluginDefinition, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
+import type { MessagePort } from 'node:worker_threads';
+import type { Config } from './config/model.ts';
+import type { IsolationStatus } from './isolation/host.ts';
+import type { IsolationSupport } from './isolation/support.ts';
+import type { PluginDescriptor } from './isolation/protocol.ts';
+import { capabilitiesIn, capabilitiesOf, defaultsOf, localize, toJsonSchema, typesIn, type Choice, type DeviceDefinition, type InterludeDefinition, type PluginDefinition, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
 
 export interface LoadedPlugin {
   def: PluginDefinition;
@@ -20,7 +25,80 @@ export interface LoadedPlugin {
   error?: string;
 }
 
+/**
+ * Runs some plugins in a process of their own (isolation/): asked for each
+ * plugin found in a folder, before its code is imported. Returns the
+ * stand-in to register (its hooks answered by that process), or null to
+ * import the plugin here, as usual.
+ */
+export interface Isolator {
+  /**
+   * `{ inProcess }`: it would be isolated, but runs here, and why (`devices`:
+   * it brings screens, see isolation/index.ts); the Plugins page says so.
+   */
+  load(o: { id: string; folder: string; entry: string; pkg: Record<string, any> }): Promise<{ def: PluginDefinition; host: IsolatedHost } | { inProcess: IsolationNote } | null>;
+  /** The config changed (language, place, the paths its options hold). */
+  configure?(cfg: Config, registry: Registry): void;
+  /** What this Node can fence (for the Plugins page). */
+  readonly support?: IsolationSupport;
+}
+
+/** What the registry keeps of an isolated plugin (see isolation/host.ts). */
+export interface IsolatedHost {
+  readonly descriptor: PluginDescriptor | null;
+  status(): IsolationStatus;
+  connect(port: MessagePort): void;
+  close(): void;
+}
+
+/** Why a plugin that would run isolated runs in Kiosko's process: `devices`, it brings screens. */
+export type IsolationNote = 'devices';
+
 const ID = /^[a-z0-9][a-z0-9-]*$/;
+
+/** A circle among a plugin's own sources (`SourceDefinition.sources`), as the types along it, or null. */
+function ownSourceCycle(def: PluginDefinition): string[] | null {
+  const mine = new Map((def.sources ?? []).map((s) => [`${def.id}/${s.id}`, s.sources ?? []]));
+  return findCycle([...mine.keys()], (t) => (mine.get(t) ?? []).filter((d) => mine.has(d)));
+}
+
+/** A circle in a graph from `starts`, as the nodes along it with the first again at the end, or null. */
+export function findCycle(starts: readonly string[], next: (node: string) => readonly string[]): string[] | null {
+  const done = new Set<string>();
+  const path: string[] = [];
+  const on = new Set<string>();
+  const visit = (n: string): string[] | null => {
+    if (on.has(n)) return [...path.slice(path.indexOf(n)), n];
+    if (done.has(n)) return null;
+    on.add(n);
+    path.push(n);
+    for (const m of next(n)) {
+      const c = visit(m);
+      if (c) return c;
+    }
+    path.pop();
+    on.delete(n);
+    done.add(n);
+    return null;
+  };
+  for (const s of starts) {
+    const c = visit(s);
+    if (c) return c;
+  }
+  return null;
+}
+
+/** The capabilities a plugin's kiosko-manifest.json says it requires (read before any of its code runs). */
+function manifestCapabilities(folder: string, pkg: Record<string, any>): string[] {
+  const file = join(folder, typeof pkg.kiosko?.manifest === 'string' ? pkg.kiosko.manifest : 'kiosko-manifest.json');
+  if (!existsSync(file)) return [];
+  try {
+    const m = JSON.parse(readFileSync(file, 'utf8')) as { capabilities?: unknown };
+    return Array.isArray(m.capabilities) ? m.capabilities.filter((c): c is string => typeof c === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 export class Registry {
   private plugins = new Map<string, LoadedPlugin>();
@@ -31,15 +109,22 @@ export class Registry {
    * API version, operating system). Those found through their package.json
    * were refused before their code ran.
    */
-  readonly refused: { id?: string; version?: string; origin: string; reason: string }[] = [];
+  readonly refused: { id?: string; version?: string; origin: string; reason: string; code?: string; params?: Record<string, string> }[] = [];
   /** Where a plugin's code came from, to load it again (`reload`). */
   private entries = new Map<string, { entry: string; origin: string }>();
   /** The module each plugin's code came from (its URL), for a screen's thread to load it too. */
   private modules = new Map<string, string>();
   private reloads = 0;
+  /** Set before loading: which plugins run in a process of their own (see `Isolator`). */
+  isolator: Isolator | null = null;
+  /** The isolated ones, by id. */
+  private isolated = new Map<string, IsolatedHost>();
+  /** Those the isolator would have isolated but left here, and why (see `Isolator.load`). */
+  private inProcess = new Map<string, IsolationNote>();
 
-  private refuse(r: { id?: string | undefined; version?: string | undefined; origin: string; reason: string }): void {
-    this.refused.push({ origin: r.origin, reason: r.reason, ...(r.id ? { id: r.id } : {}), ...(r.version ? { version: r.version } : {}) });
+  /** `code` and `params`: for the editor to say why in the user's language (see `refusalOf`). */
+  private refuse(r: { id?: string | undefined; version?: string | undefined; origin: string; reason: string; code?: string; params?: Record<string, string> }): void {
+    this.refused.push({ origin: r.origin, reason: r.reason, ...(r.id ? { id: r.id } : {}), ...(r.version ? { version: r.version } : {}), ...(r.code ? { code: r.code, params: r.params ?? {} } : {}) });
     this.problems.push({ origin: r.origin, message: `${r.id ? `"${r.id}" ` : ''}not loaded: ${r.reason}` });
   }
 
@@ -49,11 +134,19 @@ export class Registry {
       this.problems.push({ origin, message: `invalid plugin id ${JSON.stringify(def?.id)}` });
       return;
     }
-    const why = incompatibility(def);
-    if (why) return this.refuse({ id: def.id, version: def.version, origin, reason: why });
+    const why = refusalOf(def);
+    if (why) return this.refuse({ id: def.id, version: def.version, origin, ...why });
+    const cycle = ownSourceCycle(def);
+    if (cycle) return this.refuse({ id: def.id, version: def.version, origin, reason: `its sources read each other in a circle (${cycle.join(' → ')})`, code: 'cycle', params: { cycle: cycle.join(' → ') } });
     if (this.plugins.has(def.id)) {
       this.problems.push({ origin, message: `plugin "${def.id}" already loaded from ${this.plugins.get(def.id)!.origin}` });
       return;
+    }
+    // A screen it brings must be declared: whoever installs it sees that it drives their screens.
+    const declared = new Set(def.permissions?.screens ?? []);
+    for (const d of def.devices ?? []) {
+      if (!d || typeof d.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(d.id)) this.problems.push({ origin, message: `"${def.id}" has a device with an invalid id ${JSON.stringify(d?.id)}: left out` });
+      else if (!declared.has(d.id)) this.problems.push({ origin, message: `"${def.id}" brings the screen "${d.id}" without declaring it in permissions.screens: left out` });
     }
     this.plugins.set(def.id, { def, origin, enabled: true });
     if (module) this.modules.set(def.id, module);
@@ -64,7 +157,21 @@ export class Registry {
   remove(id: string): boolean {
     this.entries.delete(id);
     this.modules.delete(id);
+    this.isolated.get(id)?.close();
+    this.isolated.delete(id);
+    this.inProcess.delete(id);
     return this.plugins.delete(id);
+  }
+
+  /** The process an isolated plugin runs in, or undefined when it runs here. */
+  isolatedHost(id: string): IsolatedHost | undefined {
+    return this.isolated.get(id);
+  }
+
+  /** Stops every isolated plugin's process (Kiosko stopping). */
+  close(): void {
+    for (const h of this.isolated.values()) h.close();
+    this.isolated.clear();
   }
 
   /**
@@ -77,13 +184,17 @@ export class Registry {
     const e = this.entries.get(id);
     if (!e) return this.plugins.has(id) ? `"${id}" is built in and can't be reloaded` : `"${id}" is not loaded`;
     const old = this.plugins.get(id)!;
+    const oldHost = this.isolated.get(id);
+    const oldModule = this.modules.get(id);
     this.plugins.delete(id);
+    this.isolated.delete(id);
     const problems = this.problems.length;
     try {
       // Unique per reload: two within the same millisecond would get the first one's cached module.
       const def = await this.loadEntry(e.entry, e.origin, `${Date.now()}-${++this.reloads}`);
       if (def && this.plugins.has(id)) {
         this.plugins.get(id)!.enabled = old.enabled;
+        if (oldHost && oldHost !== this.isolated.get(id)) oldHost.close();
         return null;
       }
     } catch (err) {
@@ -92,6 +203,8 @@ export class Registry {
     // The new code didn't load: keep the old one running.
     this.plugins.set(id, old);
     this.entries.set(id, e);
+    if (oldHost) this.isolated.set(id, oldHost);
+    if (oldModule) this.modules.set(id, oldModule);
     return this.problems.slice(problems).map((p) => p.message).join('; ') || `"${id}" did not load again`;
   }
 
@@ -133,8 +246,12 @@ export class Registry {
    * rest by the URL of their module (the version reloaded last, if it was).
    * Plugins added with no module (a test's) can't be loaded there.
    */
-  threadPlugins(): { id: string; origin: string; module: string | null }[] {
-    return this.list().map(({ def, origin }) => ({ id: def.id, origin, module: this.modules.get(def.id) ?? null }));
+  threadPlugins(): { id: string; origin: string; module: string | null; isolated?: PluginDescriptor }[] {
+    return this.list().map(({ def, origin }) => {
+      // An isolated one: its stand-in is made there from its description, and talks to its process through the main thread.
+      const iso = this.isolated.get(def.id)?.descriptor;
+      return { id: def.id, origin, module: iso ? null : (this.modules.get(def.id) ?? null), ...(iso ? { isolated: iso } : {}) };
+    });
   }
 
   /** Where a loaded plugin came from (its folder), or undefined for a built-in one. */
@@ -154,7 +271,7 @@ export class Registry {
     return this.plugins.get(id);
   }
 
-  private find<K extends 'widgets' | 'sources' | 'interludes'>(kind: K, type: string): NonNullable<PluginDefinition[K]>[number] | undefined {
+  private find<K extends 'widgets' | 'sources' | 'interludes' | 'devices'>(kind: K, type: string): NonNullable<PluginDefinition[K]>[number] | undefined {
     const [pid, id] = type.split('/');
     const p = pid ? this.plugins.get(pid) : undefined;
     if (!p || !p.enabled) return undefined;
@@ -169,6 +286,12 @@ export class Registry {
   }
   interlude(type: string): InterludeDefinition<any> | undefined {
     return this.find('interludes', type);
+  }
+  /** A screen a plugin brings (`plugin/device`), if it declares it in `permissions.screens`. */
+  device(type: string): DeviceDefinition<any> | undefined {
+    const d = this.find('devices', type);
+    const p = this.plugins.get(type.split('/')[0] ?? '');
+    return d && p?.def.permissions?.screens?.includes(d.id) ? d : undefined;
   }
 
   /**
@@ -217,8 +340,8 @@ export class Registry {
         const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { main?: string; kiosko?: { plugin?: string } };
         // Checked before importing: an incompatible plugin's code never runs.
         const meta = packageMeta(pkg);
-        const why = incompatibility(meta);
-        if (why) return this.refuse({ id: meta.id, version: meta.version, origin: folder, reason: why });
+        const why = refusalOf(meta);
+        if (why) return this.refuse({ id: meta.id, version: meta.version, origin: folder, ...why });
         const rel = pkg.kiosko?.plugin ?? pkg.main;
         if (rel) entry = join(folder, rel);
       }
@@ -233,6 +356,36 @@ export class Registry {
   }
 
   private async loadEntry(entry: string, origin: string, version?: string): Promise<PluginDefinition | undefined> {
+    if (this.isolator) {
+      const pkg = (() => {
+        try {
+          return JSON.parse(readFileSync(join(origin, 'package.json'), 'utf8')) as Record<string, any>;
+        } catch {
+          return {};
+        }
+      })();
+      const meta = packageMeta(pkg);
+      const id = meta.id ?? origin.split(/[\\/]/).pop()!.replace(/\.m?js$/, '').replace(/^kiosko-plugin-/, '');
+      // What it needs (plugin API, system, capabilities: package.json and its manifest) is checked before a process is started for it.
+      const why = refusalOf({ ...meta, capabilities: [...(meta.capabilities ?? []), ...manifestCapabilities(origin, pkg)] });
+      if (why) {
+        this.refuse({ id, version: meta.version, origin, ...why });
+        return undefined;
+      }
+      // A plugin that fails in its process is not then run here, unfenced: it isn't loaded.
+      const iso = await this.isolator.load({ id, folder: origin, entry, pkg });
+      this.inProcess.delete(id);
+      if (iso && 'inProcess' in iso) this.inProcess.set(id, iso.inProcess);
+      else if (iso) {
+        const before = this.plugins.size;
+        this.add(iso.def, origin);
+        if (this.plugins.size > before) {
+          this.entries.set(iso.def.id, { entry, origin });
+          this.isolated.set(iso.def.id, iso.host);
+        } else iso.host.close();
+        return iso.def;
+      }
+    }
     // A query makes Node import the file again (ES modules are cached by URL): how `reload` gets new code.
     const url = pathToFileURL(entry).href + (version ? `?v=${version}` : '');
     const mod = (await import(url)) as { default?: PluginDefinition };
@@ -290,7 +443,11 @@ export class Registry {
       languages: declaredLanguages(def),
       permissions: def.permissions ?? {},
       /** What it needs from other plugins, and whether that is here (installed and on). */
-      requires: (def.requires ?? []).map((type) => ({ type, plugin: pluginOf(type), ok: has(type) })),
+      requires: typesIn(def.requires).map((type) => ({ type, plugin: pluginOf(type), ok: has(type) })),
+      /** The capabilities of Kiosko it requires (all here: it would not have loaded otherwise). */
+      capabilities: capabilitiesIn(def.requires),
+      /** Its background jobs (see `JobDefinition`); whether each is on is in the config, how it went in the status. */
+      jobs: (def.jobs ?? []).map((j) => ({ type: `${def.id}/${j.id}`, name: L(j.name), description: L(j.description), everyMs: j.everyMs ?? null, at: j.at ?? [], timeoutMs: j.timeoutMs ?? null })),
       /** What it uses from other plugins when they are there. */
       optional: (def.optional ?? []).map((type) => ({ type, plugin: pluginOf(type), ok: has(type) })),
       templates: (def.templates ?? []).map((tp) => {
@@ -302,6 +459,10 @@ export class Registry {
       builtin: origin === 'builtin',
       origin,
       enabled,
+      /** Running in a process of its own (isolation/): how it is doing and what it is let do. */
+      ...(this.isolated.has(def.id) ? { isolation: this.isolated.get(def.id)!.status() } : {}),
+      /** Why it runs in Kiosko's process although it would be isolated (`devices`: it brings screens). */
+      ...(this.inProcess.has(def.id) && !this.isolated.has(def.id) ? { isolationNote: this.inProcess.get(def.id)! } : {}),
       widgets: (def.widgets ?? []).map((w) => ({
         type: `${def.id}/${w.id}`,
         name: L(w.name),
@@ -326,9 +487,21 @@ export class Registry {
       sources: (def.sources ?? []).map((s) => {
         // Its own options plus Kiosko's intervalMs and timeoutMs (polled sources) and the background switch (if it may).
         const field = sourceOptionsField(s);
-        return { type: `${def.id}/${s.id}`, name: L(s.name), description: L(s.description), options: field ? toJsonSchema(field) : null, intervalMs: s.read ? sourceTiming(s).intervalMs : null, polled: !!s.read, background: canRunInBackground(s), profiles: acceptsProfiles(s) };
+        return { type: `${def.id}/${s.id}`, name: L(s.name), description: L(s.description), options: field ? toJsonSchema(field) : null, intervalMs: s.read ? sourceTiming(s).intervalMs : null, polled: !!s.read, background: canRunInBackground(s), profiles: acceptsProfiles(s), reads: s.sources ?? [] };
       }),
       interludes: (def.interludes ?? []).map((i) => ({ type: `${def.id}/${i.id}`, name: L(i.name), description: L(i.description), icon: i.icon, fps: i.fps, input: !!i.input, options: i.options ? toJsonSchema(i.options) : null })),
+      /** The screens it brings (declared ones only), with what they show by default. */
+      devices: (def.devices ?? [])
+        .filter((d) => def.permissions?.screens?.includes(d?.id))
+        .map((d) => {
+          let capabilities = null;
+          try {
+            capabilities = capabilitiesOf(d, (d.options ? defaultsOf(d.options) : {}) as never);
+          } catch {
+            /* shown without them */
+          }
+          return { type: `${def.id}/${d.id}`, name: L(d.name), description: L(d.description), icon: d.icon ?? 'monitor', options: d.options ? toJsonSchema(d.options) : null, capabilities };
+        }),
     }));
   }
 }

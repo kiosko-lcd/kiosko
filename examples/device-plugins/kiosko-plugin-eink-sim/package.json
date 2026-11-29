@@ -1,0 +1,15 @@
+{
+  "name": "kiosko-plugin-eink-sim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Example of a Kiosko plugin that brings screens: an e-ink simulator that writes 1-bit, 4-gray or 6-colour PNGs to a folder, and a TRMNL-style screen that asks for its picture over HTTP.",
+  "type": "module",
+  "license": "MIT",
+  "kiosko": {
+    "plugin": "./index.mjs",
+    "sdk": "^0.2.16",
+    "languages": ["en", "es", "de", "zh-Hant", "zh-Hans"],
+    "requires": ["devices"],
+    "manifest": "./kiosko-manifest.json"
+  }
+}

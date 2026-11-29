@@ -32,6 +32,23 @@
       }
     },
     "requires": { "$ref": "#/$defs/dependencies" },
+    "capabilities": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }, "description": "Capabilities of Kiosko it requires (the entries of requires without a slash): jobs, source-deps, profiles…" },
+    "kiosko": { "type": "string", "description": "The first Kiosko that has every capability it requires" },
+    "jobs": {
+      "type": "array",
+      "description": "Background jobs: off until the user turns each on",
+      "items": {
+        "type": "object",
+        "required": ["type", "name"],
+        "properties": {
+          "type": { "$ref": "#/$defs/type" },
+          "name": { "$ref": "#/$defs/localized" },
+          "description": { "$ref": "#/$defs/localized" },
+          "everyMs": { "type": "number", "minimum": 0 },
+          "at": { "type": "array", "items": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" } }
+        }
+      }
+    },
     "optional": { "$ref": "#/$defs/dependencies" },
     "widgets": {
       "type": "array",
@@ -79,6 +96,7 @@
           "polled": { "type": "boolean" },
           "intervalMs": { "type": "number", "minimum": 0 },
           "profiles": { "const": true, "description": "It may have several named configurations (source profiles): several accounts, news by topic." },
+          "reads": { "type": "array", "items": { "$ref": "#/$defs/type" }, "description": "Other sources whose data it derives its own from" },
           "options": { "type": ["object", "null"] }
         }
       }
@@ -96,6 +114,23 @@
           "fps": { "type": "number", "minimum": 0 },
           "input": { "type": "boolean" },
           "preview": { "type": "object", "required": ["poster"], "properties": { "video": { "$ref": "#/$defs/file" }, "poster": { "$ref": "#/$defs/file" } } }
+        }
+      }
+    },
+    "devices": {
+      "type": "array",
+      "description": "The kinds of screen it brings, declared in permissions.screens",
+      "items": {
+        "type": "object",
+        "required": ["type", "name"],
+        "properties": {
+          "type": { "$ref": "#/$defs/type" },
+          "name": { "$ref": "#/$defs/localized" },
+          "description": { "$ref": "#/$defs/localized" },
+          "icon": { "type": "string" },
+          "color": { "$ref": "#/$defs/colorMode" },
+          "pull": { "type": "boolean" },
+          "options": { "type": ["object", "null"] }
         }
       }
     },
@@ -152,13 +187,21 @@
       "required": ["w", "h"],
       "properties": { "w": { "type": "number", "minimum": 1 }, "h": { "type": "number", "minimum": 1 } }
     },
+    "colorMode": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": { "kind": { "enum": ["rgb", "gray", "mono", "palette"] }, "levels": { "type": "integer", "minimum": 2, "maximum": 256 }, "colors": { "type": "array", "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } } }
+    },
     "permissions": {
       "type": "object",
       "properties": {
         "network": { "type": "array", "items": { "type": "string" } },
         "exec": { "type": "array", "items": { "type": "string" } },
         "files": { "type": "array", "items": { "type": "string" } },
-        "devices": { "type": "array", "items": { "type": "string" } }
+        "devices": { "type": "array", "items": { "type": "string" } },
+        "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" },
+        "screens": { "type": "array", "items": { "type": "string" }, "description": "The kinds of screen it brings (the ids of its devices)" },
+        "env": { "type": "array", "items": { "type": "string" }, "description": "Environment variables it reads besides the system's own" }
       },
       "additionalProperties": false
     },

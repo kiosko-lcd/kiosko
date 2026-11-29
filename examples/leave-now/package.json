@@ -1,0 +1,15 @@
+{
+  "name": "kiosko-plugin-leave-now",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Example: a source derived from two others (the calendar and a travel time) and a nightly background job.",
+  "license": "MIT",
+  "kiosko": {
+    "plugin": "./index.js",
+    "sdk": "^0.2.0",
+    "requires": ["source-deps", "jobs"],
+    "languages": ["en", "es"],
+    "manifest": "./kiosko-manifest.json"
+  }
+}

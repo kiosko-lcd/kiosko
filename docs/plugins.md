@@ -41,7 +41,7 @@ export default definePlugin({
   description: { en: 'Coin prices.', es: 'Cotizaciones.' },
   sdk: '^0.2.0',                      // the plugin API it is written for
   permissions: { network: ['api.coingecko.com'] },
-  requires: [],                       // other plugins' sources/widgets it needs: ['agents/sessions']
+  requires: [],                       // other plugins' sources/widgets it needs (['agents/sessions']) and capabilities of Kiosko (['jobs'])
   optional: ['weather/current'],      // …and the ones it uses when they are there
   platforms: ['linux', 'darwin', 'win32'],
   languages: ['en', 'es'],            // the languages its texts come in
@@ -54,8 +54,9 @@ export default definePlugin({
 | Field | |
 |---|---|
 | `sdk` | The plugin API range it works with, as npm writes ranges. A Kiosko outside it doesn't load the plugin and says why. Put the same in package.json (`"kiosko": { "sdk": "^0.2.0" }`): that one is read **before** the plugin's code runs. |
-| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…). A promise, not yet a fence: plugins run with the user's rights. Keep it honest. |
-| `requires`, `optional` | Types of other plugins (`plugin/source`). The editor says what `requires` is missing and offers to install it. |
+| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…; `native` for a native addon of its own), `env` (environment variables it reads besides the system's own `HOME`, `PATH`…: `GITHUB_TOKEN`), `sources` (other plugins' sources its own sources read, see *Sources that read other sources*: this one Kiosko does enforce), `screens` (the kinds of screen it brings: see *Screens from plugins*). A promise, and checked: `kiosko plugins audit` reads the built code without running it and says what it uses undeclared (the store and the Plugins page show it), and a third-party plugin run isolated can do only what it declares (see "Isolation" below). Keep it honest. |
+| `requires`, `optional` | Types of other plugins (`plugin/source`). The editor says what `requires` is missing and offers to install it. `requires` also takes **capabilities** of Kiosko, without a slash (`jobs`, `source-deps`): see *Capabilities*. |
+| `jobs` | Background jobs, off until the user turns each on: see *Background jobs*. |
 | `platforms` | Operating systems it works on (`linux`, `darwin`, `win32`); omitted, all. npm's `os` in package.json says the same before running. |
 | `languages` | The languages its texts come in, as BCP 47 tags, English first: `['en', 'es', 'zh-Hant', 'zh-Hans']`. Chinese by script: `zh-Hant` (Taiwan, Hong Kong) and `zh-Hans` (mainland China), never a bare `zh`. Every text then comes in all of them: the linter names the ones that don't, and the ones in a language it doesn't list. `kiosko plugins check` paints every widget in each. Put the same in package.json (`"kiosko": { "languages": [...] }`), so a catalogue knows without running it. Omitted, the ones its texts use. |
 | `templates` | Starting page layouts the editor offers under **New page** (see below). |
@@ -377,8 +378,7 @@ picker and the instance's `profile`; the widget declares nothing):
 export const deck = defineSource({
   id: 'deck',
   name: 'News deck',
-  profiles: true,                       // Kiosko 0.2.12+; older ones ignore it
-  // for a plugin that must still type-check against an older SDK: ...({ profiles: true } as {}),
+  profiles: true,                       // Kiosko 0.2.12+; older ones ignore it (see Capabilities)
   options: t.object({ feeds: t.list(feedItem) }),
   async read(ctx) {
     // ctx.profile: undefined for the default profile, else its id. Keep files apart with it.
@@ -400,6 +400,55 @@ Leave `profiles` off for sources that read something unique to the machine
 (a battery, a USB sensor, the local agents): there is nothing to configure
 twice. See [Data sources and profiles](data-sources.md) for what the user
 sees.
+
+### Sources that read other sources
+
+A source can be made from others instead of reading the same thing again:
+"leave now for the meeting" from the calendar and a travel time, "the
+washing machine is done and power is cheap" from two sensors. It lists them
+in `sources`, like a widget, and gets their latest data in `ctx.sources`:
+
+```js
+export const leave = defineSource({
+  id: 'leave',
+  name: 'When to leave',
+  sources: ['calendar/events', 'leave-now/travel'],   // Kiosko 0.2.17+ (capability `source-deps`)
+  intervalMs: 60_000,
+  async read({ sources, options, now }) {
+    const next = sources['calendar/events']?.find((m) => m.startsAt > now);
+    const trip = sources['leave-now/travel']?.minutes;
+    return next && trip !== undefined ? { title: next.title, leaveAt: next.startsAt - trip * 60_000 } : null;
+  },
+});
+```
+
+- **Kept alive while needed.** The sources it reads run while it runs, and
+  theirs in turn; when no widget (or rule, or background switch) needs it
+  any more, they stop too, unless something else reads them. A screen
+  paused because its panel is missing needs nothing, so neither the derived
+  source nor what it reads keeps running for it.
+- **Woken when they change.** Besides its own `intervalMs`, Kiosko reads it
+  again shortly (0.3 s) after one of them brings new data; several changes
+  close together make one read. Its first read waits a few seconds for them
+  to bring something; after that, one that has nothing yet (or is failing)
+  is `undefined` in `ctx.sources`: handle it. Use `read`: a `watch` gets
+  `ctx.sources` read live but is not woken.
+- **Profiles.** A derived profile reads each dependency's profile of the
+  same id, when that source has profiles and the user made one; otherwise
+  its default profile.
+- **Another plugin's data must be declared** in `permissions.sources`
+  (`['calendar/events']`, or `['calendar/*']` for all of that plugin's),
+  and is listed in the store as "Reads data of". Undeclared, Kiosko doesn't
+  start it for you nor hand it over, and says so in Activity. Your own
+  plugin's sources need nothing. List them in `requires` (or `optional`) too.
+- **No circles.** Sources that read each other, however far round, are not
+  started: the status says `reads sources that read it back (a → b → a)`. A
+  circle inside one plugin refuses the plugin when it loads.
+- It all runs on the main thread, as every source does: a screen painted in
+  a thread of its own gets the derived data like any other.
+
+The whole example, with a fake travel time and a job, is in
+[examples/leave-now](../examples/leave-now/index.js).
 
 ### Talking to APIs
 
@@ -637,6 +686,267 @@ assert.equal(a.source, 'IGN');
 assert.deepEqual(sourceAlerts(quakes, { data: { reports: [] } }), []);
 ```
 
+## Capabilities: asking instead of guessing
+
+Each Kiosko says what it can do for plugins as a list of **capabilities**:
+`SDK_CAPABILITIES`, also in `/api/state`. A plugin asks for what it needs
+instead of guessing from the version number:
+
+| Capability | What | Since |
+|---|---|---|
+| `capabilities` | this list, `hasCapability` and capabilities in `requires` | 0.2.17 |
+| `animation` | `animation` / `animationEnded` inside a tile | 0.2.0 |
+| `choices` | option values offered from a source (`choices`) | 0.2.6 |
+| `image-scaled` | `canvas.loadImageScaled` | 0.2.6 |
+| `alerts` | `alerts` of widgets and sources, with `source` and `detail` | 0.2.7 |
+| `background` | sources that run with no widget, for their alerts | 0.2.7 |
+| `interlude-input` | interludes played from the Play page (`input`) | 0.2.7 |
+| `key-choices` | `t.map({ keyChoices })` | 0.2.11 |
+| `profiles` | source profiles (`profiles: true`, `ctx.profile`) | 0.2.12 |
+| `presence` | screens paused while their panel is missing | 0.2.13 |
+| `empty` | `empty` passes the tile's turn; `hideWhenEmpty` | 0.2.15 |
+| `source-deps` | sources that read other sources (`sources`, `ctx.sources`) | 0.2.17 |
+| `jobs` | background jobs (`jobs`) | 0.2.17 |
+| `devices` | screens from plugins (`devices`, `permissions.screens`), frames adapted to them, the `ink` theme | 0.2.17 |
+
+The audit, isolation and `permissions.env` are not capabilities: they are
+what Kiosko does to a plugin, not something a plugin uses, and a plugin
+written for them runs the same on a Kiosko without them (an older one
+ignores `env` and gives it every variable). There is nothing to require.
+
+**Something it can't do without**: put it in `requires`, next to the types
+of other plugins (those have a slash, capabilities don't), and in
+package.json so it is checked before any code runs:
+
+```js
+requires: ['source-deps', 'calendar/events'],
+```
+```json
+"kiosko": { "sdk": "^0.2.0", "requires": ["source-deps"] }
+```
+
+A Kiosko without one of them doesn't load the plugin (never half of it)
+and says why on the Plugins page, in the user's language; the store says
+"Needs Kiosko 0.2.17 or later" instead of offering it, and the update check
+offers the newest version that runs here. Plugins without capabilities in
+`requires` load exactly as before.
+
+**Something it uses when it is there**: ask at run time, with `import * as`
+so an older Kiosko (without `hasCapability`) still loads the plugin:
+
+```js
+import * as sdk from '@kiosko/sdk';
+const can = (c) => !!sdk.hasCapability?.(c);
+
+export const deck = defineSource({ id: 'deck', name: 'News', profiles: can('profiles'), … });
+export default definePlugin({ …, jobs: can('jobs') ? [nightlySync] : [] });
+```
+
+This replaces the old trick of spreading a field the SDK in your
+`node_modules` doesn't know yet, `...({ profiles: true } as {})`: it still
+works (Kiosko reads the field, older ones ignore it), but it hides typos
+from TypeScript and says nothing about what the plugin needs. Install an
+SDK that has the field, and use `requires` or `hasCapability`.
+
+Kiosko 0.2.16 and older don't know capabilities: they list one in
+`requires` as a missing plugin type and load the plugin anyway. When that
+matters, raise `sdk` too (`">=0.2.17"`).
+
+## Background jobs
+
+A job is work a plugin does on a schedule even if no widget shows it:
+keeping a copy of a calendar for offline days, pruning a cache, keeping a
+week of history for a chart. That is the opposite of Kiosko's rule that
+nothing runs while nobody looks, so jobs follow three rules:
+
+- **Opt-in**: every job is off until the user turns it on, in Settings →
+  Plugins, on the plugin's card. A plugin can't turn its own on.
+- **Visible**: the card shows each job's schedule, its last run (when, and
+  how it went: its result line or its error) and its next run.
+- **Cheap**: at most once a minute, one run at a time, a timeout, and
+  failures retried later and later (1 min, 2, 4… up to 6 h; never sooner
+  than its period). A job should take seconds, not minutes.
+
+```js
+import { defineJob } from '@kiosko/sdk';
+
+export const prune = defineJob({
+  id: 'prune',
+  name: { en: 'Prune old photos', es: 'Borrar fotos viejas' },
+  description: { en: 'Every night, deletes cached photos older than a week.', es: 'Cada noche, borra las fotos de la caché de más de una semana.' },
+  at: ['03:30'],             // local times of every day; or everyMs: 3_600_000 (or both)
+  timeoutMs: 30_000,         // default 2 min
+  async run({ cacheDir, signal, now, lastSuccessAt }) {
+    const n = await pruneOlderThan(cacheDir, now - 7 * 86_400_000, { signal });
+    return { en: `${n} photos deleted`, es: `${n} fotos borradas` };   // optional: shown as its result
+  },
+});
+
+export default definePlugin({ …, requires: ['jobs'], jobs: [prune] });
+```
+
+`run` gets the plugin's `dataDir` and `cacheDir`, `signal` (aborted at the
+timeout, when the user turns it off or Kiosko stops: pass it on), and
+`lastSuccessAt`. It runs on the main thread's event loop, between frames:
+await what is slow (files, network) and never compute for long. If it
+ignores its signal past the timeout, the run counts as failed and the next
+one waits until it really ends: they never overlap. The first run comes
+30 s after the user turns it on (or after Kiosko starts), or when it is due
+by its last run, which Kiosko remembers across restarts. A disabled
+plugin's jobs don't run; in demo mode none do. In a sandbox they run as
+anywhere else, with the sandbox's `dataDir`, `cacheDir`, home and temp
+folder; an isolated plugin's run in its own process. Jobs get no `ctx.sources`:
+when a job needs data a source reads, read it in the job.
+
+Before writing a job, check that a source isn't enough: a source runs only
+while something shows it, which is what the user wants almost always.
+## Screens from plugins
+
+A plugin can bring the support for a kind of screen: an e-ink board, a USB
+panel Kiosko doesn't know, a picture frame on the network. It declares a
+device, and a screen whose config names it sends its frames there:
+
+```js
+import { defineDevice, definePlugin, t } from '@kiosko/sdk';
+
+const board = defineDevice({
+  id: 'board',
+  name: { en: 'My e-ink board', es: 'Mi placa de tinta' },
+  options: t.object({ host: t.string({ default: '192.168.1.50', risk: 'network' }) }),
+  // What it can show; a function of the options when it depends on them.
+  capabilities: (o) => ({ formats: ['mono1'], color: { kind: 'mono' }, maxFps: 0.2, partial: true }),
+  open(ctx) {
+    const conn = connect(ctx.options.host);
+    return {
+      send: (frame) => conn.write(frame.changed ?? { x: 0, y: 0, w: frame.width, h: frame.height }, frame.data),
+      close: () => conn.end(),
+    };
+  },
+});
+
+export default definePlugin({
+  id: 'myboard',
+  // …
+  permissions: { screens: ['board'], network: ['lan'] },
+  devices: [board],
+});
+```
+
+and in config.json:
+
+```json
+"device": { "driver": "myboard/board", "host": "192.168.1.60" }
+```
+
+The options sit next to `driver`, as the device's `options` schema says;
+`kiosko config check` validates them like any other, and the editor shows
+them under Screens → Connection → *From a plugin*.
+
+**Declare it.** Every device must be listed in `permissions.screens`, or
+Kiosko leaves it out (and `kiosko plugins check` says so): whoever installs
+the plugin sees in the store and on the Plugins page that it will drive
+their screens. Declare what it touches too, as for the rest of the plugin:
+`devices: ['usb']` for hardware, `network: ['lan']` for screens on the local
+network, `files` for folders. In a sandbox (`kiosko start --sandbox`) a
+screen whose plugin declares hardware stays off unless `--sandbox-allow-usb`,
+and one that declares `lan` unless `--sandbox-allow-lan`: the editor still
+shows its frames.
+
+### Capabilities: what the screen can show
+
+Kiosko adapts every frame before the plugin sees it, so `send` gets
+something the screen can show as it is:
+
+| Capability | |
+|---|---|
+| `formats` | What it takes, in order of preference: `jpeg`, `png` (encoded pictures), `rgba` (4 bytes a pixel), `gray8` (a byte a pixel, 0 black … 255 white), `mono1` (a bit a pixel, 8 a byte, leftmost in the high bit, 1 = white, rows padded to a byte), `index8` (a byte a pixel: its colour's index in the palette). Kiosko uses the first that can carry `color`. |
+| `color` | `{ kind: 'rgb' }` (the default), `{ kind: 'gray', levels: 4 }`, `{ kind: 'mono' }` or `{ kind: 'palette', colors: ['#000000', '#FFFFFF', '#C8281E', …] }`. A `png` of a gray or mono screen is a grayscale PNG of 1, 2, 4 or 8 bits; of a palette, an indexed PNG: an 800×480 page in 1 bit is a few KB. |
+| `dither` | `ordered` (the default), `floyd-steinberg`, `atkinson` or `none`. The screen's config may choose another (`dither`). |
+| `maxBytes` | Largest frame it takes: a JPEG over it is encoded again at a lower quality. |
+| `maxFps` | Most frames a second (`0.2`: one every 5 s, an e-ink refresh). Frames in between are merged, the newest wins. Under 1, the screen plays no animations or interludes and alerts hold still. |
+| `rotates` | It turns the picture itself: Kiosko paints upright and calls `setRotation`. |
+| `mode` | `push` (the default) or `pull` (below). |
+| `presence` | It says whether its screen is there (`ctx.setPresence`): while it is `absent`, Kiosko paints nothing for it, as for an unplugged USB panel. |
+| `partial` | With a raw format, each frame says what changed since the one the screen has (`frame.changed`, null for all of it), for partial refreshes. |
+
+A frame (`DeviceFrame`) has `format`, `width` and `height` (as sent, turned
+for the panel), `stride` (bytes per row of a raw format), `data`, `color`,
+`seq` and `at`. A frame equal to the last one is never sent, in any format.
+
+**Dithering.** By default Kiosko dithers with an 8×8 Bayer matrix (ordered),
+not error diffusion. Pages are mostly flat colour and text, changing a little
+at a time, on screens that refresh slowly and often partially: with ordered
+dithering a pixel depends only on its own colour and place, so an unchanged
+page gives the same bytes (not sent again), a clock that ticks changes only
+the clock's corner (a small partial refresh, no ghosting elsewhere), and flat
+areas get an even pattern that doesn't shimmer from frame to frame. The
+pattern covers the middle of each step only, and the anti-aliased rim of a
+letter takes the nearest level, so text stays crisp at 1 bit. On a palette
+Kiosko mixes the colours whose average is closest (Knoll's pattern
+dithering), so a gray is black and white dots, not the nearest green.
+Floyd–Steinberg keeps more detail in photographs (cats, art, the APOD):
+pick it for a screen that shows mostly pictures.
+
+**The ink theme.** A screen whose device shows few colours gets, unless its
+config names a `theme`, the high-contrast `ink` theme: black on white paper,
+with its grays on the device's own levels (on 4 grays, the secondary text is
+exactly the dark gray, never dithered) or, on a palette, the alert colours
+taken from it (red for alerts on a Spectra 6). Widgets that paint with
+`ctx.theme` need nothing else; a widget with colours of its own can look at
+`ctx.theme.id.startsWith('ink')` and keep to black and white.
+
+### Pull screens
+
+A battery e-ink display wakes, asks for its picture, shows it and sleeps for
+minutes: nothing can be pushed to it. A device with `mode: 'pull'` serves the
+frame when asked and tells Kiosko when the next request will come:
+
+```js
+capabilities: { formats: ['png'], color: { kind: 'gray', levels: 4 }, mode: 'pull', presence: true, leadMs: 3000 },
+open(ctx) {
+  const server = createServer(async (req, res) => {
+    ctx.setPresence('present');
+    ctx.wakeAt(Date.now() + 15 * 60_000);          // it sleeps 15 min: painted 3 s before it wakes
+    const frame = ctx.latest() ?? (await ctx.paintNow());
+    res.end(frame?.data);
+  });
+  server.listen(ctx.options.port);
+  return { close: () => server.close() };
+},
+```
+
+Kiosko paints a pull screen once when it opens (so there is a picture to
+give), then only `leadMs` before each wake it was told about: no repaint on
+every change of data, no animations. `ctx.paintNow()` asks for a frame now
+(the screen woke early, someone pressed its button) and resolves with it, or
+with the latest after a timeout. Pull screens paint on the main thread.
+A tile still waiting for its picture (an isolated plugin's widget, painted
+in its own process) makes the screen paint again, within the lead, until
+the picture is there.
+
+### An example: e-ink screens
+
+[`examples/device-plugins/kiosko-plugin-eink-sim`](../examples/device-plugins/kiosko-plugin-eink-sim/index.mjs)
+brings two screens, one of each kind:
+
+- `eink-sim/png-folder` (push) writes each frame to a folder as a PNG of 1
+  bit, 4 grays or the 6 colours of a Spectra 6 panel, at most one every 5 s.
+  A way to see what a page looks like on e-ink before buying one.
+- `eink-sim/trmnl` (pull) serves a fake of TRMNL's "bring your own server"
+  API on localhost: `GET /api/display` answers with the picture's address and
+  how long to sleep, `GET /image/<n>.png` with the latest frame. Try it with
+  `curl http://127.0.0.1:37480/api/display`.
+
+Copy the folder into Kiosko's plugins folder and give a screen
+`"device": { "driver": "eink-sim/png-folder", "dir": "~/eink", "colors": "gray4" }`.
+
+### The built-in drivers
+
+`virtual`, `usb`, `trcc`, `remote` and `browser` are Kiosko's own, as
+before. `file` goes the devices' way inside Kiosko (it is a device
+definition, with the config it always had): proof that the road a plugin's
+screen takes is the one Kiosko trusts for its own.
+
 ## Screens in threads of their own
 
 Kiosko may paint each screen in a thread of its own (Settings → *Paint each
@@ -645,8 +955,9 @@ to spare for each, always or never; each screen can say otherwise in
 Screens), so a slow widget on one screen doesn't slow the others. What runs
 where:
 
-- **On the main thread**, as always: sources (`read`, `watch`), `fetch`,
-  `alerts`, `choices`, and the editor's previews and thumbnails.
+- **On the main thread**, as always: sources (`read`, `watch`, and those
+  derived from others), `fetch`, `alerts`, `choices`, background jobs, and
+  the editor's previews and thumbnails.
 - **In a screen's thread**: `render`, `visible`, `urgent`, `empty`, `idle`,
   `redraw`, `animation`, `animationEnded`, and interludes (`skip`,
   `prepare`, `draw`, `input`).
@@ -674,6 +985,92 @@ What that means for a plugin:
 - `ctx.log` and paint times come back to the main thread; logs say which
   plugin as usual.
 
+## Isolation
+
+A plugin that is not Kiosko's own runs, by default, in a Node process of its
+own, started with Node's permission model, so what it declares in
+`permissions` is all it can do there. Kiosko's own plugins (built in and
+official) run in Kiosko's process, as always. The Plugins page has a switch
+for each third-party plugin (`plugins.isolate` in the config, by id) and
+says what it is let do; where the Node running Kiosko can't isolate (before
+22.13, or on Windows, not yet), it says so and the plugin runs in Kiosko's
+process.
+
+What its process may do:
+
+| | |
+| --- | --- |
+| Read | its own folder, its runtime dependencies, Kiosko's code (the SDK, the drawing kit, the canvas, the fonts), its `dataDir` and `cacheDir`, what it declares in `files`, and, for `files: ["user"]`, the paths the user typed in its options marked `risk: "path"` (it is started again when they change) |
+| Write | its `dataDir` and `cacheDir` only |
+| Programs | only if it declares `exec` (`--allow-child-process`). A program it starts is **not** fenced |
+| Network | only if it declares `network`, on Node 25 and later (`--allow-net`, all or nothing: no list of hosts). On Node 22 and 24 the network can't be fenced, and the Plugins page says so |
+| Native addons | none: the canvas is loaded first, then `process.dlopen` and `require` of `.node` files are turned off (the process needs `--allow-addons` for the canvas) unless it declares `devices: ["native"]` |
+| Environment | only the system's variables (`HOME`, `PATH`, `LANG`…) and those it declares in `env`; never the user's tokens |
+| Threads, WASI, the inspector | none |
+
+How it works: Kiosko registers a stand-in of the plugin whose hooks its
+process answers over IPC (data packed as for a screen's thread: pictures as
+bytes). `fetch`, `read`, `watch` and an interlude's `prepare` and `draw` are
+requests. The hooks Kiosko calls synchronously (`visible`, `empty`,
+`urgent`, `idle`, `redraw`, `alerts`, `choices`, `skip`) are answered from
+what the process said last about that data, asked again in the background
+whenever the data changes or every 5 s, with the defaults until the first
+answer. **`render` runs in the plugin's process**: it paints the widget at
+the tile's size, on a canvas of its own, and sends the pixels back, which
+Kiosko draws into the tile; until they come, the tile shows the widget's
+last picture at that size and is painted again in a quarter of a second.
+A screen painted in a thread of its own reaches the process through a port
+the main thread relays. Not offered while isolated: widget `animation`s
+(they need every frame painted before playing) and playable interludes
+(`input`).
+
+Its process is started again when it stops on its own (after 1 s, then 2, 4…
+up to a minute between tries), and stopped when the plugin is removed,
+reloaded or switched to Kiosko's process, or when Kiosko ends, however it
+ends: it ends with its IPC channel. Its memory is capped at 256 MB (V8's
+heap at three quarters of it, the whole process checked every 2 s).
+
+What it costs, measured on Linux with the probe plugin and `clocks/nixie`
+(medians of 40): a process of about 140 MB resident, of which about 38 MB
+are its own (the rest is Node and the canvas library, shared with Kiosko's
+process); about 0.6 s to start from sources; a `fetch` round trip of
+0.4–0.5 ms (0.02 ms in Kiosko's process); a 400×240 picture painted there,
+sent back and drawn of 3–4.5 ms (0.03–0.2 ms in Kiosko's process), off the
+frame's path, since the tile shows the last one meanwhile.
+
+**Sources that read other sources** (`SourceDefinition.sources`) get
+`ctx.sources` in their process too: with each `read`, and in a `watch`,
+where it is read live as in Kiosko's process (what the sources it reads
+bring reaches the process within a second). **Background jobs** run in its
+process, with their `dataDir` and `cacheDir`, the same timeout and the same
+`signal` (aborted at the timeout, when the user turns the job off or Kiosko
+stops); a run that ignores its signal still blocks the next one there.
+
+**A plugin that brings screens** (`devices`, see *Screens from plugins*)
+runs in Kiosko's process, and the Plugins page says so. Its screens get
+every frame and call back into Kiosko's runner (`latest`, `paintNow`,
+`wakeAt`); over IPC every frame would be copied once more on the hottest
+path Kiosko has. And what such a plugin does is what isolation takes away:
+USB or serial hardware (a native addon) or a server on the LAN for a screen
+that pulls (the whole network: Node's permission model has no list of
+hosts). Isolated, it would be let do almost everything. It still has to
+declare its screens, the audit reads its code, and a sandbox keeps its
+hardware and LAN screens off unless allowed.
+
+**Capabilities** it requires (`kiosko.requires` in package.json, or
+`capabilities` in its kiosko-manifest.json) are checked before its process
+is started: a plugin this Kiosko can't run never gets a process.
+
+**In a sandbox** (`kiosko start --sandbox`) an isolated plugin's process
+inherits the sandbox's folders (its home, data, cache and temp are the
+sandbox's), and what it may read besides its own is confined the way a
+file screen's folder is: `~` is the sandbox's home, and a path outside the
+sandbox that it declares or that its options hold (`/var/log/syslog`) is
+granted as the same path under the sandbox's `outside/` folder, never the
+real one.
+
+The audit (below) says before installing what isolation would refuse.
+
 ## Testing your plugin
 
 `@kiosko/sdk/testing` paints widgets the way Kiosko does, with their demo data
@@ -692,8 +1089,32 @@ assert.deepEqual(checkPlugin(plugin), []);                     // every widget, 
 `kiosko plugins check [folder]` runs the same painting check plus the
 conventions of this guide (option names and units, threshold pairs, risks,
 languages missing from texts, demos, sizes, what it uses from other plugins)
-and exits with an error when something throws. `createBaseContext({ now,
-locale })` builds the host-independent part of a context for other unit tests.
+and exits with an error when something throws. It also runs the audit.
+`createBaseContext({ now, locale })` builds the host-independent part of a
+context for other unit tests.
+
+### The audit
+
+`kiosko plugins audit <folder|package|file.tgz>` reads a plugin's published
+code (its bundle and any runtime dependency installed beside it; never its
+sources, docs or dev tools) without running it, and reports what it can do
+against what its `permissions` declare: the network (`fetch`, `node:http`,
+`net`, `tls`, `dgram`, `WebSocket`, undici, the SDK's `createHttp`), child
+processes, files outside its own folders (fixed paths and the home folder),
+code made from text (`eval`, `new Function`, `import()` of a computed name),
+environment variables (`process.env.X`) and native addons. A bundle carries
+whole libraries whose code paths are mostly never taken, so each finding says
+how sure it is: `high` (the plugin's own code), `medium` (a bundled library,
+marked `// node_modules/<package>/…` by esbuild, or a bundle without marks)
+and `low` (only mentioned). Only `high` and `medium` findings of something
+undeclared are warnings, and the command exits with 1 when there is one.
+Not counted: a widget's own `fetch` hook, `demo` data, option defaults and
+placeholders of options marked `risk: "path"`, texts that mention a path,
+`/dev/null` and the like. A bundled library known to mention a capability it
+never uses is listed, with why, in `AUDIT_ALLOWLIST` (core's
+plugin-audit.ts). The store's index audits every release and flags what is
+used undeclared; the Plugins page shows the result on third-party plugins.
+`--all` lists every place found, `--json` the whole report.
 
 While Kiosko runs: `kiosko plugins dev [folder]` links your checkout and
 reloads it on every build, without restarting. The Plugins page lists load

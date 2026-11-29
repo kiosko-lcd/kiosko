@@ -8,7 +8,9 @@
  * `error`: breaks something Kiosko or the editor relies on. `warn`: against
  * a convention, or something a person installing it would want to know.
  */
-import type { Field, InterludeDefinition, Localized, ObjectField, PluginDefinition, SourceDefinition, WidgetDefinition } from '@kiosko/sdk';
+import { DEVICES_CAPABILITY, DEVICE_FORMATS, capabilitiesIn, capabilitiesOf, defaultsOf, hasCapability, isCapabilityName, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
+import { mayReadSource } from './data.ts';
+import { MIN_JOB_EVERY_MS, jobProblem } from './jobs.ts';
 import { isRegion, parseLicense } from './licenses.ts';
 import { languagesOf } from './plugin-meta.ts';
 
@@ -115,7 +117,38 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
   if (def.pricing && def.pricing.model !== 'free') add('error', 'plugin', `pricing.model ${JSON.stringify((def.pricing as { model: unknown }).model)}: only "free" for now (paid plugins are not supported yet)`);
   if (def.category && (def.widgets ?? []).length) add('warn', 'plugin', '`category` is for plugins without widgets: the store takes the widgets\' own');
   for (const [k, url] of [...Object.entries(def.support ?? {}), ['funding', def.funding] as const]) if (url && !/^https:\/\//.test(url)) add('warn', 'plugin', `${k === 'funding' ? 'funding' : `support.${k}`}: an https:// address`);
-  for (const r of [...(def.requires ?? []), ...(def.optional ?? [])]) if (!/^[a-z0-9][a-z0-9-]*\/[a-zA-Z0-9-]+$/.test(r)) add('error', 'plugin', `requires/optional ${JSON.stringify(r)}: a type, plugin/thing`);
+  // `requires` also names capabilities of Kiosko (no slash: `jobs`); `optional` only types.
+  for (const r of def.requires ?? []) {
+    if (isCapabilityName(r)) {
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(r)) add('error', 'plugin', `requires ${JSON.stringify(r)}: a type (plugin/thing) or a capability of Kiosko (jobs, source-deps…)`);
+      else if (!hasCapability(r)) add('warn', 'plugin', `requires "${r}": not a capability this Kiosko knows (a newer one?), so this Kiosko refuses the plugin`);
+    } else if (!/^[a-z0-9][a-z0-9-]*\/[a-zA-Z0-9-]+$/.test(r)) add('error', 'plugin', `requires ${JSON.stringify(r)}: a type, plugin/thing`);
+  }
+  for (const r of def.optional ?? []) if (!/^[a-z0-9][a-z0-9-]*\/[a-zA-Z0-9-]+$/.test(r)) add('error', 'plugin', `optional ${JSON.stringify(r)}: a type, plugin/thing`);
+  for (const s of def.permissions?.sources ?? []) if (!/^[a-z0-9][a-z0-9-]*\/([a-zA-Z0-9-]+|\*)$/.test(s)) add('error', 'plugin', `permissions.sources ${JSON.stringify(s)}: a source type (plugin/source) or plugin/*`);
+  // Screens it brings: declared, with what they can show (the SDK's device.ts).
+  const screens = new Set(def.permissions?.screens ?? []);
+  for (const d of def.devices ?? []) {
+    const where = `${def.id}/${d?.id}`;
+    if (!d || !ID.test(d.id ?? '')) {
+      add('error', where, 'a device id: lowercase letters, digits and dashes');
+      continue;
+    }
+    if (!screens.has(d.id)) add('error', where, `declare it in \`permissions.screens: ['${d.id}']\`: Kiosko leaves out a screen a plugin doesn't declare`);
+    if (typeof d.open !== 'function') add('error', where, 'it needs `open(ctx)`');
+    try {
+      const c = capabilitiesOf(d, (d.options ? defaultsOf(d.options) : {}) as never);
+      if (!c.formats?.length) add('error', where, 'capabilities.formats: the formats it takes (jpeg, png, rgba, gray8, mono1, index8)');
+      for (const f of c.formats ?? []) if (!DEVICE_FORMATS.includes(f)) add('error', where, `capabilities.formats: "${f}" is not one of ${DEVICE_FORMATS.join(', ')}`);
+      if (c.mode === 'pull' && (c.formats ?? []).some((f) => f !== 'png' && f !== 'jpeg')) add('warn', where, 'a pull screen usually fetches a picture: offer png (or jpeg) first');
+      if (c.color?.kind === 'palette' && !(c.color.colors.length >= 2)) add('error', where, 'capabilities.color: a palette of at least 2 colours, #rrggbb');
+    } catch (err) {
+      add('error', where, `capabilities: ${(err as Error).message}`);
+    }
+  }
+  for (const id of screens) if (!(def.devices ?? []).some((d) => d?.id === id)) add('warn', 'plugin', `permissions.screens names "${id}", which is not one of its devices`);
+  if ((def.devices ?? []).length && !capabilitiesIn(def.requires).includes(DEVICES_CAPABILITY)) add('warn', 'plugin', `it brings screens: add "${DEVICES_CAPABILITY}" to \`requires\` (and to "kiosko.requires" in package.json), or an older Kiosko loads it and offers none of them`);
+  if ((def.devices ?? []).length && !def.permissions?.devices?.length && !def.permissions?.network?.length && !def.permissions?.files?.length) add('warn', 'plugin', 'a screen reaches hardware, the network or files: say which in `permissions` (devices, network, files)');
   // The languages it says it speaks, checked against the ones its texts use.
   const used = languagesOf(def);
   const declared = def.languages;
@@ -178,6 +211,7 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
   for (const w of def.widgets ?? []) optionTexts(`${def.id}/${w.id}`, w.options);
   for (const s of def.sources ?? []) optionTexts(`${def.id}/${s.id}`, s.options);
   for (const i of def.interludes ?? []) optionTexts(`${def.id}/${i.id}`, i.options);
+  for (const d of def.devices ?? []) if (d?.options) optionTexts(`${def.id}/${d.id}`, d.options);
   for (const w of def.widgets ?? []) {
     const where = part('widget', w as WidgetDefinition<any, any>);
     out.push(...lintOptions(where, w.options, 'widget'));
@@ -197,6 +231,24 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
     if (!s.read && !s.watch) add('error', where, 'a source needs `read` or `watch`');
     if (!s.demo) add('warn', where, 'no `demo`: widgets using it show nothing in the gallery');
     if (s.background && !s.alerts) add('warn', where, '`background` without `alerts`: it would run for nothing, so Kiosko offers no switch');
+    for (const dep of s.sources ?? []) {
+      const [pid] = dep.split('/');
+      if (!/^[a-z0-9][a-z0-9-]*\/[a-zA-Z0-9-]+$/.test(dep)) add('error', where, `sources ${JSON.stringify(dep)}: a source type, plugin/source`);
+      else if (dep === `${def.id}/${s.id}`) add('error', where, 'it reads itself in `sources`');
+      else if (pid !== def.id) {
+        if (!mayReadSource(def, dep)) add('error', where, `reads ${dep} of another plugin: declare it in \`permissions.sources\` (or "${pid}/*"), or Kiosko won't give it the data`);
+        if (!(def.requires ?? []).includes(dep) && !(def.optional ?? []).includes(dep)) add('warn', where, `reads ${dep} from another plugin: list it in \`requires\` (or \`optional\`, if it does without)`);
+      } else if (!(def.sources ?? []).some((x) => `${def.id}/${x.id}` === dep)) add('error', where, `reads ${dep}, which this plugin doesn't have`);
+    }
+    if (s.sources?.length && !s.read) add('warn', where, 'it reads other sources but has no `read`: only `read` is run again when they change (a `watch` reads `ctx.sources` live, but is not woken)');
+    if (s.sources?.length && !capabilitiesIn(def.requires).includes('source-deps')) add('warn', where, 'it reads other sources: add "source-deps" to `requires` (and to "kiosko.requires" in package.json), or an older Kiosko loads it and never gives it their data');
+  }
+  for (const j of def.jobs ?? []) {
+    const where = part('job', j as JobDefinition & { id: string });
+    const problem = jobProblem(j);
+    if (problem) add('error', where, problem);
+    if (typeof j.everyMs === 'number' && j.everyMs > 0 && j.everyMs < MIN_JOB_EVERY_MS) add('warn', where, `everyMs ${j.everyMs}: jobs run at most once a minute; Kiosko runs it every ${MIN_JOB_EVERY_MS / 1000} s`);
+    if (j.timeoutMs !== undefined && j.everyMs && j.timeoutMs > j.everyMs) add('warn', where, 'timeoutMs is longer than everyMs: a run may last longer than the time between runs (they never overlap: the next waits)');
   }
   for (const i of def.interludes ?? []) {
     const where = part('interlude', i as InterludeDefinition<any>);

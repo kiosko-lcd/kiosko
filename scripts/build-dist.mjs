@@ -2,6 +2,7 @@
 //
 //   cli.js            the daemon, the server and every built-in plugin, bundled
 //   screen-thread.js  a screen's own thread (the same, without the server)
+//   plugin-process.js an isolated plugin's process (see core/isolation/)
 //   sdk.js, kit.js…   what third-party plugins import (see core/sdk-resolver.ts)
 //   web/              the editor
 //   assets/           the plugin store's catalogue at release time (refresh it first:
@@ -43,7 +44,7 @@ const common = {
 };
 
 // The screens' threads (see core's threads/) start from screen-thread.js, next to cli.js.
-await build({ ...common, entryPoints: { cli: join(root, 'packages/server/src/cli.ts'), 'screen-thread': join(root, 'packages/server/src/screen-thread.ts') }, outdir: out, banner: common.banner });
+await build({ ...common, entryPoints: { cli: join(root, 'packages/server/src/cli.ts'), 'screen-thread': join(root, 'packages/server/src/screen-thread.ts'), 'plugin-process': join(root, 'packages/server/src/plugin-process.ts') }, outdir: out, banner: common.banner });
 await build({
   ...common,
   entryPoints: {

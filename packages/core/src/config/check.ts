@@ -13,7 +13,7 @@ import { cellsFor, inBounds, overlaps, toPx, type GridSpec } from '../layout/gri
 import { closest, formatPath, toPointer, validateJson, type JsonIssue, type JsonSchema, type PathSeg } from './jsonschema.ts';
 import { zoomOf, type Config } from './model.ts';
 import { normalize } from './normalize.ts';
-import { configSchema, TYPE_PATTERN } from './schema.ts';
+import { configSchema, declaredDevices, TYPE_PATTERN } from './schema.ts';
 import { acceptsProfiles, profilesOf } from './profiles.ts';
 import { sourceOptionsField } from './sources.ts';
 
@@ -70,6 +70,7 @@ export function checkConfig(raw: unknown, plugins: readonly PluginDefinition[]):
   const widgets = new Map<string, NonNullable<PluginDefinition['widgets']>[number]>(plugins.flatMap((p) => (p.widgets ?? []).map((w) => [`${p.id}/${w.id}`, w] as const)));
   const sources = new Map<string, NonNullable<PluginDefinition['sources']>[number]>(plugins.flatMap((p) => (p.sources ?? []).map((s) => [`${p.id}/${s.id}`, s] as const)));
   const interludes = new Map<string, NonNullable<PluginDefinition['interludes']>[number]>(plugins.flatMap((p) => (p.interludes ?? []).map((i) => [`${p.id}/${i.id}`, i] as const)));
+  const devices = new Set(plugins.flatMap((p) => declaredDevices(p).map((d) => `${p.id}/${d.id}`)));
   const pluginIds = plugins.map((p) => p.id);
   const disabled = new Set(Array.isArray(cfg.plugins.disabled) ? cfg.plugins.disabled : []);
   const widgetIds = new Map<string, PathSeg[]>();
@@ -78,6 +79,8 @@ export function checkConfig(raw: unknown, plugins: readonly PluginDefinition[]):
   repeated(cfg.screens, ['screens'], 'screen', errors);
   cfg.screens.forEach((s, si) => {
     const sp: PathSeg[] = ['screens', si];
+    const driver = isObj(s) && isObj(s.device) && typeof s.device.driver === 'string' ? s.device.driver : '';
+    if (devices.has(driver) && disabled.has(driver.split('/')[0]!)) warnings.push(issue([...sp, 'device', 'driver'], `its plugin ${JSON.stringify(driver.split('/')[0])} is switched off in plugins.disabled, so this screen shows nothing`, driver));
     if (!isObj(s) || !Array.isArray(s.pages)) return;
     repeated(s.pages, [...sp, 'pages'], 'page', errors);
     if (!s.pages.length) warnings.push(issue([...sp, 'pages'], 'the screen has no pages, so it shows nothing'));
@@ -174,6 +177,11 @@ export function checkConfig(raw: unknown, plugins: readonly PluginDefinition[]):
     cfg.plugins.disabled.forEach((id, i) => {
       if (typeof id === 'string' && !pluginIds.includes(id)) warnings.push(issue(['plugins', 'disabled', i], `no installed plugin is called ${JSON.stringify(id)}${near(id, pluginIds)}`));
     });
+  }
+  // Background jobs turned on (see jobs.ts): one no plugin has does nothing.
+  const jobTypes = plugins.flatMap((p) => (p.jobs ?? []).map((j) => `${p.id}/${j.id}`));
+  for (const type of Object.keys(cfg.plugins.jobs ?? {})) {
+    if (!jobTypes.includes(type) && pluginIds.includes(type.split('/')[0]!)) warnings.push(issue(['plugins', 'jobs', type], `its plugin has no job ${JSON.stringify(type.split('/')[1])}, so this does nothing${near(type, jobTypes)}`));
   }
   return { errors, warnings };
 }

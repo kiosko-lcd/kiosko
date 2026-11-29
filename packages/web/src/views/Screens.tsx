@@ -12,7 +12,7 @@ import { threadText } from './Others.tsx';
 import { openWizard } from '../wizard/Wizard.tsx';
 import { RemoteFoundItem, RemoteSettings } from './Remote.tsx';
 import { AddBrowserItem, BrowserSettings, NetworkScreensCard } from './Browser.tsx';
-import type { RemoteFound, UsbSeen } from '../api.ts';
+import type { JsonSchema, PluginDeviceInfo, RemoteFound, UsbSeen } from '../api.ts';
 
 export function Screens() {
   const cfg = config.value!;
@@ -174,6 +174,10 @@ function ScreenCard({ s }: { s: Screen }) {
   const wanted = detected ? detectedPicture(detected, s.rotate) : null;
   const interludes = (app.value?.catalog ?? []).flatMap((p) => (p.enabled ? p.interludes : []));
   const dev = s.device;
+  // Kinds of screen the plugins bring (`plugin/device`): offered when there is any, or this screen uses one.
+  const pluginDevices = (app.value?.catalog ?? []).flatMap((p) => (p.enabled ? (p.devices ?? []) : []));
+  const fromPlugin = dev.driver.includes('/');
+  const pluginDev = fromPlugin ? pluginDevices.find((d) => d.type === dev.driver) : undefined;
   return (
     <section class="card screen-card">
       <div class="card-head">
@@ -259,7 +263,13 @@ function ScreenCard({ s }: { s: Screen }) {
                 <Icon name={d === 'virtual' ? 'monitor' : d === 'trcc' ? 'usb' : 'file-image'} size={13} /> {tr(`driver.${d}`)}
               </button>
             ))}
+            {(pluginDevices.length > 0 || fromPlugin) && (
+              <button class={fromPlugin ? 'on' : ''} onClick={() => !fromPlugin && pluginDevices[0] && setDevice(pluginDeviceConfig(pluginDevices[0]))}>
+                <Icon name="puzzle" size={13} /> {tr('screens.pluginDevice')}
+              </button>
+            )}
           </div>
+          {fromPlugin && <PluginDeviceSettings dev={dev as Record<string, unknown> & { driver: string }} info={pluginDev} all={pluginDevices} setDevice={setDevice} />}
           {dev.driver === 'trcc' && (
             <div class="sub-form">
               <label class="field-label">{tr('screens.trccUrl')}</label>
@@ -311,6 +321,28 @@ function ScreenCard({ s }: { s: Screen }) {
             <input type="range" min={1} max={30} value={s.maxFps} onInput={(e) => set((x) => (x.maxFps = Number((e.target as HTMLInputElement).value)), 'fps')} />
             <span class="slider-value">{s.maxFps}</span>
           </div>
+          <label class="field-label">{tr('screens.theme')}</label>
+          <select class="input" value={s.theme ?? ''} onChange={(e) => set((x) => {
+            const v = (e.target as HTMLSelectElement).value;
+            if (v) x.theme = v;
+            else delete x.theme;
+          })}>
+            <option value="">{tr('screens.themeAuto')}</option>
+            {(app.value?.themes ?? []).map((th) => <option value={th.id}>{th.name}</option>)}
+          </select>
+          <p class="muted small field-hint">{tr('screens.themeAutoHelp')}</p>
+          {pluginDev?.capabilities?.color && pluginDev.capabilities.color.kind !== 'rgb' && (
+            <>
+              <label class="field-label">{tr('screens.dither')}</label>
+              <select class="input" value={s.dither ?? ''} onChange={(e) => set((x) => {
+                const v = (e.target as HTMLSelectElement).value as NonNullable<Screen['dither']> | '';
+                if (v) x.dither = v;
+                else delete x.dither;
+              })}>
+                {(['', 'ordered', 'floyd-steinberg', 'atkinson', 'none'] as const).map((d) => <option value={d}>{tr(`dither.${d || 'auto'}`)}</option>)}
+              </select>
+            </>
+          )}
           <label class="field-label">{tr('screens.reading')}</label>
           <div class="segmented">
             {(['near', 'normal', 'far'] as const).map((d) => (
@@ -672,5 +704,47 @@ function ImportLayout() {
         }
       }} />
     </label>
+  );
+}
+
+/** A new screen config for a plugin's device: its driver and its options' defaults. */
+function pluginDeviceConfig(d: PluginDeviceInfo): DeviceConfig {
+  const props = (d.options as { properties?: Record<string, { default?: unknown }> } | null)?.properties ?? {};
+  const defaults = Object.fromEntries(Object.entries(props).flatMap(([k, v]) => (v.default === undefined ? [] : [[k, v.default]])));
+  return { ...defaults, driver: d.type as `${string}/${string}` };
+}
+
+/** What a plugin's device shows, in words. */
+function colorsText(c: NonNullable<PluginDeviceInfo['capabilities']>['color']): string | null {
+  if (!c || c.kind === 'rgb') return null;
+  if (c.kind === 'mono') return tr('screens.colorsMono');
+  if (c.kind === 'gray') return t('screens.colorsGray', { n: c.levels });
+  return t('screens.colorsPalette', { n: c.colors.length });
+}
+
+/** A screen from a plugin: which kind, what it shows, and its options (the plugin's schema). */
+function PluginDeviceSettings({ dev, info, all, setDevice }: { dev: Record<string, unknown> & { driver: string }; info: PluginDeviceInfo | undefined; all: PluginDeviceInfo[]; setDevice: (d: DeviceConfig) => void }) {
+  const { driver, ...options } = dev;
+  const colors = colorsText(info?.capabilities?.color);
+  return (
+    <div class="sub-form">
+      <select class="input" value={driver} onChange={(e) => {
+        const d = all.find((x) => x.type === (e.target as HTMLSelectElement).value);
+        if (d) setDevice(pluginDeviceConfig(d));
+      }}>
+        {!info && <option value={driver}>{driver}</option>}
+        {all.map((d) => <option value={d.type}>{d.name}</option>)}
+      </select>
+      {info ? (
+        <>
+          {info.description && <p class="muted small">{info.description}</p>}
+          {colors && <p class="muted small">{labelled(tr('screens.colors'), colors)}</p>}
+          {info.capabilities?.mode === 'pull' && <p class="muted small">{tr('screens.pull')}</p>}
+          {info.options && <SchemaForm schema={info.options as JsonSchema} value={options} idPrefix={`dev-${driver}`} onChange={(v) => setDevice({ ...v, driver: driver as `${string}/${string}` })} />}
+        </>
+      ) : (
+        <p class="muted small">{t('device.pluginMissing', { driver })}</p>
+      )}
+    </div>
   );
 }

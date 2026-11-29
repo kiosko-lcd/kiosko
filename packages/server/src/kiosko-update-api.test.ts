@@ -7,17 +7,16 @@ import { normalize, Registry, Runtime, type UpdateCheck } from '@kiosko/core';
 import type { InstallInfo } from './install-kind.ts';
 import type { Run } from './self-update.ts';
 import { startServer } from './server.ts';
+import { portOf } from './listening.test-helper.ts';
 
 process.env.KIOSKO_QUIET = '1';
 
 const PREFIX = '/opt/node';
 const npmInstall: InstallInfo = { kind: 'npm-global', dir: `${PREFIX}/lib/node_modules/kiosko`, cli: `${PREFIX}/lib/node_modules/kiosko/cli.js`, prefix: PREFIX, service: 'systemd', platform: 'linux' };
 
-function serve(o: { install?: InstallInfo; demo?: boolean; latest?: string | null; run?: Run }) {
+async function serve(o: { install?: InstallInfo; demo?: boolean; latest?: string | null; run?: Run }) {
   const dir = mkdtempSync(join(tmpdir(), 'kiosko-self-api-'));
   const rt = new Runtime(new Registry(), normalize({ screens: [] }), { demo: !!o.demo });
-  // Below 40 000: Windows reserves blocks of its dynamic range (49 152 and up: Hyper-V, WSL), and listening there fails with EACCES.
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
   const check: UpdateCheck = { checkedAt: 1, plugins: [], errors: [], ...(o.latest ? { kiosko: { current: '0.2.8', latest: o.latest, versions: [o.latest] } } : {}) };
   const calls: string[] = [];
   const run: Run = o.run ?? (async (cmd, args) => {
@@ -27,11 +26,12 @@ function serve(o: { install?: InstallInfo; demo?: boolean; latest?: string | nul
     return { code: 0, stdout: '', stderr: '' };
   });
   const srv = startServer({
-    runtime: rt, host: '127.0.0.1', port, configPath: join(dir, 'config.json'), webDir: dir, version: '0.2.8', checkUpdates: false, homeassistant: false, home: dir,
+    runtime: rt, host: '127.0.0.1', port: 0, configPath: join(dir, 'config.json'), webDir: dir, version: '0.2.8', checkUpdates: false, homeassistant: false, home: dir,
     updateCheck: async () => check,
     install: o.install ?? npmInstall,
     selfUpdate: { run, restartHow: 'systemd', mark: () => undefined, registry: 'https://registry.npmjs.org' },
   });
+  const port = await portOf(srv.server);
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1' }) => {
     const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
@@ -45,7 +45,7 @@ function serve(o: { install?: InstallInfo; demo?: boolean; latest?: string | nul
 }
 
 test('the Kiosko update API: guarded like the rest, only the version the check found, one at a time', async () => {
-  const s = serve({ latest: '0.2.9' });
+  const s = await serve({ latest: '0.2.9' });
   try {
     // Before the check: nothing to update to.
     assert.equal((await s.call('POST', '/api/kiosko/update', { version: '0.2.9' })).body.code, 'noKioskoUpdate');
@@ -85,7 +85,7 @@ test('the Kiosko update API: guarded like the rest, only the version the check f
 });
 
 test('the Kiosko update API: no button for a checkout or in the demo, only the instructions', async () => {
-  const src = serve({ latest: '0.2.9', install: { kind: 'source', dir: '/src/kiosko', cli: '/src/kiosko/packages/server/src/cli.ts', service: null, platform: 'linux' } });
+  const src = await serve({ latest: '0.2.9', install: { kind: 'source', dir: '/src/kiosko', cli: '/src/kiosko/packages/server/src/cli.ts', service: null, platform: 'linux' } });
   try {
     await src.call('GET', '/api/plugins/updates?refresh=1');
     const st = (await src.call('GET', '/api/kiosko/update')).body;
@@ -98,7 +98,7 @@ test('the Kiosko update API: no button for a checkout or in the demo, only the i
   } finally {
     src.stop();
   }
-  const demo = serve({ latest: '0.2.9', demo: true });
+  const demo = await serve({ latest: '0.2.9', demo: true });
   try {
     await demo.call('GET', '/api/plugins/updates?refresh=1');
     assert.equal((await demo.call('POST', '/api/kiosko/update', { version: '0.2.9' })).body.code, 'demo');

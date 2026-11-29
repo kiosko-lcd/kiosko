@@ -17,9 +17,10 @@ import { dirname, extname, join, normalize as normPath, resolve } from 'node:pat
 import { THEMES } from '@kiosko/sdk';
 import { CATEGORIES } from '@kiosko/sdk';
 import { OFFICIAL_PLUGINS } from './builtin.ts';
+import { PluginAudits } from './plugin-audits.ts';
 import { IntegrityError, installPlugin, reloadPlugin, removePlugin } from './plugins-manage.ts';
 import { StoreCatalog } from './store.ts';
-import { SDK_VERSION } from '@kiosko/sdk';
+import { SDK_CAPABILITIES, SDK_VERSION } from '@kiosko/sdk';
 import { installableRelease, releaseProblem, type StorePlugin } from '@kiosko/core';
 import { HomeAssistantBridge } from './homeassistant.ts';
 import { remoteApi, type RemoteApiContext } from './remote-api.ts';
@@ -178,6 +179,8 @@ export function startServer(o: ServerOptions) {
   const blocker = sb ? 'sandbox' : updateBlocker(install, { demo: runtime.demoMode });
   const instance = randomBytes(8).toString('hex');
   const how = o.selfUpdate?.restartHow ?? restartHow(install, { tty: !!process.stdout.isTTY, pid: process.pid });
+  /** The port it listens on: `o.port`, or the one the system picked for 0 (tests: never a port another test has). */
+  let port = o.port;
   const probeHost = o.host === '0.0.0.0' || o.host === '::' ? '127.0.0.1' : o.host.includes(':') ? `[${o.host}]` : o.host;
   const handover: Handover = {
     instance,
@@ -197,7 +200,7 @@ export function startServer(o: ServerOptions) {
     reclaim: async () => {
       await new Promise<void>((ok, fail) => {
         server.once('error', fail);
-        server.listen(o.port, o.host, () => {
+        server.listen(port, o.host, () => {
           server.off('error', fail);
           ok();
         });
@@ -219,7 +222,7 @@ export function startServer(o: ServerOptions) {
       return { exited, kill: () => void child.kill() };
     },
     probe: async () => {
-      const r = await fetch(`http://${probeHost}:${o.port}/api/version`, { signal: AbortSignal.timeout(1500) });
+      const r = await fetch(`http://${probeHost}:${port}/api/version`, { signal: AbortSignal.timeout(1500) });
       return r.ok ? ((await r.json()) as { version: string; instance: string }) : null;
     },
     exit: () => {
@@ -244,7 +247,9 @@ export function startServer(o: ServerOptions) {
     mark: (m) => writeMarker(home, m),
     launch: (script) => spawn('cmd.exe', ['/d', '/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref(),
     serviceTask: async () => (await realRun('schtasks', ['/Query', '/TN', 'Kiosko'], { timeoutMs: 15_000 })).code === 0,
-    port: o.port,
+    get port() {
+      return port;
+    },
     home,
     ...o.selfUpdate,
   });
@@ -302,7 +307,7 @@ export function startServer(o: ServerOptions) {
   const fullStatus = () => ({ ...runtime.status(), homeassistant: bridge?.status() ?? { enabled: false, state: 'off', error: null }, push: push.status() });
   const statusTimer = setInterval(() => send('status', fullStatus()), 3000);
 
-  const allowedHosts = new Set([`127.0.0.1:${o.port}`, `localhost:${o.port}`, `[::1]:${o.port}`, `${o.host}:${o.port}`]);
+  const allowedHosts = () => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`, `${o.host}:${port}`]);
 
   /**
    * The language the editor speaks to whoever asks: the config's, or with "auto" their browser's (its
@@ -317,14 +322,26 @@ export function startServer(o: ServerOptions) {
     return first && first !== '*' ? first : resolveLocale(runtime.config);
   }
 
+  // The audit of third-party plugins, for the Plugins page (plugin-audits.ts).
+  const audits = new PluginAudits();
+  const officialIds = new Set(OFFICIAL_PLUGINS.map((x) => x.id));
+  const catalog = (req?: IncomingMessage) =>
+    runtime.registry.catalog(uiLocale(req)).map((p) => {
+      const folder = p.builtin || officialIds.has(p.id) || p.origin.startsWith('npm:') ? null : runtime.registry.originOf(p.id);
+      const audit = folder ? audits.of(folder) : null;
+      return { ...p, ...(audit ? { audit } : {}) };
+    });
+
   function state(req?: IncomingMessage) {
     const locale = resolveLocale(runtime.config);
     return {
       version: o.version,
+      /** What this Kiosko can do for plugins (see the SDK's `SDK_CAPABILITIES`). */
+      capabilities: SDK_CAPABILITIES,
       rev,
       locale,
       config: runtime.config,
-      catalog: runtime.registry.catalog(uiLocale(req)),
+      catalog: catalog(req),
       refused: runtime.registry.refused,
       updates: updates && { checkedAt: updates.checkedAt, plugins: updates.plugins, kiosko: updates.kiosko ?? null },
       kioskoUpdate: kioskoUpdateState(),
@@ -336,6 +353,8 @@ export function startServer(o: ServerOptions) {
       paths: { config: o.configPath, plugins: paths.plugins, home: paths.home },
       restartNeeded,
       official: OFFICIAL_PLUGINS,
+      /** Whether third-party plugins can run fenced in a process of their own here (core's isolation/). */
+      isolation: runtime.registry.isolator?.support ?? { available: false, node: process.version, flag: null, network: false, reason: 'not started with isolation' },
       demo: runtime.demoMode,
       sandbox: sandboxInfo,
       platform: process.platform,
@@ -651,6 +670,7 @@ export function startServer(o: ServerOptions) {
         url: store.url,
         online: checking,
         sdk: SDK_VERSION,
+        capabilities: SDK_CAPABILITIES,
         platform: process.platform,
         installed: Object.fromEntries(runtime.registry.list().map(({ def }) => [def.id, def.version])),
       });
@@ -672,8 +692,11 @@ export function startServer(o: ServerOptions) {
       const release = sp.releases.find((r) => r.version === b.version);
       if (!release) return json(res, 409, { error: `${sp.package} has no release ${String(b.version)} in the store`, code: 'noRelease', params: { id, version: String(b.version) } });
       if (release.withdrawn) return json(res, 409, { error: `${sp.package}@${release.version} was withdrawn`, code: 'withdrawn', params: { id, version: release.version } });
-      const why = releaseProblem({ sdk: release.sdk, platforms: release.platforms ?? sp.platforms }, { sdk: SDK_VERSION, platform: process.platform });
-      if (why) return json(res, 409, { error: why.code === 'sdk' ? `written for the plugin API ${why.range}; this Kiosko has ${SDK_VERSION}` : `works on ${why.platforms.join(', ')}, not ${process.platform}`, code: 'cantInstall', params: { id } });
+      const why = releaseProblem({ ...release, platforms: release.platforms ?? sp.platforms }, { sdk: SDK_VERSION, platform: process.platform });
+      if (why) {
+        const error = why.code === 'sdk' ? `written for the plugin API ${why.range}; this Kiosko has ${SDK_VERSION}` : why.code === 'os' ? `works on ${why.platforms.join(', ')}, not ${process.platform}` : `needs ${why.missing.join(', ')}, which this Kiosko doesn't have${why.kiosko ? ` (Kiosko ${why.kiosko} or later)` : ''}`;
+        return json(res, 409, { error, code: 'cantInstall', params: { id } });
+      }
       // Nobody from Kiosko has read an unreviewed plugin: the person said they understand.
       if (sp.tier === 'found' && b.acceptRisk !== true) return json(res, 409, { error: `${sp.package} is unreviewed: confirm you accept the risk`, code: 'acceptRisk', params: { id } });
       try {
@@ -741,6 +764,24 @@ export function startServer(o: ServerOptions) {
       return json(res, 200, state(req));
     }
 
+    // A third-party plugin in a process of its own, or not: saved, and its code loaded again the new way.
+    mm = /^\/api\/plugins\/([^/]+)\/isolate$/.exec(p);
+    if (mm && m === 'POST') {
+      const id = decodeURIComponent(mm[1]!);
+      const b = (await body(req)) as { isolate?: unknown };
+      if (typeof b.isolate !== 'boolean') return json(res, 400, { error: 'isolate: true or false', code: 'badRequest' });
+      if (officialIds.has(id) || runtime.registry.plugin(id)?.origin === 'builtin') return json(res, 409, { error: `${id} is Kiosko's own: it runs in Kiosko's process`, code: 'isolateOwn', params: { id } });
+      if (b.isolate && !runtime.registry.isolator?.support?.available) return json(res, 409, { error: runtime.registry.isolator?.support?.reason ?? 'this Kiosko does not isolate plugins', code: 'isolateUnavailable', params: { why: runtime.registry.isolator?.support?.reason ?? '' } });
+      const cfg = { ...runtime.config, plugins: { ...runtime.config.plugins, isolate: { ...(runtime.config.plugins.isolate ?? {}), [id]: b.isolate } } };
+      saveConfig(cfg, o.configPath);
+      rev++;
+      runtime.apply(cfg);
+      const problem = runtime.registry.plugin(id) ? await reloadPlugin(id, { registry: runtime.registry, runtime }) : null;
+      send('config', { rev, by: null });
+      if (problem) return json(res, 409, { error: problem, code: 'reloadFailed', params: { id, why: problem } });
+      return json(res, 200, state(req));
+    }
+
     mm = /^\/api\/plugins\/([^/]+)\/enabled$/.exec(p);
     if (mm && m === 'POST') {
       const id = decodeURIComponent(mm[1]!);
@@ -748,10 +789,31 @@ export function startServer(o: ServerOptions) {
       const disabled = new Set(runtime.config.plugins.disabled);
       if (b.enabled) disabled.delete(id);
       else disabled.add(id);
-      const cfg = { ...runtime.config, plugins: { disabled: [...disabled] } };
+      const cfg = { ...runtime.config, plugins: { ...runtime.config.plugins, disabled: [...disabled] } };
       saveConfig(cfg, o.configPath);
       rev++;
       runtime.apply(cfg);
+      send('config', { rev, by: null });
+      return json(res, 200, state(req));
+    }
+
+    // A plugin's background job switched on or off by the user (they are all off until then: see core's jobs.ts).
+    mm = /^\/api\/plugins\/([^/]+)\/jobs\/([^/]+)\/enabled$/.exec(p);
+    if (mm && m === 'POST') {
+      const id = decodeURIComponent(mm[1]!);
+      const job = decodeURIComponent(mm[2]!);
+      const type = `${id}/${job}`;
+      if (!runtime.registry.plugin(id)?.def.jobs?.some((j) => j.id === job)) return json(res, 404, { error: `no job ${type}`, code: 'noJob', params: { type } });
+      const b = (await body(req)) as { enabled?: unknown };
+      const jobs = { ...(runtime.config.plugins.jobs ?? {}) };
+      if (b.enabled === true) jobs[type] = true;
+      else delete jobs[type];
+      const { jobs: _old, ...rest } = runtime.config.plugins;
+      const cfg = { ...runtime.config, plugins: { ...rest, ...(Object.keys(jobs).length ? { jobs } : {}) } };
+      saveConfig(cfg, o.configPath);
+      rev++;
+      runtime.apply(cfg);
+      runtime.log(type, b.enabled === true ? 'background job turned on' : 'background job turned off');
       send('config', { rev, by: null });
       return json(res, 200, state(req));
     }
@@ -784,7 +846,7 @@ export function startServer(o: ServerOptions) {
   const server = createServer((req, res) => {
     const host = req.headers.host ?? '';
     if (o.host === '127.0.0.1' || o.host === 'localhost' || o.host === '::1') {
-      if (!allowedHosts.has(host)) {
+      if (!allowedHosts().has(host)) {
         res.writeHead(421, { 'content-type': 'text/plain' });
         return void res.end('Misdirected request');
       }
@@ -801,6 +863,10 @@ export function startServer(o: ServerOptions) {
     serveStatic(res, url.pathname);
   });
 
+  server.on('listening', () => {
+    const a = server.address();
+    if (a && typeof a === 'object') port = a.port;
+  });
   server.listen(o.port, o.host);
   function close() {
     clearInterval(statusTimer);

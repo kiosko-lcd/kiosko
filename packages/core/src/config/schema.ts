@@ -67,6 +67,23 @@ function sizeHint(size: { min?: { w: number; h: number }; preferred?: { w: numbe
   return [size.min && `Needs a tile of at least ${px(size.min)}`, size.preferred && `looks best around ${px(size.preferred)}`, size.max && `at most ${px(size.max)}`].filter(Boolean).join(', ');
 }
 
+/** The devices of a plugin it declares in `permissions.screens` (the others are left out). */
+export function declaredDevices(p: PluginDefinition): NonNullable<PluginDefinition['devices']> {
+  const declared = new Set(p.permissions?.screens ?? []);
+  return (p.devices ?? []).filter((d) => d && typeof d.id === 'string' && declared.has(d.id));
+}
+
+/** One sentence about what a device shows, from its default capabilities. */
+function deviceCapsHint(d: NonNullable<PluginDefinition['devices']>[number]): string {
+  try {
+    const c = typeof d.capabilities === 'function' ? d.capabilities((d.options?.default ?? {}) as never) : d.capabilities;
+    const color = !c.color || c.color.kind === 'rgb' ? 'full colour' : c.color.kind === 'mono' ? 'black and white' : c.color.kind === 'gray' ? `${c.color.levels} grays` : `${c.color.colors.length} colours`;
+    return `${color}, ${c.mode === 'pull' ? 'asks for its picture when it wakes' : 'frames pushed to it'}`;
+  } catch {
+    return '';
+  }
+}
+
 /** Builds the schema of the whole config from the plugins' definitions (`registry.list().map(p => p.def)`). */
 export function configSchema(plugins: readonly PluginDefinition[]): S {
   // The sources that accept profiles (see config/profiles.ts): their widgets get a `profile`.
@@ -75,6 +92,7 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
   for (const p of plugins) for (const w of p.widgets ?? []) for (const s of w.sources ?? []) sourceUsers.set(s, [...(sourceUsers.get(s) ?? []), `${p.id}/${w.id}`]);
   for (const p of plugins) for (const i of p.interludes ?? []) for (const s of i.sources ?? []) sourceUsers.set(s, [...(sourceUsers.get(s) ?? []), `${p.id}/${i.id}`]);
 
+  const jobTypes = plugins.flatMap((p) => (p.jobs ?? []).map((j) => `${p.id}/${j.id}`));
   const widgets: S[] = plugins.flatMap((p) =>
     (p.widgets ?? []).map((w) => {
       const type = `${p.id}/${w.id}`;
@@ -102,6 +120,24 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
         'x-chrome': w.chrome ?? 'card',
         ...(w.size ? { 'x-size': w.size } : {}),
         ...(w.sources?.length ? { 'x-sources': w.sources } : {}),
+      };
+    }),
+  );
+
+  // Screens plugins bring (the SDK's device.ts), only those they declare in permissions.screens.
+  const devices: S[] = plugins.flatMap((p) =>
+    declaredDevices(p).map((d) => {
+      const driver = `${p.id}/${d.id}`;
+      const opts = d.options ? (toJsonSchema(d.options) as { properties?: Record<string, unknown> }) : null;
+      const caps = deviceCapsHint(d);
+      return {
+        title: `${en(d.name)} (${driver})`,
+        description: sentences(en(d.description), `A screen the plugin "${en(p.name)}" brings`, caps),
+        type: 'object',
+        additionalProperties: false,
+        required: ['driver'],
+        properties: { driver: { const: driver }, ...(opts?.properties ?? {}) },
+        'x-plugin': p.id,
       };
     }),
   );
@@ -243,7 +279,16 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
         type: 'object',
         additionalProperties: false,
         default: DEFAULT_CONFIG.plugins,
-        properties: { disabled: { type: 'array', items: { type: 'string' }, uniqueItems: true, default: [], description: `Ids of installed plugins that are switched off: ${plugins.map((p) => p.id).join(', ')}.` } },
+        properties: {
+          disabled: { type: 'array', items: { type: 'string' }, uniqueItems: true, default: [], description: `Ids of installed plugins that are switched off: ${plugins.map((p) => p.id).join(', ')}.` },
+          jobs: {
+            type: 'object',
+            description: `Background jobs of the plugins (plugin/job) turned on; every other one is off. They run even when no widget shows them.${jobTypes.length ? ` Here: ${jobTypes.join(', ')}.` : ''}`,
+            propertyNames: { pattern: TYPE_PATTERN },
+            additionalProperties: { type: 'boolean' },
+          },
+          isolate: { type: 'object', additionalProperties: { type: 'boolean' }, description: 'Whether each third-party plugin runs in a process of its own, fenced by what it declares, by id. Missing: on where Node can do it; Kiosko\'s own plugins always run in its process.' },
+        },
       },
       screens: { type: 'array', items: { $ref: '#/$defs/screen' }, default: [], description: 'One per physical panel (or a virtual one, shown only in the editor).' },
       server: {
@@ -455,6 +500,7 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
               },
             },
           },
+          ...devices,
         ],
       },
       grid: {
@@ -584,6 +630,8 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
           jpegQuality: { type: 'integer', minimum: 0, maximum: 100, default: 90, description: 'JPEG quality of the frames; 0 = PNG.' },
           maxBytes: { type: 'integer', minimum: 0, maximum: 20_000_000, default: 480_000, description: 'Largest frame to send, in bytes: a bigger one is re-encoded at a lower JPEG quality until it fits. LY panels (Trofeo Vision…) drop frames over ~500 KB. 0 = no limit.' },
           maxFps: { type: 'integer', minimum: 1, maximum: 30, default: 12, description: 'Frames per second ceiling for animations.' },
+          theme: { enum: THEMES.map((t) => t.id), description: 'This screen\'s colour theme. Missing: the config\'s "theme", except on a screen of few colours (e-ink, black and white), which gets the high-contrast "ink" theme with its own grays or palette.' },
+          dither: { enum: ['ordered', 'floyd-steinberg', 'atkinson', 'none'], description: 'How frames are brought down to a screen of few colours (e-ink): "ordered" (an even pattern that stays put from one frame to the next, best for pages), "floyd-steinberg" or "atkinson" (error diffusion, finer for photos), "none". Missing: as its device suggests, else ordered. Full-colour screens ignore it.' },
           readingDistance: { enum: ['near', 'normal', 'far'], default: 'normal', description: 'How far the readers sit (40, 60, 90 cm): with the pixel size it sets the smallest Chinese, Japanese or Korean text painted.' },
           textScale: { type: 'number', minimum: 0.75, maximum: 2, default: 1, description: "Every widget's text size times this." },
           diagonalIn: { type: 'number', minimum: 0.5, maximum: 60, description: "The panel's diagonal in inches, when it isn't a known model." },

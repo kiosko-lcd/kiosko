@@ -15,14 +15,16 @@ import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LyPanel, MAX_FRAME_BYTES, PRODUCT_IDS, VENDOR_ID, DeviceLister, findPanels, loadUsb, modelFor, type SeenDevice } from '@loksly/usb-ly';
 import { connectPanel, detectPanel, pinFrame, sendFrame, serverAlive, type TrccOptions } from '@loksly/trcc-client';
+import type { BaseContext, DeviceDefinition, Permissions } from '@kiosko/sdk';
 import type { DeviceConfig } from './config/model.ts';
+import { DefinedDevice } from './device-plugins.ts';
 import { expandPath } from './paths.ts';
 import { PresenceMonitor, probesFor, usbProbe, type Clock, type PresenceInfo, type Probe, type ProbeDeps } from './presence.ts';
 import { RemoteDevice, type RemoteDeps, type RemoteStatus } from './remote/device.ts';
 import { browser } from './remote/mdns.ts';
 import { BrowserDevice, type BrowserStatus } from './browser/device.ts';
 import type { BrowserHub } from './browser/hub.ts';
-import { confinePath, sandboxAllows } from './sandbox.ts';
+import { confinePath, sandboxAllows, type SandboxAllow } from './sandbox.ts';
 
 export interface DeviceStatus {
   driver: DeviceConfig['driver'];
@@ -86,6 +88,12 @@ export interface Device {
   setRotation?(rotate: number): void;
   /** Panels with a backlight Kiosko can dim (remote screens): 0-100 for now, null back to its own (remote/backlight.ts). */
   setDim?(level: number | null): void;
+  /**
+   * Screens that ask for their picture (a plugin's pull device): whether to
+   * paint now, and that it was painted. The runner paints such a screen
+   * only when `due`, not on every change.
+   */
+  readonly pull?: { due(now: number): boolean; painted(now: number): void };
 }
 
 export function encodeFor(device: DeviceConfig, jpegQuality: number): 'png' | 'jpeg' {
@@ -107,7 +115,7 @@ class VirtualDevice implements Device {
 /** A real panel's screen in a sandbox that may not touch real panels: painted in the editor only. */
 class SandboxedDevice implements Device {
   status: DeviceStatus;
-  constructor(driver: DeviceConfig['driver'], allow: string) {
+  constructor(driver: DeviceConfig['driver'], allow: SandboxAllow) {
     this.status = { driver, ok: true, message: `sandbox: ${driver} panels are off here (shown only in the editor; --sandbox-allow-${allow} turns them on)`, code: 'sandboxOff', params: { driver, flag: `--sandbox-allow-${allow}` }, framesSent: 0, lastSentAt: null };
   }
   async send(): Promise<void> {
@@ -135,39 +143,70 @@ export async function renameReplacing(from: string, to: string, rename: (a: stri
   }
 }
 
-export class FileDevice implements Device {
-  status: DeviceStatus;
-  private readonly dir: string;
-  /** Its `presence` probes, when the config has any: the sender's panel can't be seen from here otherwise. */
-  private readonly monitor: PresenceMonitor | null;
-  constructor(cfg: Extract<DeviceConfig, { driver: 'file' }>, deps: ProbeDeps = {}) {
-    // In a sandbox, a folder outside it (a real sender's) is moved inside: its panel never shows the sandbox's frames.
-    this.dir = confinePath(expandPath(cfg.dir));
-    this.status = { driver: 'file', ok: true, message: `writing ${join(this.dir, 'frame.jpg')}`, code: 'fileWriting', params: { path: join(this.dir, 'frame.jpg') }, framesSent: 0, lastSentAt: null };
-    const probes = cfg.presence ? probesFor(cfg.presence, this.dir, deps) : [];
-    this.monitor = probes.length ? new PresenceMonitor(probes, deps.clock ? { clock: deps.clock } : {}) : null;
-  }
-  get presence(): PresenceInfo | undefined {
-    return this.monitor?.info;
-  }
-  async send(frame: Buffer): Promise<void> {
-    try {
-      mkdirSync(this.dir, { recursive: true });
-      const tmp = join(this.dir, '.frame.tmp');
-      writeFileSync(tmp, frame);
-      // Atomic: the sender never reads half a JPEG.
-      await renameReplacing(tmp, join(this.dir, 'frame.jpg'));
-      this.status.ok = true;
-      this.status.framesSent++;
-      this.status.lastSentAt = Date.now();
-    } catch (err) {
-      this.status.ok = false;
-      const error = err instanceof Error ? err.message : String(err);
-      Object.assign(this.status, { message: `cannot write in ${this.dir}: ${error}`, code: 'fileError', params: { dir: this.dir, error } });
-    }
-  }
-  close(): void {
-    this.monitor?.close();
+/**
+ * The `file` driver, as a device definition (device-plugins.ts): the same
+ * road a plugin's screen takes, with the config it always had. Writes each
+ * frame to `frame.jpg` atomically; its `presence` probes, when the config
+ * has any, tell whether the sender's panel is there (it can't be seen from
+ * here otherwise).
+ */
+export function fileDeviceDefinition(deps: ProbeDeps = {}): DeviceDefinition<any> {
+  type O = Omit<Extract<DeviceConfig, { driver: 'file' }>, 'driver'>;
+  const probing = (o: O) => !!o.presence && !!(o.presence.usb || o.presence.heartbeat?.path || o.presence.command?.argv?.length);
+  return {
+    id: 'file',
+    name: 'Frame file',
+    capabilities: (options) => {
+      const o = options as O;
+      return { formats: [o.format ?? 'jpeg'], presence: probing(o) };
+    },
+    open(ctx) {
+      const o = ctx.options as O;
+      // In a sandbox, a folder outside it (a real sender's) is moved inside: its panel never shows the sandbox's frames.
+      const dir = confinePath(expandPath(o.dir));
+      const path = join(dir, 'frame.jpg');
+      const writing = () => ctx.setStatus({ ok: true, message: `writing ${path}`, code: 'fileWriting', params: { path } });
+      writing();
+      const probes = o.presence ? probesFor(o.presence, dir, deps) : [];
+      const monitor = probes.length ? new PresenceMonitor(probes, { ...(deps.clock ? { clock: deps.clock } : {}), onChange: (i) => ctx.setPresence(i.state, i.why) }) : null;
+      if (monitor) ctx.setPresence(monitor.info.state, monitor.info.why);
+      let failing = false;
+      return {
+        async send(frame) {
+          try {
+            mkdirSync(dir, { recursive: true });
+            const tmp = join(dir, '.frame.tmp');
+            writeFileSync(tmp, frame.data);
+            // Atomic: the sender never reads half a JPEG.
+            await renameReplacing(tmp, path);
+            if (failing) writing();
+            failing = false;
+          } catch (err) {
+            failing = true;
+            const error = err instanceof Error ? err.message : String(err);
+            ctx.setStatus({ ok: false, message: `cannot write in ${dir}: ${error}`, code: 'fileError', params: { dir, error } });
+            throw err;
+          }
+        },
+        close() {
+          monitor?.close();
+        },
+      };
+    },
+  };
+}
+
+const FILE_DEFINITION = fileDeviceDefinition();
+
+/** The built-in drivers that go the definitions' way (device-plugins.ts): `file`. */
+export function builtinDefinition(driver: string): DeviceDefinition<any> | undefined {
+  return driver === 'file' ? FILE_DEFINITION : undefined;
+}
+
+/** A Frame file screen's device (see `fileDeviceDefinition`). */
+export class FileDevice extends DefinedDevice {
+  constructor(cfg: Extract<DeviceConfig, { driver: 'file' }>, deps: ProbeDeps = {}, screen: { id: string; name: string; width: number; height: number; rotate: number } = { id: '', name: '', width: 0, height: 0, rotate: 0 }) {
+    super({ driver: 'file', def: fileDeviceDefinition(deps), cfg, screen, log: () => undefined, ...(deps.clock ? { clock: deps.clock } : {}) });
   }
 }
 
@@ -440,6 +479,45 @@ export function openDevice(cfg: DeviceConfig, log: (m: string) => void, rotate?:
     default:
       return new VirtualDevice();
   }
+}
+
+/** A screen whose plugin isn't installed (or is off, or doesn't declare it): shown in the editor only. */
+class MissingDevice implements Device {
+  status: DeviceStatus;
+  constructor(driver: string) {
+    this.status = { driver: driver as DeviceConfig['driver'], ok: false, message: `no installed plugin brings the screen "${driver}" (installed, switched on and declared in its permissions.screens)`, code: 'pluginMissing', params: { driver }, framesSent: 0, lastSentAt: null };
+  }
+  async send(): Promise<void> {}
+  close(): void {}
+}
+
+/**
+ * What a plugin's screen may not do in a sandbox, by what the plugin
+ * declares: hardware (`permissions.devices`) is a real panel, the local
+ * network (`permissions.network: ['lan']`) reaches real screens on it.
+ */
+export function sandboxBlocks(perms: Permissions | undefined, allows: (what: SandboxAllow) => boolean = sandboxAllows): SandboxAllow | null {
+  if ((perms?.devices ?? []).length && !allows('usb')) return 'usb';
+  if ((perms?.network ?? []).includes('lan') && !allows('lan')) return 'lan';
+  return null;
+}
+
+/**
+ * The device of a screen a plugin brings (`driver: 'plugin/device'`): its
+ * definition, opened for this screen, or a stand-in that says why not (the
+ * plugin is missing, the sandbox keeps it off).
+ */
+export function openPluginDevice(
+  screen: { id: string; name: string; width: number; height: number; rotate: number; device: DeviceConfig },
+  found: { def: DeviceDefinition<any>; permissions?: Permissions } | undefined,
+  log: (m: string) => void,
+  o: { base?: () => BaseContext; clock?: Clock } = {},
+): Device {
+  const driver = screen.device.driver;
+  if (!found) return new MissingDevice(driver);
+  const blocked = sandboxBlocks(found.permissions);
+  if (blocked) return new SandboxedDevice(driver, blocked);
+  return new DefinedDevice({ driver, def: found.def, cfg: screen.device, screen: { id: screen.id, name: screen.name, width: screen.width, height: screen.height, rotate: screen.rotate }, log, ...(o.base ? { base: o.base } : {}), ...(o.clock ? { clock: o.clock } : {}) });
 }
 
 /** Panels `trcc serve` can see right now (for the "add screen" dialog). */

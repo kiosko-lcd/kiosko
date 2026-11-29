@@ -2,14 +2,15 @@
  * Newer versions of the installed plugins (and of Kiosko), from the npm
  * registry. For each plugin it finds the newest version that fits this
  * Kiosko: npm keeps every version's package.json, and its `kiosko.sdk` (or
- * @kiosko/sdk peer range) and `os` say whether it would load here, so a
+ * @kiosko/sdk peer range), `kiosko.requires` (capabilities of Kiosko) and
+ * `os` say whether it would load here, so a
  * plugin is never offered a version Kiosko would then refuse. A newer one
  * that doesn't fit is reported with why ("needs a newer Kiosko").
  *
  * Read with the abbreviated metadata (the one npm itself installs from)
  * and conditional requests, once a day: a handful of small requests.
  */
-import { SDK_VERSION, compareVersions, createHttp, parseVersion, type HttpClient } from '@kiosko/sdk';
+import { CAPABILITY_SINCE, SDK_VERSION, compareVersions, createHttp, parseVersion, type HttpClient } from '@kiosko/sdk';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -95,20 +96,29 @@ const releases = (p: Packument) =>
     })
     .sort((a, b) => compareVersions(b, a));
 
+/** Of the capabilities a release asks for, those Kiosko `version` would still lack, as far as this one knows (see `CAPABILITY_SINCE`). */
+function stillLacking(caps: readonly string[] | undefined, version: string): string[] {
+  return (caps ?? []).filter((c) => {
+    const since = (CAPABILITY_SINCE as Record<string, string>)[c];
+    return since !== undefined && compareVersions(since, version) > 0;
+  });
+}
+
 /**
  * For one plugin: the newest version that fits, and why `latest` doesn't if
  * it doesn't. With `kioskoLatest` (a newer Kiosko npm has), whether that one
  * would take `latest`: its plugin API is its version (SDK_VERSION follows
  * Kiosko's).
  */
-export function pickUpdate(installed: InstalledPlugin, p: Packument, env: { sdk: string; platform: string; kioskoLatest?: string }): PluginUpdate | null {
+export function pickUpdate(installed: InstalledPlugin, p: Packument, env: { sdk: string; platform: string; kioskoLatest?: string; capabilities?: readonly string[] }): PluginUpdate | null {
   const latest = p['dist-tags']?.latest;
   if (!latest || compareVersions(latest, installed.version) <= 0) return null;
   const meta = (v: string) => packageMeta(p.versions?.[v] ?? {});
   const why = (v: string) => incompatibility(meta(v), env);
   const blocked = p.versions?.[latest] ? why(latest) : null;
   const version = releases(p).find((v) => compareVersions(v, installed.version) > 0 && compareVersions(v, latest) <= 0 && !why(v));
-  const unlocks = blocked && env.kioskoLatest && compareVersions(env.kioskoLatest, env.sdk) > 0 && !incompatibility(meta(latest), { sdk: env.kioskoLatest, platform: env.platform });
+  // A newer Kiosko is taken to have every capability a published plugin asks for, unless this one knows which it brings it in.
+  const unlocks = blocked && env.kioskoLatest && compareVersions(env.kioskoLatest, env.sdk) > 0 && !incompatibility({ sdk: meta(latest).sdk, platforms: meta(latest).platforms }, { sdk: env.kioskoLatest, platform: env.platform }) && !stillLacking(meta(latest).capabilities, env.kioskoLatest).length;
   return { id: installed.id, package: installed.package, current: installed.version, latest, ...(version ? { version } : {}), ...(blocked ? { blocked } : {}), ...(unlocks ? { unlockedBy: env.kioskoLatest } : {}) };
 }
 

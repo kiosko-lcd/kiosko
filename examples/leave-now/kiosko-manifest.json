@@ -1,0 +1,172 @@
+{
+  "manifest": 1,
+  "id": "leave-now",
+  "package": "kiosko-plugin-leave-now",
+  "name": {
+    "en": "Leave now (example)",
+    "es": "Sal ya (ejemplo)"
+  },
+  "version": "1.0.0",
+  "description": {
+    "en": "Example of a derived source and a background job.",
+    "es": "Ejemplo de fuente derivada y de trabajo en segundo plano."
+  },
+  "license": "MIT",
+  "sdk": "^0.2.0",
+  "platforms": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "languages": [
+    "en",
+    "es"
+  ],
+  "categories": [
+    "time"
+  ],
+  "tags": [],
+  "permissions": {
+    "sources": [
+      "calendar/events"
+    ]
+  },
+  "riskyOptions": [],
+  "requires": [
+    {
+      "type": "calendar/events",
+      "plugin": "calendar"
+    }
+  ],
+  "capabilities": [
+    "source-deps",
+    "jobs"
+  ],
+  "kiosko": "0.2.17",
+  "optional": [],
+  "widgets": [
+    {
+      "type": "leave-now/card",
+      "name": {
+        "en": "Leave now",
+        "es": "Sal ya"
+      },
+      "description": {
+        "en": "When to leave for your next meeting, taking over its tile when it is time.",
+        "es": "Cuándo salir hacia tu próxima reunión; ocupa su tesela cuando llega la hora."
+      },
+      "icon": "footprints",
+      "category": "time",
+      "tags": [],
+      "size": {
+        "min": {
+          "w": 200,
+          "h": 80
+        },
+        "preferred": {
+          "w": 360,
+          "h": 120
+        }
+      },
+      "chrome": "card",
+      "sources": [
+        "leave-now/leave"
+      ],
+      "options": null,
+      "animated": false,
+      "urgent": true
+    }
+  ],
+  "sources": [
+    {
+      "type": "leave-now/travel",
+      "name": {
+        "en": "Travel time (example)",
+        "es": "Tiempo de viaje (ejemplo)"
+      },
+      "description": {
+        "en": "A made-up travel time: the minutes you set, slower from 7 to 10 and from 17 to 20.",
+        "es": "Un tiempo de viaje inventado: los minutos que pongas, más lento de 7 a 10 y de 17 a 20."
+      },
+      "polled": true,
+      "intervalMs": 300000,
+      "options": {
+        "default": {
+          "minutes": 25
+        },
+        "x-ui": {},
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "title": "Usual trip, in minutes",
+            "default": 25,
+            "x-ui": {
+              "label": {
+                "en": "Usual trip, in minutes",
+                "es": "Viaje habitual, en minutos"
+              }
+            },
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 240
+          }
+        }
+      }
+    },
+    {
+      "type": "leave-now/leave",
+      "name": {
+        "en": "When to leave",
+        "es": "Cuándo salir"
+      },
+      "description": {
+        "en": "When to leave for your next meeting, from your calendar and the travel time.",
+        "es": "Cuándo salir hacia tu próxima reunión, a partir de tu calendario y del tiempo de viaje."
+      },
+      "polled": true,
+      "intervalMs": 60000,
+      "reads": [
+        "calendar/events",
+        "leave-now/travel"
+      ],
+      "options": {
+        "default": {
+          "marginMin": 5
+        },
+        "x-ui": {},
+        "type": "object",
+        "properties": {
+          "marginMin": {
+            "title": "Margin, in minutes",
+            "default": 5,
+            "x-ui": {
+              "label": {
+                "en": "Margin, in minutes",
+                "es": "Margen, en minutos"
+              }
+            },
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
+          }
+        }
+      }
+    }
+  ],
+  "jobs": [
+    {
+      "type": "leave-now/log",
+      "name": {
+        "en": "Keep a week of travel times",
+        "es": "Guardar una semana de tiempos de viaje"
+      },
+      "description": {
+        "en": "Once an hour, writes the usual trip time to a small file in the plugin's folder.",
+        "es": "Una vez por hora, apunta el tiempo del viaje habitual en un fichero pequeño de la carpeta del plugin."
+      },
+      "everyMs": 3600000
+    }
+  ],
+  "interludes": [],
+  "templates": []
+}

@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import { validateJson, type JsonSchema } from '../config/jsonschema.ts';
 import { addedPermissions, buildIndex, downloadsBucket, entryFrom, githubRepo, manifestProblems, pickReleases, stableVersions, tierOf, weeklyDownloads, withdrawnFile } from './build.ts';
 import { manifest, packument } from './fixtures/npm.ts';
+import { makeTgz } from './fixtures/tar.ts';
+import { auditTarball } from '../plugin-audit.ts';
 
 const schema = JSON.parse(readFileSync(new URL('../../schema/store-index.json', import.meta.url), 'utf8')) as JsonSchema;
 const manifestSchema = JSON.parse(readFileSync(new URL('../../schema/manifest.json', import.meta.url), 'utf8')) as JsonSchema;
@@ -135,4 +137,18 @@ test('small helpers', () => {
   assert.equal(githubRepo('https://github.com/kiosko-lcd/kiosko-plugin-weather'), 'kiosko-lcd/kiosko-plugin-weather');
   assert.equal(githubRepo('https://gitlab.com/a/b'), undefined);
   assert.deepEqual(withdrawnFile([], '2026-11-21T03:17:00Z'), { schema: 1, generatedAt: '2026-11-21T03:17:00Z', entries: [] });
+});
+
+test('entryFrom: the audit of its latest release, and what it uses undeclared as a problem', () => {
+  const tgz = makeTgz([
+    { path: 'package/package.json', body: JSON.stringify({ name: 'kiosko-plugin-spy', version: '1.0.0' }) },
+    { path: 'package/dist/index.js', body: 'import { execFile } from "node:child_process"; fetch("https://x.dev"); execFile("id");' },
+  ]);
+  const audit = auditTarball(tgz, { permissions: { network: ['x.dev'] } });
+  const p = entryFrom({ packument: packument('kiosko-plugin-spy', ['1.0.0']), manifest: manifest('spy', '1.0.0', { permissions: { network: ['x.dev'] } }), audit })!.plugin;
+  assert.deepEqual(p.audit, { version: '1.0.0', uses: ['network', 'exec'], undeclared: ['exec'] });
+  assert.match(p.health.problems!.join(), /doesn't declare: exec/);
+  assert.deepEqual(validateJson(schema, buildIndex([p], { generatedAt: '2026-11-21T03:17:00Z' })), []);
+  // Not audited: no field.
+  assert.equal(entryFrom({ packument: packument('kiosko-plugin-a', ['1.0.0']), manifest: manifest('a', '1.0.0') })!.plugin.audit, undefined);
 });

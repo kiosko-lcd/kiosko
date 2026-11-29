@@ -51,6 +51,9 @@ export const PERMS = [
   ['exec', 'square-terminal'],
   ['files', 'folder-open'],
   ['devices', 'usb'],
+  ['sources', 'git-merge'],
+  ['screens', 'monitor'],
+  ['env', 'variable'],
 ] as const;
 export type PermKey = (typeof PERMS)[number][0];
 
@@ -283,6 +286,15 @@ export function permissions(perms: StorePlugin['permissions'], k: Kit): string {
     : `<p class="ks-perm-none">${icon('shield-check', 18)}<span>${w(k, 'store-perm-none')}</span></p>`;
 }
 
+/** What its latest release's code was seen to use without declaring it (the index's `audit`), or that it matches. */
+export function auditLine(p: StorePlugin, k: Kit): string {
+  const a = p.audit;
+  if (!a) return '';
+  if (!a.undeclared.length) return `<p class="ks-audit ok">${icon('shield-check', 15)}<span>${w(k, 'store-audit-ok')}</span></p>`;
+  const kinds = list(a.undeclared.map((x) => say(k, `store-audit-kind-${x}`)), k.lang);
+  return `<p class="ks-audit warn">${icon('shield-alert', 15)}<span>${esc(say(k, 'store-audit-undeclared').replace('{what}', kinds))}</span></p>`;
+}
+
 /** Its options that act for the person (they run, connect or read what is written in them), folded. */
 export function riskyOptions(risky: StorePluginFile['riskyOptions'], k: Kit): string {
   return risky.length ? `<details class="ks-risky"><summary>${icon('info', 15)}<span>${esc(plural(k, 'store-risky', risky.length))}</span></summary><ul class="ks-mono">${risky.map((r) => `<li>${esc(r.path)}</li>`).join('')}</ul></details>` : '';
@@ -347,6 +359,10 @@ export function pluginPage(p: StorePlugin, detail: Pick<StorePluginFile, 'riskyO
         .join('')}</ul></section>`
     : '';
   const interludes = p.interludes.length ? `<section class="ks-section"><h2>${w(k, 'store-interludes')} <small>${p.interludes.length}</small></h2><ul class="ks-widget-list">${p.interludes.map((i) => `<li>${(i.poster ?? (p.interludes.length === 1 && p.cover)) ? `<span class="ks-thumb"><img src="${esc(k.root + (i.poster ?? p.cover))}" alt="" loading="lazy" decoding="async" /></span>` : `<span class="ks-thumb none">${icon(i.icon ?? 'clapperboard', 22)}</span>`}<div><b>${esc(textIn(i.name, lang))}</b><p class="ks-dim">${esc(textIn(i.description, lang))}</p></div></li>`).join('')}</ul></section>` : '';
+  // The kinds of screen it brings, with their colours and whether they ask for their picture.
+  const colors = (c: NonNullable<StorePlugin['screens']>[number]['color']) =>
+    !c || c.kind === 'rgb' ? say(k, 'store-screen-rgb') : c.kind === 'mono' ? say(k, 'store-screen-mono') : c.kind === 'gray' ? say(k, 'store-screen-gray').replace('{n}', String(c.levels ?? 2)) : say(k, 'store-screen-palette').replace('{n}', String(c.colors?.length ?? 0));
+  const screens = p.screens?.length ? `<section class="ks-section"><h2>${w(k, 'store-screens')} <small>${p.screens.length}</small></h2><ul class="ks-widget-list">${p.screens.map((x) => `<li><span class="ks-thumb none">${icon(x.icon ?? 'monitor', 22)}</span><div><b>${esc(textIn(x.name, lang))}</b><p class="ks-dim">${esc(textIn(x.description, lang))}</p><p class="ks-specs"><span>${esc(colors(x.color))}</span>${x.pull ? `<span>${w(k, 'store-screen-pull')}</span>` : ''}</p></div></li>`).join('')}</ul></section>` : '';
   const templates = p.templates.length ? `<section class="ks-section"><h2>${w(k, 'store-templates')}</h2><ul class="ks-plain">${p.templates.map((x) => `<li>${icon('layout-template', 15)} ${esc(textIn(x.name, lang))}</li>`).join('')}</ul></section>` : '';
   const pluginName = (id: string) => textIn(k.index.plugins.find((x) => x.id === id)?.name, lang) || id;
   const pluginLink = (id: string) => (k.index.plugins.some((x) => x.id === id && !x.hidden) ? `<a href="${esc(k.page(id))}">${esc(pluginName(id))}</a>` : esc(id));
@@ -397,10 +413,11 @@ export function pluginPage(p: StorePlugin, detail: Pick<StorePluginFile, 'riskyO
       <div>
         ${widgets}
         ${interludes}
+        ${screens}
         ${templates}
       </div>
       <aside>
-        <section class="ks-section ks-box"><h2>${icon('shield', 17)}${w(k, 'store-does')}</h2>${permissions(p.permissions, k)}${riskyOptions(risky, k)}<p class="ks-fine">${w(k, 'store-perm-note')}</p></section>
+        <section class="ks-section ks-box"><h2>${icon('shield', 17)}${w(k, 'store-does')}</h2>${permissions(p.permissions, k)}${riskyOptions(risky, k)}${auditLine(p, k)}<p class="ks-fine">${w(k, 'store-perm-note')}</p></section>
         <section class="ks-section ks-box"><dl class="ks-facts">${facts.map(([dt, dd]) => `<dt>${dt}</dt><dd>${dd}</dd>`).join('')}</dl></section>
         <section class="ks-section ks-box"><h2>${icon('history', 17)}${w(k, 'store-versions')}</h2><ul class="ks-plain ks-versions">${versions}</ul>${weekly}</section>
         ${links ? `<section class="ks-section ks-box"><h2>${icon('life-buoy', 17)}${w(k, 'store-support')}</h2><p class="ks-links-row">${links}</p></section>` : ''}

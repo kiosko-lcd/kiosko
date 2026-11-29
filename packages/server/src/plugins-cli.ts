@@ -6,17 +6,20 @@
  *   kiosko plugins add <id|pkg>…   install from npm (`agents` → kiosko-plugin-agents)
  *   kiosko plugins link <dir>…     use a local checkout (development, unpublished plugins)
  *   kiosko plugins remove <id|pkg>…
- *   kiosko plugins check [dir]     conventions, and every widget painted at several sizes, themes and languages (--strict: warnings fail too)
+ *   kiosko plugins check [dir]     conventions, the audit, and every widget painted at several sizes, themes and languages (--strict: warnings fail too)
+ *   kiosko plugins audit <dir|pkg> what its code can do that its permissions don't say, read without running it (--all, --json)
  *   kiosko plugins manifest [dir]  write kiosko-manifest.json (what a store reads)
  *   kiosko plugins dev [dir]       link it and reload it in the running Kiosko on every build
  *   kiosko plugins new <id> [dir]  start a plugin: package.json, a widget, a source, tests, build
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, watch, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { declaredLanguages, incompatibility, installSdkResolver, lintPlugin, loadConfig, packageMeta, paths, pluginManifest, type Registry } from '@kiosko/core';
-import { SDK_VERSION, localize, type PluginDefinition } from '@kiosko/sdk';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { auditPlugin, auditTarball, declaredLanguages, formatAudit, incompatibility, installSdkResolver, lintPlugin, loadConfig, packageMeta, paths, pluginManifest, type AuditReport, type Registry } from '@kiosko/core';
+import { SDK_VERSION, capabilitiesIn, localize, type PluginDefinition } from '@kiosko/sdk';
 
 const npmName = (s: string) => (/^[a-z0-9][\w.-]*$/.test(s) && !s.startsWith('kiosko-plugin-') && !s.includes('/') ? `kiosko-plugin-${s}` : s);
 
@@ -69,7 +72,10 @@ async function check(dir: string, argv: string[]): Promise<{ errors: number; war
   else if (def.sdk && meta.sdk !== def.sdk) issues.push({ level: 'warn', where: 'package.json', message: `kiosko.sdk ${meta.sdk} differs from the definition's sdk ${def.sdk}` });
   if (def.languages?.length && !meta.languages) issues.push({ level: 'warn', where: 'package.json', message: `add "kiosko": { "languages": ${JSON.stringify(def.languages)} } so a catalogue knows them without running it` });
   else if (def.languages && meta.languages && def.languages.join() !== meta.languages.join()) issues.push({ level: 'warn', where: 'package.json', message: `kiosko.languages ${JSON.stringify(meta.languages)} differs from the definition's ${JSON.stringify(def.languages)}` });
-  const why = incompatibility({ sdk: def.sdk ?? meta.sdk, platforms: def.platforms ?? meta.platforms });
+  const caps = capabilitiesIn(def.requires);
+  const missingInPkg = caps.filter((c) => !(meta.capabilities ?? []).includes(c));
+  if (missingInPkg.length) issues.push({ level: 'warn', where: 'package.json', message: `add "kiosko": { "requires": ${JSON.stringify(caps)} } so a Kiosko without ${missingInPkg.join(', ')} refuses it before running it` });
+  const why = incompatibility({ sdk: def.sdk ?? meta.sdk, platforms: def.platforms ?? meta.platforms, capabilities: [...caps, ...(meta.capabilities ?? [])] });
   if (why) issues.push({ level: 'warn', where: 'plugin', message: `this Kiosko can't run it: ${why}` });
   if (pkg.version && pkg.version !== def.version) issues.push({ level: 'warn', where: 'package.json', message: `version ${pkg.version} differs from the definition's ${def.version}` });
   // Painting needs the canvas: from Kiosko's own copy.
@@ -85,6 +91,13 @@ async function check(dir: string, argv: string[]): Promise<{ errors: number; war
     painted.set(key, g);
   }
   for (const g of painted.values()) issues.push({ level: /threw/.test(g.problem) ? 'error' : 'warn', where: `${g.type} ${g.size}`, message: `${g.problem}${g.looks.length ? ` (${lookList(g.looks)})` : ''}` });
+  // What its built code can do that its permissions don't say (plugin-audit.ts).
+  const report = auditPlugin(resolve(dir), { permissions: def.permissions ?? {} });
+  if (!report.files.length) issues.push({ level: 'warn', where: 'audit', message: 'no built JavaScript to audit: run its build (npm run build) and check again' });
+  for (const f of report.findings.filter((x) => x.level === 'warn')) {
+    const at = f.evidence.slice(0, 2).map((e) => `${e.file}:${e.line} ${e.what}${e.origin !== 'plugin' ? ` (${e.origin})` : ''}`).join('; ');
+    issues.push({ level: 'warn', where: `audit ${f.kind}`, message: `${f.message} [${f.confidence}]: ${at}` });
+  }
   const errors = issues.filter((i) => i.level === 'error');
   for (const i of [...errors, ...issues.filter((i) => i.level === 'warn')]) console.log(`${i.level === 'error' ? '✗' : '!'} ${i.where}: ${i.message}`);
   console.log(issues.length ? `\n${errors.length} errors, ${issues.length - errors.length} warnings` : '✓ no problems found');
@@ -123,6 +136,48 @@ async function dev(dir: string, argv: string[]): Promise<void> {
     timer = setTimeout(() => void reload(), 300);
   });
   await new Promise(() => undefined);
+}
+
+/**
+ * Where a plugin to audit is: a folder, a tarball (`.tgz`), an installed
+ * package (the plugins folder's, or one that came with Kiosko), else npm's
+ * tarball of it, fetched without installing or running anything.
+ */
+function auditTarget(arg: string): AuditReport {
+  const path = resolve(arg);
+  if (existsSync(path) && statSync(path).isDirectory()) return auditPlugin(path);
+  if (existsSync(path) && /\.t(ar\.)?gz$/.test(path)) return auditTarball(readFileSync(path));
+  const pkg = npmName(arg);
+  const installed = [join(paths.plugins, 'node_modules', ...pkg.split('/')), join(paths.plugins, pkg.replace(/^kiosko-plugin-/, ''))].find((d) => existsSync(join(d, 'package.json')));
+  if (installed) return auditPlugin(installed);
+  try {
+    return auditPlugin(dirname(createRequire(import.meta.url).resolve(`${pkg}/package.json`)));
+  } catch {
+    /* not with Kiosko: npm's copy */
+  }
+  const tmp = mkdtempSync(join(tmpdir(), 'kiosko-audit-'));
+  try {
+    const out = execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['pack', pkg, '--json', '--ignore-scripts', '--pack-destination', tmp], { encoding: 'utf8', shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'inherit'] });
+    const file = (JSON.parse(out) as { filename: string }[])[0]?.filename;
+    if (!file) throw new Error(`npm has no ${pkg}`);
+    return auditTarball(readFileSync(join(tmp, file)));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/** `kiosko plugins audit`: the report; exit code 1 when something is used and not declared. */
+function audit(arg: string | undefined, argv: string[]): void {
+  if (!arg) throw new Error('usage: kiosko plugins audit <folder|package|file.tgz> [--all] [--json]');
+  const r = auditTarget(arg);
+  if (flagOf(argv, '--json')) console.log(JSON.stringify(r, null, 2));
+  else {
+    console.log(`${r.id ?? r.package ?? arg}${r.version ? ` v${r.version}` : ''}: ${r.files.length} file${r.files.length === 1 ? '' : 's'} of JavaScript, ${Math.round(r.bytes / 1024)} KB, read without running them`);
+    console.log(`declares: ${(Object.entries(r.declared) as [string, string[] | undefined][]).filter(([, v]) => v?.length).map(([k, v]) => `${k} ${v!.join(', ')}`).join('; ') || 'nothing'}`);
+    for (const l of formatAudit(r, { all: flagOf(argv, '--all') })) console.log(l);
+    console.log(r.undeclared.length ? `\n✗ uses without declaring: ${r.undeclared.join(', ')}` : '\n✓ nothing undeclared found (a static read: it can miss what code hides)');
+  }
+  if (r.undeclared.length) process.exitCode = 1;
 }
 
 /** The files of a new plugin, ready to build, test and check. */
@@ -329,6 +384,8 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
     }
     case 'manifest':
       return manifest(positional(names)[0] ?? '.', names);
+    case 'audit':
+      return audit(positional(names)[0], names);
     case 'dev':
       return dev(positional(names)[0] ?? '.', names);
     case 'new': {
@@ -411,6 +468,6 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
       return;
     }
     default:
-      console.log('usage: kiosko plugins [list|add <id|pkg>…|link <folder>…|remove <id>…|check [folder]|manifest [folder]|dev [folder]|new <id> [folder]]');
+      console.log('usage: kiosko plugins [list|add <id|pkg>…|link <folder>…|remove <id>…|check [folder]|audit <folder|pkg>|manifest [folder]|dev [folder]|new <id> [folder]]');
   }
 }

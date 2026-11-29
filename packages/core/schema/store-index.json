@@ -31,7 +31,10 @@
         "network": { "type": "array", "items": { "type": "string" } },
         "exec": { "type": "array", "items": { "type": "string" } },
         "files": { "type": "array", "items": { "type": "string" } },
-        "devices": { "type": "array", "items": { "type": "string" } }
+        "devices": { "type": "array", "items": { "type": "string" } },
+        "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" },
+        "screens": { "type": "array", "items": { "type": "string" }, "description": "The kinds of screen it brings (the ids of its devices)" },
+        "env": { "type": "array", "items": { "type": "string" }, "description": "Environment variables it reads besides the system's own" }
       },
       "additionalProperties": false
     },
@@ -44,6 +47,8 @@
         "date": { "type": "string", "format": "date-time" },
         "integrity": { "type": "string", "pattern": "^sha512-[A-Za-z0-9+/=]+$" },
         "sdk": { "type": "string" },
+        "capabilities": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }, "description": "Capabilities of Kiosko it requires (kiosko.requires without a slash)" },
+        "kiosko": { "type": "string", "description": "The first Kiosko that has them all" },
         "platforms": { "type": "array", "items": { "$ref": "#/$defs/platform" } },
         "provenance": { "type": "object", "properties": { "repository": { "type": "string" }, "workflow": { "type": "string" } } },
         "deprecated": { "type": "string", "description": "npm deprecate's message" },
@@ -135,6 +140,14 @@
             "properties": { "type": { "type": "string" }, "name": { "$ref": "#/$defs/localized" }, "description": { "$ref": "#/$defs/localized" }, "icon": { "type": "string" }, "poster": { "$ref": "#/$defs/sitePath" }, "video": { "$ref": "#/$defs/sitePath" } }
           }
         },
+        "screens": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["type", "name"],
+            "properties": { "type": { "type": "string" }, "name": { "$ref": "#/$defs/localized" }, "description": { "$ref": "#/$defs/localized" }, "icon": { "type": "string" }, "color": { "type": "object", "required": ["kind"], "properties": { "kind": { "enum": ["rgb", "gray", "mono", "palette"] }, "levels": { "type": "integer" }, "colors": { "type": "array", "items": { "type": "string" } } } }, "pull": { "type": "boolean" } }
+          }
+        },
         "cover": { "$ref": "#/$defs/sitePath" },
         "templates": {
           "type": "array",
@@ -159,9 +172,21 @@
             "problems": { "type": "array", "items": { "type": "string" } }
           }
         },
+        "audit": {
+          "type": "object",
+          "description": "Its latest release's code read without running it (plugin-audit.ts): what it uses, and what of that it doesn't declare",
+          "required": ["version", "uses", "undeclared"],
+          "properties": {
+            "version": { "type": "string" },
+            "uses": { "type": "array", "items": { "$ref": "#/$defs/auditKind" } },
+            "undeclared": { "type": "array", "items": { "$ref": "#/$defs/auditKind" } }
+          },
+          "additionalProperties": false
+        },
         "hidden": { "type": "boolean", "description": "Out of the store (an id that is another plugin's, or taken out by hand)" }
       }
     },
-    "https": { "type": "string", "pattern": "^https://" }
+    "https": { "type": "string", "pattern": "^https://" },
+    "auditKind": { "enum": ["network", "exec", "files", "dynamic-code", "env", "native"] }
   }
 }

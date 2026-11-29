@@ -244,6 +244,10 @@ export const api: typeof httpApi = {
   reloadPlugin: async () => {
     throw notHere();
   },
+  // Plugins run in the browser in the demo: there is no process to isolate them in.
+  setPluginIsolated: async () => {
+    throw notHere();
+  },
   // The store: browsable with the site's own catalogue (the demo lives at /demo/, the catalogue at /store/v1/); installing needs a real Kiosko.
   async store() {
     const url = new URL('../store/v1/', location.href).href;
@@ -272,7 +276,19 @@ export const api: typeof httpApi = {
     const disabled = new Set(cfg.plugins.disabled);
     if (enabled) disabled.delete(id);
     else disabled.add(id);
-    cfg.plugins = { disabled: [...disabled] };
+    cfg.plugins = { ...cfg.plugins, disabled: [...disabled] };
+    await save(cfg, null);
+    return state();
+  },
+  // The demo runs no jobs (nor reads anything): the switch is only kept, as it would be.
+  async setJobEnabled(type: string, enabled: boolean) {
+    await start();
+    const cfg = JSON.parse(JSON.stringify(current!.config)) as Config;
+    const jobs = { ...(cfg.plugins.jobs ?? {}) };
+    if (enabled) jobs[type] = true;
+    else delete jobs[type];
+    const { jobs: _old, ...rest } = cfg.plugins;
+    cfg.plugins = { ...rest, ...(Object.keys(jobs).length ? { jobs } : {}) };
     await save(cfg, null);
     return state();
   },
