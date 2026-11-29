@@ -19,7 +19,7 @@ import { CATEGORIES } from '@kiosko/sdk';
 import { OFFICIAL_PLUGINS } from './builtin.ts';
 import { IntegrityError, installPlugin, reloadPlugin, removePlugin } from './plugins-manage.ts';
 import { StoreCatalog } from './store.ts';
-import { SDK_VERSION } from '@kiosko/sdk';
+import { SDK_CAPABILITIES, SDK_VERSION } from '@kiosko/sdk';
 import { installableRelease, releaseProblem, type StorePlugin } from '@kiosko/core';
 import { HomeAssistantBridge } from './homeassistant.ts';
 import { remoteApi, type RemoteApiContext } from './remote-api.ts';
@@ -321,6 +321,8 @@ export function startServer(o: ServerOptions) {
     const locale = resolveLocale(runtime.config);
     return {
       version: o.version,
+      /** What this Kiosko can do for plugins (see the SDK's `SDK_CAPABILITIES`). */
+      capabilities: SDK_CAPABILITIES,
       rev,
       locale,
       config: runtime.config,
@@ -651,6 +653,7 @@ export function startServer(o: ServerOptions) {
         url: store.url,
         online: checking,
         sdk: SDK_VERSION,
+        capabilities: SDK_CAPABILITIES,
         platform: process.platform,
         installed: Object.fromEntries(runtime.registry.list().map(({ def }) => [def.id, def.version])),
       });
@@ -672,8 +675,11 @@ export function startServer(o: ServerOptions) {
       const release = sp.releases.find((r) => r.version === b.version);
       if (!release) return json(res, 409, { error: `${sp.package} has no release ${String(b.version)} in the store`, code: 'noRelease', params: { id, version: String(b.version) } });
       if (release.withdrawn) return json(res, 409, { error: `${sp.package}@${release.version} was withdrawn`, code: 'withdrawn', params: { id, version: release.version } });
-      const why = releaseProblem({ sdk: release.sdk, platforms: release.platforms ?? sp.platforms }, { sdk: SDK_VERSION, platform: process.platform });
-      if (why) return json(res, 409, { error: why.code === 'sdk' ? `written for the plugin API ${why.range}; this Kiosko has ${SDK_VERSION}` : `works on ${why.platforms.join(', ')}, not ${process.platform}`, code: 'cantInstall', params: { id } });
+      const why = releaseProblem({ ...release, platforms: release.platforms ?? sp.platforms }, { sdk: SDK_VERSION, platform: process.platform });
+      if (why) {
+        const error = why.code === 'sdk' ? `written for the plugin API ${why.range}; this Kiosko has ${SDK_VERSION}` : why.code === 'os' ? `works on ${why.platforms.join(', ')}, not ${process.platform}` : `needs ${why.missing.join(', ')}, which this Kiosko doesn't have${why.kiosko ? ` (Kiosko ${why.kiosko} or later)` : ''}`;
+        return json(res, 409, { error, code: 'cantInstall', params: { id } });
+      }
       // Nobody from Kiosko has read an unreviewed plugin: the person said they understand.
       if (sp.tier === 'found' && b.acceptRisk !== true) return json(res, 409, { error: `${sp.package} is unreviewed: confirm you accept the risk`, code: 'acceptRisk', params: { id } });
       try {

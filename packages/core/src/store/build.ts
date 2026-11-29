@@ -4,7 +4,7 @@
  * (scripts/store/build-index.ts) is tested with fixtures and never needs
  * the network in a unit test. See docs/es/tienda.md, §3 and §4.3.
  */
-import { CATEGORIES, compareVersions, localize, parseVersion, satisfies, type Localized, type Permissions, type Platform } from '@kiosko/sdk';
+import { CATEGORIES, compareVersions, kioskoFor, localize, parseVersion, satisfies, type Localized, type Permissions, type Platform } from '@kiosko/sdk';
 import { validateJson, type JsonSchema } from '../config/jsonschema.ts';
 import { PANEL_PRESETS } from '../config/model.ts';
 import { licenseKind, parseLicense } from '../licenses.ts';
@@ -44,7 +44,7 @@ export function stableVersions(p: Packument): string[] {
 /** What a newer version declares doing on top of the old one (hosts, programs, files, devices). */
 export function addedPermissions(before: Permissions | undefined, after: Permissions | undefined): Permissions {
   const out: Permissions = {};
-  for (const k of ['network', 'exec', 'files', 'devices'] as const) {
+  for (const k of ['network', 'exec', 'files', 'devices', 'sources'] as const) {
     const added = (after?.[k] ?? []).filter((v) => !(before?.[k] ?? []).includes(v));
     if (added.length) out[k] = added;
   }
@@ -104,6 +104,14 @@ export function withdrawnFor(entries: readonly WithdrawnEntry[], pkg: string, ve
   return entries.find((e) => e.package === pkg && ((e.integrity ?? []).includes(integrity) || satisfies(version, e.versions)));
 }
 
+/** A release's `capabilities` and the first Kiosko with them all (none when it requires none). */
+function releaseCapabilities(caps: string[]): Pick<StoreRelease, 'capabilities' | 'kiosko'> {
+  const list = [...new Set(caps)];
+  if (!list.length) return {};
+  const kiosko = kioskoFor(list);
+  return { capabilities: list, ...(kiosko ? { kiosko } : {}) };
+}
+
 /** The releases as the index keeps them: stable, newest first, at most 20. */
 export function pickReleases(p: Packument, o: { manifests?: Record<string, PluginManifest | null | undefined>; withdrawn?: readonly WithdrawnEntry[] } = {}): StoreRelease[] {
   const versions = stableVersions(p).slice(0, MAX_RELEASES);
@@ -118,6 +126,7 @@ export function pickReleases(p: Packument, o: { manifests?: Record<string, Plugi
       date: p.time?.[v] ?? '',
       integrity,
       ...(meta.sdk ? { sdk: meta.sdk } : {}),
+      ...releaseCapabilities([...(meta.capabilities ?? []), ...(o.manifests?.[v]?.capabilities ?? [])]),
       ...(meta.platforms ? { platforms: meta.platforms } : {}),
       ...(att ? { provenance: {} } : {}),
       ...(typeof pkg.deprecated === 'string' && pkg.deprecated ? { deprecated: pkg.deprecated } : {}),

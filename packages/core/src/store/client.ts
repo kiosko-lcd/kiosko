@@ -5,6 +5,7 @@
  * where they are, and how it is found and sorted. Pure, browser-safe.
  */
 import { compareVersions, satisfies } from '@kiosko/sdk/semver';
+import { SDK_CAPABILITIES, kioskoFor, missingCapabilities } from '@kiosko/sdk/capabilities';
 import { languageById } from '@kiosko/sdk/languages';
 import type { StorePlugin, StoreRelease, Texts } from './types.ts';
 
@@ -27,10 +28,20 @@ function scriptOf(tag: string): string | null {
   }
 }
 
-/** Why a release can't run here, or null: `sdk` (another plugin API) or `os`. */
-export function releaseProblem(r: Pick<StoreRelease, 'sdk' | 'platforms'>, env: { sdk: string; platform: string }): { code: 'sdk'; range: string } | { code: 'os'; platforms: string[] } | null {
+/**
+ * Why a release can't run here, or null: `sdk` (another plugin API), `os`,
+ * or `capabilities` of Kiosko it requires that this one lacks (`env.capabilities`,
+ * this Kiosko's: default the SDK's), with the first Kiosko that has them
+ * when the store or this SDK knows it.
+ */
+export function releaseProblem(
+  r: Pick<StoreRelease, 'sdk' | 'platforms'> & Partial<Pick<StoreRelease, 'capabilities' | 'kiosko'>>,
+  env: { sdk: string; platform: string; capabilities?: readonly string[] | undefined },
+): { code: 'sdk'; range: string } | { code: 'os'; platforms: string[] } | { code: 'capabilities'; missing: string[]; kiosko: string | null } | null {
   if (r.sdk && !satisfies(env.sdk, r.sdk)) return { code: 'sdk', range: r.sdk };
   if (r.platforms?.length && !r.platforms.includes(env.platform as never)) return { code: 'os', platforms: r.platforms };
+  const missing = missingCapabilities(r.capabilities, env.capabilities ?? SDK_CAPABILITIES);
+  if (missing.length) return { code: 'capabilities', missing, kiosko: r.kiosko ?? kioskoFor(missing) };
   return null;
 }
 
@@ -39,8 +50,8 @@ export function releaseProblem(r: Pick<StoreRelease, 'sdk' | 'platforms'>, env: 
  * Kiosko and system and isn't withdrawn. Deprecated ones are skipped while a
  * newer fitting one exists.
  */
-export function installableRelease(p: StorePlugin, env: { sdk: string; platform: string }): StoreRelease | null {
-  const ok = p.releases.filter((r) => !r.withdrawn && !releaseProblem({ sdk: r.sdk ?? undefined, platforms: r.platforms ?? p.platforms }, env));
+export function installableRelease(p: StorePlugin, env: { sdk: string; platform: string; capabilities?: readonly string[] | undefined }): StoreRelease | null {
+  const ok = p.releases.filter((r) => !r.withdrawn && !releaseProblem({ sdk: r.sdk ?? undefined, platforms: r.platforms ?? p.platforms, ...(r.capabilities ? { capabilities: r.capabilities } : {}), ...(r.kiosko ? { kiosko: r.kiosko } : {}) }, env));
   return ok.find((r) => !r.deprecated) ?? ok[0] ?? null;
 }
 

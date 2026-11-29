@@ -8,9 +8,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { acceptsProfiles } from './config/profiles.ts';
 import { canRunInBackground, sourceOptionsField, sourceTiming } from './config/sources.ts';
-import { declaredLanguages, fullType, incompatibility, packageMeta, pluginOf } from './plugin-meta.ts';
+import { declaredLanguages, fullType, packageMeta, pluginOf, refusalOf } from './plugin-meta.ts';
 import { installSdkResolver } from './sdk-resolver.ts';
-import { localize, toJsonSchema, type Choice, type InterludeDefinition, type PluginDefinition, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
+import { capabilitiesIn, localize, toJsonSchema, typesIn, type Choice, type InterludeDefinition, type PluginDefinition, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
 
 export interface LoadedPlugin {
   def: PluginDefinition;
@@ -22,6 +22,38 @@ export interface LoadedPlugin {
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
+/** A circle among a plugin's own sources (`SourceDefinition.sources`), as the types along it, or null. */
+function ownSourceCycle(def: PluginDefinition): string[] | null {
+  const mine = new Map((def.sources ?? []).map((s) => [`${def.id}/${s.id}`, s.sources ?? []]));
+  return findCycle([...mine.keys()], (t) => (mine.get(t) ?? []).filter((d) => mine.has(d)));
+}
+
+/** A circle in a graph from `starts`, as the nodes along it with the first again at the end, or null. */
+export function findCycle(starts: readonly string[], next: (node: string) => readonly string[]): string[] | null {
+  const done = new Set<string>();
+  const path: string[] = [];
+  const on = new Set<string>();
+  const visit = (n: string): string[] | null => {
+    if (on.has(n)) return [...path.slice(path.indexOf(n)), n];
+    if (done.has(n)) return null;
+    on.add(n);
+    path.push(n);
+    for (const m of next(n)) {
+      const c = visit(m);
+      if (c) return c;
+    }
+    path.pop();
+    on.delete(n);
+    done.add(n);
+    return null;
+  };
+  for (const s of starts) {
+    const c = visit(s);
+    if (c) return c;
+  }
+  return null;
+}
+
 export class Registry {
   private plugins = new Map<string, LoadedPlugin>();
   /** Problems found while loading, for the editor's Plugins page. */
@@ -31,15 +63,16 @@ export class Registry {
    * API version, operating system). Those found through their package.json
    * were refused before their code ran.
    */
-  readonly refused: { id?: string; version?: string; origin: string; reason: string }[] = [];
+  readonly refused: { id?: string; version?: string; origin: string; reason: string; code?: string; params?: Record<string, string> }[] = [];
   /** Where a plugin's code came from, to load it again (`reload`). */
   private entries = new Map<string, { entry: string; origin: string }>();
   /** The module each plugin's code came from (its URL), for a screen's thread to load it too. */
   private modules = new Map<string, string>();
   private reloads = 0;
 
-  private refuse(r: { id?: string | undefined; version?: string | undefined; origin: string; reason: string }): void {
-    this.refused.push({ origin: r.origin, reason: r.reason, ...(r.id ? { id: r.id } : {}), ...(r.version ? { version: r.version } : {}) });
+  /** `code` and `params`: for the editor to say why in the user's language (see `refusalOf`). */
+  private refuse(r: { id?: string | undefined; version?: string | undefined; origin: string; reason: string; code?: string; params?: Record<string, string> }): void {
+    this.refused.push({ origin: r.origin, reason: r.reason, ...(r.id ? { id: r.id } : {}), ...(r.version ? { version: r.version } : {}), ...(r.code ? { code: r.code, params: r.params ?? {} } : {}) });
     this.problems.push({ origin: r.origin, message: `${r.id ? `"${r.id}" ` : ''}not loaded: ${r.reason}` });
   }
 
@@ -49,8 +82,10 @@ export class Registry {
       this.problems.push({ origin, message: `invalid plugin id ${JSON.stringify(def?.id)}` });
       return;
     }
-    const why = incompatibility(def);
-    if (why) return this.refuse({ id: def.id, version: def.version, origin, reason: why });
+    const why = refusalOf(def);
+    if (why) return this.refuse({ id: def.id, version: def.version, origin, ...why });
+    const cycle = ownSourceCycle(def);
+    if (cycle) return this.refuse({ id: def.id, version: def.version, origin, reason: `its sources read each other in a circle (${cycle.join(' → ')})`, code: 'cycle', params: { cycle: cycle.join(' → ') } });
     if (this.plugins.has(def.id)) {
       this.problems.push({ origin, message: `plugin "${def.id}" already loaded from ${this.plugins.get(def.id)!.origin}` });
       return;
@@ -217,8 +252,8 @@ export class Registry {
         const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { main?: string; kiosko?: { plugin?: string } };
         // Checked before importing: an incompatible plugin's code never runs.
         const meta = packageMeta(pkg);
-        const why = incompatibility(meta);
-        if (why) return this.refuse({ id: meta.id, version: meta.version, origin: folder, reason: why });
+        const why = refusalOf(meta);
+        if (why) return this.refuse({ id: meta.id, version: meta.version, origin: folder, ...why });
         const rel = pkg.kiosko?.plugin ?? pkg.main;
         if (rel) entry = join(folder, rel);
       }
@@ -290,7 +325,11 @@ export class Registry {
       languages: declaredLanguages(def),
       permissions: def.permissions ?? {},
       /** What it needs from other plugins, and whether that is here (installed and on). */
-      requires: (def.requires ?? []).map((type) => ({ type, plugin: pluginOf(type), ok: has(type) })),
+      requires: typesIn(def.requires).map((type) => ({ type, plugin: pluginOf(type), ok: has(type) })),
+      /** The capabilities of Kiosko it requires (all here: it would not have loaded otherwise). */
+      capabilities: capabilitiesIn(def.requires),
+      /** Its background jobs (see `JobDefinition`); whether each is on is in the config, how it went in the status. */
+      jobs: (def.jobs ?? []).map((j) => ({ type: `${def.id}/${j.id}`, name: L(j.name), description: L(j.description), everyMs: j.everyMs ?? null, at: j.at ?? [], timeoutMs: j.timeoutMs ?? null })),
       /** What it uses from other plugins when they are there. */
       optional: (def.optional ?? []).map((type) => ({ type, plugin: pluginOf(type), ok: has(type) })),
       templates: (def.templates ?? []).map((tp) => {
@@ -326,7 +365,7 @@ export class Registry {
       sources: (def.sources ?? []).map((s) => {
         // Its own options plus Kiosko's intervalMs and timeoutMs (polled sources) and the background switch (if it may).
         const field = sourceOptionsField(s);
-        return { type: `${def.id}/${s.id}`, name: L(s.name), description: L(s.description), options: field ? toJsonSchema(field) : null, intervalMs: s.read ? sourceTiming(s).intervalMs : null, polled: !!s.read, background: canRunInBackground(s), profiles: acceptsProfiles(s) };
+        return { type: `${def.id}/${s.id}`, name: L(s.name), description: L(s.description), options: field ? toJsonSchema(field) : null, intervalMs: s.read ? sourceTiming(s).intervalMs : null, polled: !!s.read, background: canRunInBackground(s), profiles: acceptsProfiles(s), reads: s.sources ?? [] };
       }),
       interludes: (def.interludes ?? []).map((i) => ({ type: `${def.id}/${i.id}`, name: L(i.name), description: L(i.description), icon: i.icon, fps: i.fps, input: !!i.input, options: i.options ? toJsonSchema(i.options) : null })),
     }));

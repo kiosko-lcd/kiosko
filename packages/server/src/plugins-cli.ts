@@ -16,7 +16,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { declaredLanguages, incompatibility, installSdkResolver, lintPlugin, loadConfig, packageMeta, paths, pluginManifest, type Registry } from '@kiosko/core';
-import { SDK_VERSION, localize, type PluginDefinition } from '@kiosko/sdk';
+import { SDK_VERSION, capabilitiesIn, localize, type PluginDefinition } from '@kiosko/sdk';
 
 const npmName = (s: string) => (/^[a-z0-9][\w.-]*$/.test(s) && !s.startsWith('kiosko-plugin-') && !s.includes('/') ? `kiosko-plugin-${s}` : s);
 
@@ -69,7 +69,10 @@ async function check(dir: string, argv: string[]): Promise<{ errors: number; war
   else if (def.sdk && meta.sdk !== def.sdk) issues.push({ level: 'warn', where: 'package.json', message: `kiosko.sdk ${meta.sdk} differs from the definition's sdk ${def.sdk}` });
   if (def.languages?.length && !meta.languages) issues.push({ level: 'warn', where: 'package.json', message: `add "kiosko": { "languages": ${JSON.stringify(def.languages)} } so a catalogue knows them without running it` });
   else if (def.languages && meta.languages && def.languages.join() !== meta.languages.join()) issues.push({ level: 'warn', where: 'package.json', message: `kiosko.languages ${JSON.stringify(meta.languages)} differs from the definition's ${JSON.stringify(def.languages)}` });
-  const why = incompatibility({ sdk: def.sdk ?? meta.sdk, platforms: def.platforms ?? meta.platforms });
+  const caps = capabilitiesIn(def.requires);
+  const missingInPkg = caps.filter((c) => !(meta.capabilities ?? []).includes(c));
+  if (missingInPkg.length) issues.push({ level: 'warn', where: 'package.json', message: `add "kiosko": { "requires": ${JSON.stringify(caps)} } so a Kiosko without ${missingInPkg.join(', ')} refuses it before running it` });
+  const why = incompatibility({ sdk: def.sdk ?? meta.sdk, platforms: def.platforms ?? meta.platforms, capabilities: [...caps, ...(meta.capabilities ?? [])] });
   if (why) issues.push({ level: 'warn', where: 'plugin', message: `this Kiosko can't run it: ${why}` });
   if (pkg.version && pkg.version !== def.version) issues.push({ level: 'warn', where: 'package.json', message: `version ${pkg.version} differs from the definition's ${def.version}` });
   // Painting needs the canvas: from Kiosko's own copy.
