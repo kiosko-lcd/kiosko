@@ -23,7 +23,7 @@
  *   before playing, the second a channel per button.
  */
 import { createCanvas, type Canvas } from '@napi-rs/canvas';
-import type { Alert, Choice, InterludeDefinition, PluginDefinition, Redraw, SourceDefinition, WidgetDefinition } from '@kiosko/sdk';
+import type { Alert, Choice, InterludeDefinition, JobDefinition, PluginDefinition, Redraw, SourceDefinition, WidgetDefinition } from '@kiosko/sdk';
 import type { MessagePort } from 'node:worker_threads';
 import { pack, unpack } from '../threads/clone.ts';
 import type { Caller, Calls, ContextConfig, Op, Picture, PluginDescriptor, StateAnswer, Wire } from './protocol.ts';
@@ -32,6 +32,8 @@ import type { Caller, Calls, ContextConfig, Op, Picture, PluginDescriptor, State
 export const ANSWER_TTL_MS = 5_000;
 /** How soon a tile waiting for its picture is painted again. */
 export const WAITING_REDRAW_MS = 250;
+/** How often a watch that reads other sources (`ctx.sources`, read live) looks for new data of theirs to send. */
+export const WATCH_SOURCES_MS = 1_000;
 
 /** The process' number for a value it returned: sent back instead of the value. */
 const refs = new WeakMap<object, number>();
@@ -279,9 +281,10 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
     let demoMade = false;
     return {
       ...s,
+      // What it reads of other sources (`ctx.sources`, 66) goes along, by reference when the process gave it.
       read: sd.hooks.read
         ? async (ctx) => {
-            const r = await caller.call('read', { type, options: ctx.options as Record<string, unknown>, ...(ctx.profile ? { profile: ctx.profile } : {}), intervalMs: ctx.intervalMs, timeoutMs: ctx.timeoutMs, now: ctx.now }, { signal: ctx.signal, timeoutMs: ctx.timeoutMs + 5_000 });
+            const r = await withData(caller, 'read', (byValue) => ({ type, options: ctx.options as Record<string, unknown>, ...(ctx.profile ? { profile: ctx.profile } : {}), intervalMs: ctx.intervalMs, timeoutMs: ctx.timeoutMs, now: ctx.now, ...(ctx.sources ? { sources: wires(ctx.sources, byValue) } : {}) }), { signal: ctx.signal, timeoutMs: ctx.timeoutMs + 5_000 });
             return take(r.value, r.ref);
           }
         : undefined,
@@ -289,9 +292,32 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
         ? (ctx, emit) => {
             const watch = ++nextWatch;
             const off = caller.onEmit?.(watch, (ref, value) => emit(take(value, ref))) ?? (() => undefined);
-            caller.call('watch', { watch, type, options: ctx.options as Record<string, unknown>, ...(ctx.profile ? { profile: ctx.profile } : {}), intervalMs: ctx.intervalMs, timeoutMs: ctx.timeoutMs }).catch((err: Error) => log(`${type}: watch: ${err.message}`));
+            // By value: the host sets a watch up again after a restart with these same arguments.
+            const sent = new Map<string, unknown>();
+            const snapshot = () => {
+              const out: Record<string, unknown> = {};
+              for (const k of Object.keys(ctx.sources ?? {})) {
+                out[k] = ctx.sources![k];
+                sent.set(k, out[k]);
+              }
+              return out;
+            };
+            caller.call('watch', { watch, type, options: ctx.options as Record<string, unknown>, ...(ctx.profile ? { profile: ctx.profile } : {}), intervalMs: ctx.intervalMs, timeoutMs: ctx.timeoutMs, ...(ctx.sources ? { sources: wires(snapshot(), true) } : {}) }).catch((err: Error) => log(`${type}: watch: ${err.message}`));
+            // `ctx.sources` is read live here; its process gets what changed, every second.
+            let timer: NodeJS.Timeout | null = null;
+            if (ctx.sources) {
+              const resend = () => sent.clear();
+              clearers.push(resend);
+              timer = setInterval(() => {
+                const keys = Object.keys(ctx.sources ?? {});
+                if (keys.length === sent.size && keys.every((k) => sent.has(k) && sent.get(k) === ctx.sources![k])) return;
+                caller.call('watchSources', { watch, sources: wires(snapshot(), true) }).catch(() => sent.clear());
+              }, WATCH_SOURCES_MS);
+              timer.unref?.();
+            }
             return () => {
               off();
+              if (timer) clearInterval(timer);
               caller.call('unwatch', { watch }).catch(() => undefined);
             };
           }
@@ -340,13 +366,27 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
     };
   });
 
-  const { permissions, ...meta } = d.meta;
+  // Background jobs (67): run in its process, with the timeout and the abort Kiosko gives the run (jobs.ts).
+  const jobs = (d.jobs ?? []).map((jd): JobDefinition => {
+    const j = jd.plain as unknown as JobDefinition;
+    return {
+      ...j,
+      run: async (ctx) => {
+        const out = await caller.call('job', { type: j.id, now: ctx.now, timeoutMs: ctx.timeoutMs, ...(ctx.lastSuccessAt !== undefined ? { lastSuccessAt: ctx.lastSuccessAt } : {}) }, { signal: ctx.signal, timeoutMs: ctx.timeoutMs + 5_000 });
+        return out as Awaited<ReturnType<JobDefinition['run']>>;
+      },
+    };
+  });
+
+  // Screens it brings (68) are never driven through a stand-in: such a plugin runs in Kiosko's process (index.ts).
+  const { permissions, devices: _devices, ...meta } = d.meta;
   return {
     ...meta,
     ...(permissions ? { permissions } : {}),
     widgets,
     sources,
     interludes,
+    ...(jobs.length ? { jobs } : {}),
     isolated: true,
     clearAnswers: () => {
       for (const c of clearers) c();

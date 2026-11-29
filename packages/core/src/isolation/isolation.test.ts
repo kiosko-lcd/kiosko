@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -410,4 +410,187 @@ test('userPathsOf: the paths in its options marked as paths, which its process m
     screens: [{ id: 's', name: 's', width: 10, height: 10, pages: [{ id: 'p', name: 'p', grid: { cols: 1, rows: 1 }, tiles: [{ id: 't', x: 0, y: 0, w: 1, h: 1, widgets: [{ id: 'w', type: 'x/tail', options: { file: '~/notes.txt', title: '/etc/passwd' } }] }] }] }],
   });
   assert.deepEqual(userPathsOf(conf, 'x', d as never), ['/var/log/a.log', '/var/log/b.log', '~/notes.txt']);
+});
+
+/* ---------- what 65–68 bring, isolated ---------- */
+
+const PLATFORM = new URL('./fixtures/platform/', import.meta.url);
+const SCREENS = new URL('./fixtures/screens/', import.meta.url);
+const at = (u: URL, f = '') => join(u.pathname.replace(/^\/([A-Za-z]:)/, '$1'), f);
+
+function platformHost(): IsolatedPlugin {
+  return new IsolatedPlugin({
+    id: 'plat',
+    folder: at(PLATFORM),
+    entry: at(PLATFORM, 'index.js'),
+    dirs: { kiosko, data: join(home, 'data', 'plat'), cache: join(home, 'cache', 'plat') },
+    support,
+    cfg,
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+    home,
+    backoffMs: 100,
+  });
+}
+
+test('isolated sources that read sources (66): ctx.sources reaches read, and a watch reads it live', { skip: skipUnless }, async () => {
+  const h = platformHost();
+  try {
+    const def = stubPlugin(await h.start(), h);
+    const ac = new AbortController();
+    const derived = def.sources!.find((s) => s.id === 'derived')!;
+    assert.deepEqual(derived.sources, ['plat/base'], 'what it reads, for the hub to keep alive');
+    const r = (await derived.read!({ ...ctxBase, now: Date.now(), options: {}, signal: ac.signal, intervalMs: 1000, timeoutMs: 5000, sources: { 'plat/base': { v: 7 } } } as SourceContext<any>)) as { fromBase: number; keys: string[] };
+    assert.deepEqual(r, { fromBase: 7, keys: ['plat/base'] });
+    // Data the process returned goes back by reference, and still arrives.
+    const base = def.sources!.find((s) => s.id === 'base')!;
+    const b = await base.read!({ ...ctxBase, now: Date.now(), options: { v: 9 }, signal: ac.signal, intervalMs: 1000, timeoutMs: 5000 } as SourceContext<any>);
+    assert.equal(((await derived.read!({ ...ctxBase, now: Date.now(), options: {}, signal: ac.signal, intervalMs: 1000, timeoutMs: 5000, sources: { 'plat/base': b } } as SourceContext<any>)) as { fromBase: number }).fromBase, 9);
+    // A watch: ctx.sources is live (a getter, as the hub gives it); what changes reaches the process.
+    let now: unknown = { v: 1 };
+    const live = {} as Record<string, unknown>;
+    Object.defineProperty(live, 'plat/base', { enumerable: true, get: () => now });
+    const got: { fromBase: number | null }[] = [];
+    const stop = def.sources!.find((s) => s.id === 'live')!.watch!({ ...ctxBase, now: Date.now(), options: {}, signal: ac.signal, intervalMs: 1000, timeoutMs: 5000, sources: live } as SourceContext<any>, (d) => got.push(d as never));
+    await until(() => got.some((g) => g.fromBase === 1), 5000, 'the first data it reads');
+    now = { v: 2 };
+    await until(() => got.at(-1)?.fromBase === 2, 5000, 'new data of the source it reads');
+    stop();
+  } finally {
+    h.close();
+  }
+});
+
+test('isolated jobs (67): they run in its process, with its folders, the timeout and the abort', { skip: skipUnless }, async () => {
+  const h = platformHost();
+  try {
+    const def = stubPlugin(await h.start(), h);
+    const jobs = new Map(def.jobs!.map((j) => [j.id, j]));
+    assert.deepEqual([...jobs.keys()], ['write', 'slow', 'stubborn']);
+    assert.equal(jobs.get('write')!.everyMs, 3_600_000, 'its schedule, as declared');
+    const ctx = (signal: AbortSignal, timeoutMs: number) => ({ ...ctxBase, now: Date.now(), signal, timeoutMs, lastSuccessAt: 42 });
+    const out = (await jobs.get('write')!.run(ctx(new AbortController().signal, 5000))) as Record<string, string>;
+    assert.equal(out.en, 'run 1');
+    assert.notEqual(Number(out.pid), process.pid, 'in its own process');
+    assert.deepEqual([out.last, out.timeoutMs, out.aborted], ['42', '5000', 'false']);
+    assert.equal(readFileSync(join(home, 'data', 'plat', 'runs.txt'), 'utf8'), '1', 'in its own dataDir');
+    // The abort Kiosko gives the run reaches the job's signal there.
+    const ac = new AbortController();
+    const slow = jobs.get('slow')!.run(ctx(ac.signal, 1000));
+    setTimeout(() => ac.abort(), 200);
+    await assert.rejects(Promise.resolve(slow), /stopped by its signal/);
+    assert.equal(readFileSync(join(home, 'data', 'plat', 'aborted.txt'), 'utf8'), 'yes');
+    // A run that is still going there: the next one is refused, never run beside it.
+    const first = jobs.get('stubborn')!.run(ctx(new AbortController().signal, 5000));
+    await sleep(100);
+    await assert.rejects(Promise.resolve(jobs.get('stubborn')!.run(ctx(new AbortController().signal, 5000))), /has not ended yet/);
+    assert.equal(await first, 'done');
+  } finally {
+    h.close();
+  }
+});
+
+test('isolated jobs through Kiosko\'s JobHost: turned on, run there; timed out as any other', { skip: skipUnless }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-iso-jobs-'));
+  const reg = new Registry();
+  try {
+    const conf = normalize({ plugins: { disabled: [], jobs: { 'plat/write': true, 'plat/slow': true } } });
+    reg.isolator = createIsolator({ wants: () => true, config: () => conf, support, env: { ...process.env, HOME: home }, home, dirsOf: (id) => ({ data: join(dir, 'data', id), cache: null }) });
+    await reg.loadOne(at(PLATFORM));
+    assert.ok(reg.isolatedHost('plat'), 'isolated');
+    const { JobHost } = await import('../jobs.ts');
+    const jobs = new JobHost(reg, () => undefined);
+    const t0 = Date.now();
+    jobs.retain(conf, t0 - 60_000);
+    jobs.tick(conf, t0 + 3_600_000);
+    await until(() => jobs.status(conf).every((j) => j.lastRun !== null || j.type === 'plat/stubborn'), 10_000, 'both ran');
+    const st = new Map(jobs.status(conf).map((j) => [j.type, j]));
+    assert.equal(st.get('plat/write')!.lastRun!.ok, true);
+    assert.equal((st.get('plat/write')!.lastRun!.summary as Record<string, string>).en, 'run 1');
+    assert.equal(st.get('plat/slow')!.lastRun!.timedOut, true, 'its timeoutMs (1 s), as in Kiosko\'s process');
+    assert.equal(st.get('plat/stubborn')!.enabled, false, 'off until turned on');
+    assert.equal(st.get('plat/write')!.problem, null, 'it has a run(): its process\'s');
+    await until(() => existsSync(join(dir, 'data', 'plat', 'aborted.txt')), 5000, 'the timeout aborted the run there');
+    jobs.stop();
+  } finally {
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a plugin that brings screens (68) runs in Kiosko\'s process, and the Plugins page says why', { skip: skipUnless }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-iso-screens-'));
+  const reg = new Registry();
+  try {
+    const conf = normalize({});
+    const started: string[] = [];
+    const iso = createIsolator({ wants: () => true, config: () => conf, support, env: { ...process.env, HOME: home }, home, dirsOf: (id) => ({ data: join(dir, 'data', id), cache: null }), log: (id, m) => started.push(`${id}: ${m}`) });
+    reg.isolator = iso;
+    // No manifest: its definition says so, read in a process that is then stopped.
+    await reg.loadOne(at(SCREENS));
+    assert.equal(reg.isolatedHost('screens'), undefined);
+    assert.ok(reg.device('screens/dot'), 'its screen, from its own code here');
+    assert.equal(typeof reg.device('screens/dot')!.open, 'function');
+    const cat = reg.catalog('en').find((p) => p.id === 'screens') as { isolationNote?: string; isolation?: unknown };
+    assert.equal(cat.isolationNote, 'devices');
+    assert.equal(cat.isolation, undefined);
+    assert.ok(started.some((l) => /brings screens/.test(l)));
+    // With a manifest that declares screens: no process at all.
+    const copy = join(dir, 'screens2');
+    mkdirSync(copy);
+    writeFileSync(join(copy, 'package.json'), JSON.stringify({ name: 'kiosko-plugin-screens2', version: '1.0.0', type: 'module', kiosko: { plugin: './index.js', id: 'screens2' } }));
+    writeFileSync(join(copy, 'index.js'), `export default { id: 'screens2', name: 'S2', version: '1.0.0', permissions: { screens: ['dot'] }, devices: [{ id: 'dot', name: 'Dot', capabilities: { formats: ['rgba'] }, open: () => ({ send() {} }) }] };`);
+    writeFileSync(join(copy, 'kiosko-manifest.json'), JSON.stringify({ manifest: 1, id: 'screens2', permissions: { screens: ['dot'] } }));
+    const r = await iso.load({ id: 'screens2', folder: copy, entry: join(copy, 'index.js'), pkg: JSON.parse(readFileSync(join(copy, 'package.json'), 'utf8')) });
+    assert.deepEqual(r, { inProcess: 'devices' });
+  } finally {
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('requires (65) is checked before isolation starts a process', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-iso-req-'));
+  const reg = new Registry();
+  try {
+    const asked: string[] = [];
+    reg.isolator = { load: async ({ id }) => (asked.push(id), null) };
+    const plugin = (name: string, kiosko: Record<string, unknown>, manifest?: Record<string, unknown>) => {
+      const d = join(dir, name);
+      mkdirSync(d);
+      writeFileSync(join(d, 'package.json'), JSON.stringify({ name: `kiosko-plugin-${name}`, version: '1.0.0', type: 'module', kiosko: { plugin: './index.js', id: name, ...kiosko } }));
+      writeFileSync(join(d, 'index.js'), `export default { id: ${JSON.stringify(name)}, name: 'x', version: '1.0.0' };`);
+      if (manifest) writeFileSync(join(d, 'kiosko-manifest.json'), JSON.stringify(manifest));
+      return d;
+    };
+    await reg.loadOne(plugin('future', { requires: ['teleport'] }));
+    await reg.loadOne(plugin('future2', {}, { manifest: 1, id: 'future2', capabilities: ['teleport'] }));
+    await reg.loadOne(plugin('today', { requires: ['jobs', 'devices', 'source-deps'] }));
+    assert.deepEqual(asked, ['today'], 'no process for a plugin this Kiosko refuses');
+    assert.deepEqual(reg.refused.map((r) => [r.id, r.code]), [['future', 'capabilities'], ['future2', 'capabilities']]);
+    assert.ok(reg.plugin('today'));
+  } finally {
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('isolated in a sandbox: what it may read besides its own is the sandbox\'s', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-iso-sb-'));
+  const was = { KIOSKO_SANDBOX: process.env.KIOSKO_SANDBOX, HOME: process.env.HOME };
+  try {
+    for (const d of ['plugin', 'kiosko', 'data', 'sb/home']) mkdirSync(join(dir, d), { recursive: true });
+    const n26: IsolationSupport = { available: true, node: 'v26.0.0', flag: '--permission', network: true };
+    const dirs = { plugin: join(dir, 'plugin'), kiosko: [join(dir, 'kiosko')], data: join(dir, 'data'), cache: null, userPaths: ['/var/log/syslog', '~/notes.txt'] };
+    process.env.KIOSKO_SANDBOX = join(dir, 'sb');
+    process.env.HOME = join(dir, 'sb', 'home');
+    const g = permissionArgs({ files: ['~/.mangohud', '/etc/hosts', 'user'] }, dirs, n26).grant;
+    assert.deepEqual(g.declared, [join(dir, 'sb', 'home', '.mangohud'), join(dir, 'sb', 'outside', 'etc', 'hosts'), join(dir, 'sb', 'outside', 'var', 'log', 'syslog'), join(dir, 'sb', 'home', 'notes.txt')]);
+    assert.ok(!g.read.some((p) => p.startsWith('/etc/') || p.startsWith('/var/')), 'nothing of the real machine besides its code');
+  } finally {
+    for (const [k, v] of Object.entries(was)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

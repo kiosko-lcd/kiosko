@@ -438,6 +438,8 @@ export const zhHant: Dictionary = {
   'iso.help': 'Kiosko 讓這個外掛在獨立的行程中執行，它只能做自己宣告的事：讀取自己的資料夾；只有宣告了才能連網或執行程式。',
   'iso.unavailable': '這裡無法隔離執行：{why}。',
   'iso.off': '它在 Kiosko 的行程中執行，擁有你的權限。',
+  'iso.devices': '它在 Kiosko 的行程中執行：它提供螢幕，這些螢幕自己與硬體或網路溝通。',
+  'iso.devicesHelp': '提供螢幕的外掛不會被隔離：它的螢幕接收每一格畫面，並與 USB、序列埠或區域網路溝通，獨立行程反正也得允許這些。它必須宣告自己的螢幕，程式碼會被審查，沙盒中除非允許，這些螢幕保持關閉。',
   'iso.netFenced': '不能連網',
   'iso.netOpen': '可以連網（已宣告）',
   'iso.netUnfenced': '網路未受限制（Node {node} 做不到；Node 25 以上可以）',

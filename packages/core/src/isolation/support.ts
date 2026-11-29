@@ -25,6 +25,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Permissions } from '@kiosko/sdk';
+import { confinePath } from '../sandbox.ts';
 
 export interface IsolationSupport {
   /** Whether a plugin can run fenced here. */
@@ -115,9 +116,12 @@ function withReal(p: string): string[] {
  * child processes only if it declares `exec`, the network only if it
  * declares `network` (where Node can refuse it), addons for the canvas.
  */
-export function permissionArgs(perms: Permissions | undefined, dirs: IsolationDirs, support: IsolationSupport, o: { home?: string } = {}): { args: string[]; grant: IsolationGrant } {
+export function permissionArgs(perms: Permissions | undefined, dirs: IsolationDirs, support: IsolationSupport, o: { home?: string; confine?: (p: string) => string } = {}): { args: string[]; grant: IsolationGrant } {
   if (!support.available || !support.flag) throw new Error(support.reason ?? 'isolation is not available');
+  // In a sandbox `~` is the sandbox's home, and a path outside it is the same path under its `outside/`
+  // (sandbox.ts `confinePath`, as the file screen's folder): what it declares or its options name stays inside.
   const home = o.home ?? homedir();
+  const confine = o.confine ?? ((p: string) => confinePath(p));
   const read = new Set<string>();
   const write = new Set<string>();
   const data = [dirs.data, ...(dirs.cache ? [dirs.cache] : [])];
@@ -126,8 +130,9 @@ export function permissionArgs(perms: Permissions | undefined, dirs: IsolationDi
   const declared = new Set<string>();
   for (const f of [...(perms?.files ?? []).filter((x) => x !== 'user'), ...(dirs.userPaths ?? [])]) {
     if (!f) continue;
-    declared.add(expand(f, home));
-    for (const x of withReal(expand(f, home))) read.add(x);
+    const at = confine(expand(f, home));
+    declared.add(at);
+    for (const x of withReal(at)) read.add(x);
   }
   const exec = !!perms?.exec?.length;
   const native = (perms?.devices ?? []).includes('native');

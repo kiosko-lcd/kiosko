@@ -438,6 +438,8 @@ export const zhHans: Dictionary = {
   'iso.help': 'Kiosko 让这个插件在独立的进程中运行，它只能做自己声明的事：读取自己的文件夹；只有声明了才能联网或运行程序。',
   'iso.unavailable': '这里无法隔离运行：{why}。',
   'iso.off': '它在 Kiosko 的进程中运行，拥有你的权限。',
+  'iso.devices': '它在 Kiosko 的进程中运行：它提供屏幕，这些屏幕自己与硬件或网络通信。',
+  'iso.devicesHelp': '提供屏幕的插件不会被隔离：它的屏幕接收每一帧，并与 USB、串口或局域网通信，独立进程反正也得允许这些。它必须声明自己的屏幕，代码会被审查，沙盒中除非允许，这些屏幕保持关闭。',
   'iso.netFenced': '不能联网',
   'iso.netOpen': '可以联网（已声明）',
   'iso.netUnfenced': '网络未受限制（Node {node} 做不到；Node 25 及以上可以）',

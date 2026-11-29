@@ -223,6 +223,8 @@ export interface PluginInfo {
   audit?: PluginAudit;
   /** Running in a process of its own: how it is doing, and what it is let do. */
   isolation?: PluginIsolation;
+  /** Why it runs in Kiosko's process although it would be isolated: `devices`, it brings screens (core's isolation/index.ts). */
+  isolationNote?: 'devices';
   widgets: WidgetInfo[];
   /**
    * `options` include Kiosko's `intervalMs` and `timeoutMs` for polled sources, and `background` for those that may run with no widget.

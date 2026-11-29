@@ -99,7 +99,34 @@ export interface IsolatorOptions {
   backoffMs?: number;
 }
 
-/** The isolator a registry asks before loading each plugin (see `Registry.isolator`). */
+/**
+ * Whether a plugin brings screens (`devices`, 68), from what it declares
+ * (its manifest's or its definition's `permissions.screens`) or what its
+ * definition has. Such a plugin runs in Kiosko's process: see `createIsolator`.
+ */
+export function bringsScreens(o: { permissions?: Permissions | undefined; devices?: unknown[] | undefined }): boolean {
+  return !!o.permissions?.screens?.length || !!o.devices?.length;
+}
+
+/**
+ * The isolator a registry asks before loading each plugin (see `Registry.isolator`).
+ *
+ * A plugin that brings screens (68) is not isolated: it runs in Kiosko's
+ * process, and the Plugins page says why (`inProcess: 'devices'`). Its
+ * device's `open` gets callbacks into Kiosko's runner (`latest`,
+ * `paintNow`, `wakeAt`, `setPresence`) and a handle whose `send` takes
+ * every frame of the screen; across IPC each frame would be copied once more
+ * on the hottest path Kiosko has, and the callbacks would need a channel of
+ * their own back into the runner. And what such a plugin does is what
+ * isolation takes away: talking to USB or serial hardware (a native addon,
+ * which the process refuses), listening on the LAN for a screen that pulls
+ * (the whole network, all or nothing in Node's permission model). Isolated,
+ * it would be granted nearly everything, so the fence would promise more
+ * than it gives. It stays here, as Kiosko's own drivers do, under the same
+ * rules: it must declare its screens (`permissions.screens`), the audit
+ * reads its code, and a sandbox keeps its hardware and LAN screens off
+ * unless allowed (devices.ts `sandboxBlocks`).
+ */
 export function createIsolator(o: IsolatorOptions): Isolator & { readonly support: IsolationSupport } {
   const support = o.support ?? isolationSupport();
   const entry = o.processEntry ?? defaultProcessEntry();
@@ -115,6 +142,11 @@ export function createIsolator(o: IsolatorOptions): Isolator & { readonly suppor
     async load({ id, folder, entry: file, pkg }) {
       if (!support.available || !o.wants(id, folder)) return null;
       const log = (m: string) => o.log?.(id, m);
+      // Screens from a plugin run here (see above): decided from its manifest before any of its code runs, when it has one.
+      if (bringsScreens({ permissions: manifestPermissions(folder, pkg) })) {
+        log('runs in Kiosko\'s process: it brings screens');
+        return { inProcess: 'devices' };
+      }
       // The user's own fonts, for painting: read only.
       const fonts = join(paths.home, 'fonts');
       const dirs = o.dirsOf?.(id) ?? { data: paths.data(id), cache: paths.cache(id) };
@@ -136,6 +168,12 @@ export function createIsolator(o: IsolatorOptions): Isolator & { readonly suppor
       });
       try {
         const d = await host.start();
+        // No manifest said so, but its definition brings screens: stopped, and loaded here.
+        if (bringsScreens({ permissions: d.meta.permissions, devices: d.meta.devices })) {
+          host.close();
+          log('runs in Kiosko\'s process: it brings screens');
+          return { inProcess: 'devices' };
+        }
         const def = stubPlugin(d, host, { log, cfg: () => contextConfig(o.config()) });
         hosts.set(id, { host, def });
         host.onClose(() => hosts.get(id)?.host === host && hosts.delete(id));

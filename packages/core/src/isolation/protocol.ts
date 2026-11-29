@@ -49,17 +49,24 @@ export interface SourceDescriptor {
   demo?: unknown;
 }
 
+/** A background job (see the SDK's `JobDefinition`): its schedule and texts; `run` is asked of the process. */
+export interface JobDescriptor {
+  plain: Record<string, unknown>;
+}
+
 export interface InterludeDescriptor {
   plain: Record<string, unknown>;
   hooks: Record<'skip', boolean>;
 }
 
 export interface PluginDescriptor {
-  /** The definition without its widgets, sources and interludes, functions left out. */
-  meta: Omit<PluginDefinition, 'widgets' | 'sources' | 'interludes'>;
+  /** The definition without its widgets, sources, interludes and jobs, functions left out. */
+  meta: Omit<PluginDefinition, 'widgets' | 'sources' | 'interludes' | 'jobs'>;
   widgets: WidgetDescriptor[];
   sources: SourceDescriptor[];
   interludes: InterludeDescriptor[];
+  /** Its background jobs, run in its process (missing from an older process: none). */
+  jobs?: JobDescriptor[];
 }
 
 /** What the widget hooks that decide from the state answer, all at once. */
@@ -110,8 +117,11 @@ export interface Picture {
 /** The requests and their answers. */
 export interface Calls {
   fetch: { args: { type: string; options: Record<string, unknown>; sources: Record<string, Wire>; timeoutMs: number; now: number }; result: { ref: number; value: unknown; intervalMs?: number } };
-  read: { args: { type: string; options: Record<string, unknown>; profile?: string; intervalMs: number; timeoutMs: number; now: number }; result: { ref: number; value: unknown } };
-  watch: { args: { watch: number; type: string; options: Record<string, unknown>; profile?: string; intervalMs: number; timeoutMs: number }; result: true };
+  /** `sources`: what it reads of other sources (`SourceDefinition.sources`), when it reads any. */
+  read: { args: { type: string; options: Record<string, unknown>; profile?: string; intervalMs: number; timeoutMs: number; now: number; sources?: Record<string, Wire> }; result: { ref: number; value: unknown } };
+  watch: { args: { watch: number; type: string; options: Record<string, unknown>; profile?: string; intervalMs: number; timeoutMs: number; sources?: Record<string, Wire> }; result: true };
+  /** New data of the sources a watch reads: its `ctx.sources` there is updated in place (read live, as here). */
+  watchSources: { args: { watch: number; sources: Record<string, Wire> }; result: true };
   unwatch: { args: { watch: number }; result: true };
   state: { args: StateArgs; result: StateAnswer };
   sourceAlerts: { args: { type: string; options: Record<string, unknown>; data: Wire; now: number }; result: Alert[] };
@@ -122,6 +132,8 @@ export interface Calls {
   draw: { args: { player: number; i: number }; result: Picture };
   release: { args: { player: number }; result: true };
   config: { args: { cfg: ContextConfig }; result: true };
+  /** A background job's run (see jobs.ts): aborted with the call; the result is its summary line. */
+  job: { args: { type: string; now: number; timeoutMs: number; lastSuccessAt?: number }; result: unknown };
 }
 export type Op = keyof Calls;
 

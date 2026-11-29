@@ -793,7 +793,9 @@ ignores its signal past the timeout, the run counts as failed and the next
 one waits until it really ends: they never overlap. The first run comes
 30 s after the user turns it on (or after Kiosko starts), or when it is due
 by its last run, which Kiosko remembers across restarts. A disabled
-plugin's jobs don't run; in demo mode none do. Jobs get no `ctx.sources`:
+plugin's jobs don't run; in demo mode none do. In a sandbox they run as
+anywhere else, with the sandbox's `dataDir`, `cacheDir`, home and temp
+folder; an isolated plugin's run in its own process. Jobs get no `ctx.sources`:
 when a job needs data a source reads, read it in the job.
 
 Before writing a job, check that a source isn't enough: a source runs only
@@ -1032,6 +1034,37 @@ process); about 0.6 s to start from sources; a `fetch` round trip of
 0.4–0.5 ms (0.02 ms in Kiosko's process); a 400×240 picture painted there,
 sent back and drawn of 3–4.5 ms (0.03–0.2 ms in Kiosko's process), off the
 frame's path, since the tile shows the last one meanwhile.
+
+**Sources that read other sources** (`SourceDefinition.sources`) get
+`ctx.sources` in their process too: with each `read`, and in a `watch`,
+where it is read live as in Kiosko's process (what the sources it reads
+bring reaches the process within a second). **Background jobs** run in its
+process, with their `dataDir` and `cacheDir`, the same timeout and the same
+`signal` (aborted at the timeout, when the user turns the job off or Kiosko
+stops); a run that ignores its signal still blocks the next one there.
+
+**A plugin that brings screens** (`devices`, see *Screens from plugins*)
+runs in Kiosko's process, and the Plugins page says so. Its screens get
+every frame and call back into Kiosko's runner (`latest`, `paintNow`,
+`wakeAt`); over IPC every frame would be copied once more on the hottest
+path Kiosko has. And what such a plugin does is what isolation takes away:
+USB or serial hardware (a native addon) or a server on the LAN for a screen
+that pulls (the whole network: Node's permission model has no list of
+hosts). Isolated, it would be let do almost everything. It still has to
+declare its screens, the audit reads its code, and a sandbox keeps its
+hardware and LAN screens off unless allowed.
+
+**Capabilities** it requires (`kiosko.requires` in package.json, or
+`capabilities` in its kiosko-manifest.json) are checked before its process
+is started: a plugin this Kiosko can't run never gets a process.
+
+**In a sandbox** (`kiosko start --sandbox`) an isolated plugin's process
+inherits the sandbox's folders (its home, data, cache and temp are the
+sandbox's), and what it may read besides its own is confined the way a
+file screen's folder is: `~` is the sandbox's home, and a path outside the
+sandbox that it declares or that its options hold (`/var/log/syslog`) is
+granted as the same path under the sandbox's `outside/` folder, never the
+real one.
 
 The audit (below) says before installing what isolation would refuse.
 

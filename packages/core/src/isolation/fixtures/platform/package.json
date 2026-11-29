@@ -1,0 +1,7 @@
+{
+  "name": "kiosko-plugin-plat",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "kiosko": { "plugin": "./index.js", "id": "plat", "requires": ["source-deps", "jobs"] }
+}

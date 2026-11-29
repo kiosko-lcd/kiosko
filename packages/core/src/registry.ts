@@ -32,7 +32,11 @@ export interface LoadedPlugin {
  * import the plugin here, as usual.
  */
 export interface Isolator {
-  load(o: { id: string; folder: string; entry: string; pkg: Record<string, any> }): Promise<{ def: PluginDefinition; host: IsolatedHost } | null>;
+  /**
+   * `{ inProcess }`: it would be isolated, but runs here, and why (`devices`:
+   * it brings screens, see isolation/index.ts); the Plugins page says so.
+   */
+  load(o: { id: string; folder: string; entry: string; pkg: Record<string, any> }): Promise<{ def: PluginDefinition; host: IsolatedHost } | { inProcess: IsolationNote } | null>;
   /** The config changed (language, place, the paths its options hold). */
   configure?(cfg: Config, registry: Registry): void;
   /** What this Node can fence (for the Plugins page). */
@@ -46,6 +50,9 @@ export interface IsolatedHost {
   connect(port: MessagePort): void;
   close(): void;
 }
+
+/** Why a plugin that would run isolated runs in Kiosko's process: `devices`, it brings screens. */
+export type IsolationNote = 'devices';
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -81,6 +88,18 @@ export function findCycle(starts: readonly string[], next: (node: string) => rea
   return null;
 }
 
+/** The capabilities a plugin's kiosko-manifest.json says it requires (read before any of its code runs). */
+function manifestCapabilities(folder: string, pkg: Record<string, any>): string[] {
+  const file = join(folder, typeof pkg.kiosko?.manifest === 'string' ? pkg.kiosko.manifest : 'kiosko-manifest.json');
+  if (!existsSync(file)) return [];
+  try {
+    const m = JSON.parse(readFileSync(file, 'utf8')) as { capabilities?: unknown };
+    return Array.isArray(m.capabilities) ? m.capabilities.filter((c): c is string => typeof c === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export class Registry {
   private plugins = new Map<string, LoadedPlugin>();
   /** Problems found while loading, for the editor's Plugins page. */
@@ -100,6 +119,8 @@ export class Registry {
   isolator: Isolator | null = null;
   /** The isolated ones, by id. */
   private isolated = new Map<string, IsolatedHost>();
+  /** Those the isolator would have isolated but left here, and why (see `Isolator.load`). */
+  private inProcess = new Map<string, IsolationNote>();
 
   /** `code` and `params`: for the editor to say why in the user's language (see `refusalOf`). */
   private refuse(r: { id?: string | undefined; version?: string | undefined; origin: string; reason: string; code?: string; params?: Record<string, string> }): void {
@@ -138,6 +159,7 @@ export class Registry {
     this.modules.delete(id);
     this.isolated.get(id)?.close();
     this.isolated.delete(id);
+    this.inProcess.delete(id);
     return this.plugins.delete(id);
   }
 
@@ -342,10 +364,19 @@ export class Registry {
           return {};
         }
       })();
-      const id = packageMeta(pkg).id ?? origin.split(/[\\/]/).pop()!.replace(/\.m?js$/, '').replace(/^kiosko-plugin-/, '');
+      const meta = packageMeta(pkg);
+      const id = meta.id ?? origin.split(/[\\/]/).pop()!.replace(/\.m?js$/, '').replace(/^kiosko-plugin-/, '');
+      // What it needs (plugin API, system, capabilities: package.json and its manifest) is checked before a process is started for it.
+      const why = refusalOf({ ...meta, capabilities: [...(meta.capabilities ?? []), ...manifestCapabilities(origin, pkg)] });
+      if (why) {
+        this.refuse({ id, version: meta.version, origin, ...why });
+        return undefined;
+      }
       // A plugin that fails in its process is not then run here, unfenced: it isn't loaded.
       const iso = await this.isolator.load({ id, folder: origin, entry, pkg });
-      if (iso) {
+      this.inProcess.delete(id);
+      if (iso && 'inProcess' in iso) this.inProcess.set(id, iso.inProcess);
+      else if (iso) {
         const before = this.plugins.size;
         this.add(iso.def, origin);
         if (this.plugins.size > before) {
@@ -430,6 +461,8 @@ export class Registry {
       enabled,
       /** Running in a process of its own (isolation/): how it is doing and what it is let do. */
       ...(this.isolated.has(def.id) ? { isolation: this.isolated.get(def.id)!.status() } : {}),
+      /** Why it runs in Kiosko's process although it would be isolated (`devices`: it brings screens). */
+      ...(this.inProcess.has(def.id) && !this.isolated.has(def.id) ? { isolationNote: this.inProcess.get(def.id)! } : {}),
       widgets: (def.widgets ?? []).map((w) => ({
         type: `${def.id}/${w.id}`,
         name: L(w.name),

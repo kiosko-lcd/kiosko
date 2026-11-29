@@ -438,6 +438,8 @@ export const de: Dictionary = {
   'iso.help': 'Kiosko führt dieses Plugin in einem eigenen Prozess aus, in dem es nur tun kann, was es angibt: seine eigenen Ordner lesen und das Netzwerk oder Programme nur nutzen, wenn es das sagt.',
   'iso.unavailable': 'Hier kann es nicht isoliert laufen: {why}.',
   'iso.off': 'Es läuft im Prozess von Kiosko, mit deinen Rechten.',
+  'iso.devices': 'Es läuft im Prozess von Kiosko: Es bringt Bildschirme mit, die selbst mit ihrer Hardware oder dem Netzwerk sprechen.',
+  'iso.devicesHelp': 'Ein Plugin, das Bildschirme mitbringt, wird nicht isoliert: Seine Bildschirme bekommen jedes Bild und sprechen mit USB, seriellen Geräten oder dem lokalen Netzwerk, was ein eigener Prozess ohnehin erlauben müsste. Es muss seine Bildschirme angeben, sein Code wird geprüft, und eine Sandbox lässt sie aus, sofern nicht erlaubt.',
   'iso.netFenced': 'Kein Netzwerk',
   'iso.netOpen': 'Netzwerk erlaubt (es gibt es an)',
   'iso.netUnfenced': 'Netzwerk nicht abgeschottet (Node {node} kann es nicht; ab Node 25 schon)',

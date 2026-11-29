@@ -136,6 +136,14 @@ function Isolation({ p }: { p: PluginInfo }) {
   const [busy, setBusy] = useState(false);
   const support = a.isolation;
   if (!support || KIOSKO_DEMO) return null;
+  // It brings screens: those talk to hardware and the LAN themselves, so it runs here (and the sandbox still fences them).
+  if (p.isolationNote === 'devices') {
+    return (
+      <p class="iso-line muted small" title={tr('iso.devicesHelp')}>
+        <Icon name="monitor" size={13} /> {tr('iso.devices')}
+      </p>
+    );
+  }
   if (!support.available) {
     return (
       <p class="iso-line muted small">

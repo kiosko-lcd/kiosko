@@ -436,6 +436,8 @@ export const en = {
   'iso.help': 'Kiosko runs this plugin in a process of its own, where it can do only what it declares: read its own folders, and use the network or run programs only if it says so.',
   'iso.unavailable': 'It can’t run isolated here: {why}.',
   'iso.off': 'It runs in Kiosko’s process, with your rights.',
+  'iso.devices': 'It runs in Kiosko’s process: it brings screens, which talk to their hardware or the network themselves.',
+  'iso.devicesHelp': 'A plugin that brings screens is not isolated: its screens get every frame and talk to USB, serial or the local network, which a process of its own would have to be allowed anyway. It must declare its screens, its code is audited, and a sandbox keeps them off unless allowed.',
   'iso.netFenced': 'No network',
   'iso.netOpen': 'Network allowed (it declares it)',
   'iso.netUnfenced': 'Network not fenced (Node {node} can’t; Node 25 or later can)',

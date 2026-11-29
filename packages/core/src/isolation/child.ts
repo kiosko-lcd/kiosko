@@ -165,8 +165,18 @@ export async function runPluginProcess(): Promise<void> {
     return i;
   };
 
+  const job = (id: string) => {
+    const j = def.jobs?.find((x) => x.id === id);
+    if (!j) throw new Error(`no job ${id}`);
+    return j;
+  };
+
   const controllers = new Map<number, AbortController>();
   const watches = new Map<number, () => void>();
+  /** The `ctx.sources` of each watch, updated in place when Kiosko sends what they read now. */
+  const watchSources = new Map<number, Record<string, unknown>>();
+  /** Jobs running now: one run at a time, even when Kiosko gave up waiting for the last (see jobs.ts). */
+  const jobsRunning = new Set<string>();
   const players = new Map<number, InterludePlayer>();
   let nextPlayer = 0;
 
@@ -200,7 +210,7 @@ export async function runPluginProcess(): Promise<void> {
       const ac = new AbortController();
       controllers.set(id, ac);
       try {
-        const data = await s.read!({ ...base(a.now), options: a.options, signal: ac.signal, intervalMs: a.intervalMs, timeoutMs: a.timeoutMs, ...(a.profile ? { profile: a.profile } : {}) });
+        const data = await s.read!({ ...base(a.now), options: a.options, signal: ac.signal, intervalMs: a.intervalMs, timeoutMs: a.timeoutMs, ...(a.profile ? { profile: a.profile } : {}), ...(a.sources ? { sources: takeAll(a.sources) } : {}) });
         return { ref: keep(data), value: pack(data) };
       } finally {
         controllers.delete(id);
@@ -209,7 +219,9 @@ export async function runPluginProcess(): Promise<void> {
     watch(a) {
       const s = source(a.type);
       const ac = new AbortController();
-      const stop = s.watch!({ ...base(Date.now()), options: a.options, signal: ac.signal, intervalMs: a.intervalMs, timeoutMs: a.timeoutMs, ...(a.profile ? { profile: a.profile } : {}) }, (data) => {
+      const live = a.sources ? takeAll(a.sources) : null;
+      if (live) watchSources.set(a.watch, live);
+      const stop = s.watch!({ ...base(Date.now()), options: a.options, signal: ac.signal, intervalMs: a.intervalMs, timeoutMs: a.timeoutMs, ...(a.profile ? { profile: a.profile } : {}), ...(live ? { sources: live } : {}) }, (data) => {
         try {
           send({ t: 'emit', watch: a.watch, ref: keep(data), value: pack(data) });
         } catch (err) {
@@ -225,7 +237,30 @@ export async function runPluginProcess(): Promise<void> {
     unwatch(a) {
       watches.get(a.watch)?.();
       watches.delete(a.watch);
+      watchSources.delete(a.watch);
       return true;
+    },
+    watchSources(a) {
+      const live = watchSources.get(a.watch);
+      if (!live) return true;
+      const now = takeAll(a.sources);
+      for (const k of Object.keys(live)) if (!(k in now)) delete live[k];
+      Object.assign(live, now);
+      return true;
+    },
+    async job(a, id) {
+      const j = job(a.type);
+      if (jobsRunning.has(a.type)) throw new Error('its last run has not ended yet');
+      const ac = new AbortController();
+      controllers.set(id, ac);
+      jobsRunning.add(a.type);
+      try {
+        const out = await j.run({ ...base(a.now), signal: ac.signal, timeoutMs: a.timeoutMs, ...(a.lastSuccessAt !== undefined ? { lastSuccessAt: a.lastSuccessAt } : {}) });
+        return plain(out);
+      } finally {
+        controllers.delete(id);
+        jobsRunning.delete(a.type);
+      }
     },
     state(a) {
       const w = widget(a.type);
@@ -348,7 +383,7 @@ export async function runPluginProcess(): Promise<void> {
   });
 
   const describe = (): PluginDescriptor => {
-    const { widgets = [], sources = [], interludes = [], ...meta } = def;
+    const { widgets = [], sources = [], interludes = [], jobs = [], ...meta } = def;
     const defaults = (f: unknown) => (f ? sdk.defaultsOf(f as never) : {});
     const demoOf = (fn: () => unknown) => {
       try {
@@ -373,6 +408,7 @@ export async function runPluginProcess(): Promise<void> {
         ...(s.demo ? { demo: demoOf(() => s.demo!({ now: Date.now(), locale: cfg.locale })) } : {}),
       })),
       interludes: interludes.map((i) => ({ plain: plain(i) as Record<string, unknown>, hooks: { skip: !!i.skip } })),
+      jobs: jobs.map((j) => ({ plain: plain(j) as Record<string, unknown> })),
     };
   };
   send({ t: 'ready', descriptor: describe() });
