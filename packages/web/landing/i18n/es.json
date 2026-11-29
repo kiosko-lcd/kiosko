@@ -149,6 +149,7 @@
   "store-perm-exec": "Ejecuta",
   "store-perm-files": "Lee",
   "store-perm-devices": "Usa",
+  "store-perm-sources": "Lee datos de",
   "store-perm-user": "lo que pongas en sus opciones",
   "store-perm-lan": "tu red local",
   "store-perm-none": "No declara nada: ni red, ni programas, ni ficheros, ni dispositivos.",

@@ -50,7 +50,7 @@ export async function loadStore(refresh = false): Promise<void> {
 
 /** This Kiosko, for "does it run here" (the browser demo has no real system: it is not judged). */
 function env(st: StoreState) {
-  return { sdk: st.sdk, platform: OS[st.platform] ? st.platform : 'linux' };
+  return { sdk: st.sdk, platform: OS[st.platform] ? st.platform : 'linux', ...(st.capabilities ? { capabilities: st.capabilities } : {}) };
 }
 
 /** The user's screens as designed (after any turn), for "fits my screens". */
@@ -86,9 +86,11 @@ const what = (v: string) => (v === 'user' ? tr('perm.user') : v === 'lan' ? tr('
 export function problemOf(p: StorePlugin, st: StoreState): string | null {
   const latest = p.releases[0];
   if (installableRelease(p, env(st))) return null;
-  const why = latest && releaseProblem({ sdk: latest.sdk, platforms: latest.platforms ?? p.platforms }, env(st));
+  const why = latest && releaseProblem({ ...latest, platforms: latest.platforms ?? p.platforms }, env(st));
   if (why?.code === 'os') return t('store.cantOs', { os: OS[env(st).platform] ?? env(st).platform });
   if (why?.code === 'sdk') return t('store.cantSdk', { range: why.range });
+  // "Needs Kiosko 0.2.17 or later": what it asks for that this Kiosko lacks (see the SDK's capabilities).
+  if (why?.code === 'capabilities') return why.kiosko ? t('store.cantKiosko', { v: why.kiosko }) : t('store.cantCapabilities', { missing: list(why.missing) });
   return tr('store.noRelease');
 }
 

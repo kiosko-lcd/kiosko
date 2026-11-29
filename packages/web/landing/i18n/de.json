@@ -149,6 +149,7 @@
   "store-perm-exec": "Führt aus",
   "store-perm-files": "Liest",
   "store-perm-devices": "Spricht mit",
+  "store-perm-sources": "Liest Daten von",
   "store-perm-user": "was du in seinen Optionen einträgst",
   "store-perm-lan": "dein lokales Netz",
   "store-perm-none": "Es gibt nichts an: kein Netz, keine Programme, Dateien oder Geräte.",

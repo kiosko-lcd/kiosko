@@ -325,6 +325,17 @@ select.input { cursor: pointer; }
 .perm-chip .icon { color: var(--accent-2); margin-right: 2px; }
 .plugin-needs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
 .plugin-needs > .icon { color: var(--warn, #f59e0b); }
+.plugin-jobs { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); }
+.plugin-jobs-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.plugin-jobs-head .icon { color: var(--accent-2); }
+.plugin-jobs > p { margin: 0; }
+.job-row { display: flex; flex-direction: column; gap: 3px; padding-top: 8px; border-top: 1px solid var(--line-2); }
+.job-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.job-line { display: flex; align-items: baseline; gap: 6px; color: var(--text-2); }
+.job-line .dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); transform: translateY(-1px); }
+.job-line.ok .dot { background: var(--ok); }
+.job-line.bad .dot { background: var(--bad); }
+.warn-text { color: var(--warn, #f59e0b); }
 .plugin-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: auto; }
 .card.refused .refused-item { padding: 6px 0; border-top: 1px solid var(--line); }
 .card.refused .refused-item:first-of-type { border-top: 0; }

@@ -272,7 +272,18 @@ export const api: typeof httpApi = {
     const disabled = new Set(cfg.plugins.disabled);
     if (enabled) disabled.delete(id);
     else disabled.add(id);
-    cfg.plugins = { disabled: [...disabled] };
+    cfg.plugins = { ...cfg.plugins, disabled: [...disabled] };
+    await save(cfg, null);
+    return state();
+  },
+  // The demo runs no jobs (nor reads anything): the switch is only kept, as it would be.
+  async setJobEnabled(type: string, enabled: boolean) {
+    await start();
+    const cfg = JSON.parse(JSON.stringify(current!.config)) as Config;
+    const jobs = { ...(cfg.plugins.jobs ?? {}) };
+    if (enabled) jobs[type] = true;
+    else delete jobs[type];
+    cfg.plugins = { disabled: cfg.plugins.disabled, ...(Object.keys(jobs).length ? { jobs } : {}) };
     await save(cfg, null);
     return state();
   },

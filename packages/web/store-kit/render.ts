@@ -51,6 +51,7 @@ export const PERMS = [
   ['exec', 'square-terminal'],
   ['files', 'folder-open'],
   ['devices', 'usb'],
+  ['sources', 'git-merge'],
 ] as const;
 export type PermKey = (typeof PERMS)[number][0];
 
