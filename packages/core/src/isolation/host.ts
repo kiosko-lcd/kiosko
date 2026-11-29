@@ -1,0 +1,388 @@
+/**
+ * An isolated plugin seen from Kiosko: its process (child.ts), started with
+ * Node's permission model (support.ts), and the requests to it.
+ *
+ * - It is started again when it stops on its own (a crash, the memory cap),
+ *   after 1 s, then 2, 4… up to a minute between tries; a minute running
+ *   well starts the count again. Its watches are set up again.
+ * - Its memory is capped: V8's heap by `--max-old-space-size`, and the whole
+ *   process by its resident size, checked every 2 s (it is stopped, and
+ *   started again, when it goes over).
+ * - `close` stops it (the plugin unloaded, Kiosko stopping). It also ends on
+ *   its own when Kiosko does, however Kiosko ends: its IPC channel closes.
+ * - It gets only the environment variables of the system (HOME, PATH,
+ *   LANG…) and those its permissions name (`env`), not the user's tokens.
+ */
+import { fork, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync } from 'node:fs';
+import type { MessagePort } from 'node:worker_threads';
+import type { Permissions } from '@kiosko/sdk';
+import { permissionArgs, type IsolationDirs, type IsolationGrant, type IsolationSupport } from './support.ts';
+import type { Caller, Calls, ContextConfig, FromProcess, Op, PluginDescriptor, ToProcess } from './protocol.ts';
+
+/** The default entry of a plugin's process: core's own (compiled or not). */
+export function defaultProcessEntry(): URL {
+  return ['./process-main.js', './process-main.ts'].map((f) => new URL(f, import.meta.url)).find((u) => existsSync(u)) ?? new URL('./process-main.ts', import.meta.url);
+}
+
+export interface HostOptions {
+  id: string;
+  /** The plugin's folder and its entry file. */
+  folder: string;
+  entry: string;
+  /** What it declares before its code runs (its kiosko-manifest.json); its definition's, once it has run, win. */
+  permissions?: Permissions;
+  dirs: Omit<IsolationDirs, 'plugin'>;
+  support: IsolationSupport;
+  cfg: ContextConfig;
+  /** The process' entry (see `defaultProcessEntry`). */
+  processEntry?: URL;
+  /** The cap of its memory, in MB (V8's heap gets three quarters). Default 256. */
+  memoryMb?: number;
+  /** The environment to pick its variables from. Default: Kiosko's. */
+  env?: NodeJS.ProcessEnv;
+  /** Its home folder, for `~` in what it declares. Default: the user's. */
+  home?: string;
+  log?: (message: string) => void;
+  /** Called when its process is started again (crash, memory): what a stand-in caches is stale. */
+  onRestart?: () => void;
+  /** First wait before starting it again, in ms (tests shorten it). Default 1000. */
+  backoffMs?: number;
+}
+
+export type IsolationState = 'starting' | 'running' | 'restarting' | 'failed' | 'closed';
+
+export interface IsolationStatus {
+  state: IsolationState;
+  pid: number | null;
+  /** Resident memory and V8 heap, in bytes, as it last said. */
+  rss: number;
+  heap: number;
+  restarts: number;
+  lastError: string | null;
+  grant: IsolationGrant | null;
+  /** When its current process started (epoch ms). */
+  since: number | null;
+}
+
+/** System variables every process may see: where home is, the search path, the language, the temp folder. */
+const SYSTEM_ENV = /^(MALLOC_[A-Z_]+|GLIBC_TUNABLES|KIOSKO_MALLOC|HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|PATH|Path|PATHEXT|ComSpec|COMSPEC|SystemRoot|SYSTEMROOT|windir|WINDIR|SystemDrive|ProgramFiles|ProgramFiles\(x86\)|ProgramData|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|USER|USERNAME|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z]+|TZ|TERM|DISPLAY|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|XDG_[A-Z_]+|NODE_ENV|NO_COLOR|FORCE_COLOR|KIOSKO_HOME|KIOSKO_QUIET|KIOSKO_SANDBOX[A-Z_]*)$/;
+
+/** The variables its process gets: the system's and the ones it declares. */
+export function environmentFor(perms: Permissions | undefined, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const named = new Set(perms?.env ?? []);
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && (SYSTEM_ENV.test(k) || named.has(k))) out[k] = v;
+  return out;
+}
+
+/** Node flags of Kiosko's own that its children need too (how to load TypeScript sources in development). */
+function inheritedFlags(): string[] {
+  return process.execArgv.filter((a) => /^--(conditions|experimental-strip-types|experimental-transform-types|no-experimental-strip-types|experimental-default-type)(=|$)/.test(a) || a === '-C');
+}
+
+/** Every process started here, to stop them all when Kiosko exits. */
+const running = new Set<ChildProcess>();
+let exitHooked = false;
+function track(c: ChildProcess): void {
+  running.add(c);
+  c.once('exit', () => running.delete(c));
+  if (exitHooked) return;
+  exitHooked = true;
+  process.once('exit', () => {
+    for (const p of running) p.kill('SIGKILL');
+  });
+}
+
+interface Pending {
+  resolve: (v: unknown) => void;
+  reject: (e: Error) => void;
+  timer: NodeJS.Timeout | null;
+}
+
+export class IsolatedPlugin implements Caller {
+  readonly id: string;
+  private o: HostOptions;
+  private child: ChildProcess | null = null;
+  private pending = new Map<number, Pending>();
+  private nextId = 0;
+  private emits = new Map<number, (ref: number, value: unknown) => void>();
+  /** Watches to set up again when the process is started again. */
+  private watches = new Map<number, Calls['watch']['args']>();
+  private st: IsolationStatus = { state: 'starting', pid: null, rss: 0, heap: 0, restarts: 0, lastError: null, grant: null, since: null };
+  private failures = 0;
+  private timer: NodeJS.Timeout | null = null;
+  private ready: Promise<PluginDescriptor> | null = null;
+  private permissions: Permissions | undefined;
+  descriptor: PluginDescriptor | null = null;
+  private ports = new Set<MessagePort>();
+
+  constructor(o: HostOptions) {
+    this.o = o;
+    this.id = o.id;
+    this.permissions = o.permissions;
+  }
+
+  status(): IsolationStatus {
+    return { ...this.st, ...(this.st.grant ? { grant: { ...this.st.grant } } : {}) };
+  }
+
+  private log(m: string): void {
+    this.o.log?.(m);
+  }
+
+  /** Starts it (once) and waits for its description. Rejects when its code doesn't load. */
+  start(): Promise<PluginDescriptor> {
+    this.ready ??= this.spawn().then(async (d) => {
+      // It declares more than its manifest said: start it again with that.
+      const declared = d.meta.permissions ?? {};
+      if (JSON.stringify(declared) !== JSON.stringify(this.permissions ?? {})) {
+        this.permissions = declared;
+        this.kill();
+        return this.spawn();
+      }
+      return d;
+    });
+    return this.ready;
+  }
+
+  private spawn(): Promise<PluginDescriptor> {
+    // Its folders exist before it starts: what is granted is a folder, and all that is in it.
+    for (const d of [this.o.dirs.data, this.o.dirs.cache]) {
+      if (!d) continue;
+      try {
+        mkdirSync(d, { recursive: true });
+      } catch {
+        /* read-only: it will say */
+      }
+    }
+    const { args, grant } = permissionArgs(this.permissions, { plugin: this.o.folder, ...this.o.dirs }, this.o.support, this.o.home ? { home: this.o.home } : {});
+    const heapMb = Math.max(32, Math.round((this.o.memoryMb ?? 256) * 0.75));
+    const entry = this.o.processEntry ?? defaultProcessEntry();
+    const execArgv = [...inheritedFlags(), ...args, `--max-old-space-size=${heapMb}`, '--disable-warning=SecurityWarning', '--disable-warning=ExperimentalWarning'];
+    const child = fork(entry, [], { execArgv, serialization: 'advanced', stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: environmentFor(this.permissions, this.o.env ?? process.env) });
+    track(child);
+    this.child = child;
+    this.st = { ...this.st, state: 'starting', pid: child.pid ?? null, grant, since: Date.now(), rss: 0, heap: 0 };
+    const lines = (d: Buffer) => {
+      for (const l of d.toString('utf8').split('\n')) if (l.trim()) this.log(l.trimEnd());
+    };
+    child.stdout?.on('data', lines);
+    child.stderr?.on('data', lines);
+    return new Promise<PluginDescriptor>((resolve, reject) => {
+      let settled = false;
+      child.on('message', (m: FromProcess) => {
+        if (child !== this.child) return;
+        switch (m.t) {
+          case 'ready':
+            this.descriptor = m.descriptor;
+            this.st.state = 'running';
+            if (!settled) {
+              settled = true;
+              resolve(m.descriptor);
+            }
+            // Watches of the process before: set up again.
+            for (const w of this.watches.values()) void this.call('watch', w).catch((err: Error) => this.log(`watch ${w.type} again: ${err.message}`));
+            return;
+          case 'failed':
+            this.st.lastError = m.error;
+            if (!settled) {
+              settled = true;
+              reject(new Error(m.error));
+            }
+            return;
+          case 'reply': {
+            const p = this.pending.get(m.id);
+            if (!p) return;
+            this.pending.delete(m.id);
+            if (p.timer) clearTimeout(p.timer);
+            if (m.ok) p.resolve(m.value);
+            else p.reject(Object.assign(new Error(m.error), m.code ? { code: m.code } : {}));
+            return;
+          }
+          case 'emit':
+            this.emits.get(m.watch)?.(m.ref, m.value);
+            return;
+          case 'log':
+            this.log(m.message);
+            return;
+          case 'mem': {
+            this.st.rss = m.rss;
+            this.st.heap = m.heap;
+            const cap = (this.o.memoryMb ?? 256) * 1024 * 1024;
+            if (m.rss > cap) {
+              this.st.lastError = `it used ${Math.round(m.rss / 1048576)} MB, over its cap of ${this.o.memoryMb ?? 256} MB`;
+              this.log(`stopped: ${this.st.lastError}`);
+              child.kill('SIGKILL');
+            }
+            return;
+          }
+        }
+      });
+      child.on('exit', (code, signal) => {
+        if (child !== this.child) return;
+        this.child = null;
+        const why = this.st.lastError && this.st.state !== 'running' ? this.st.lastError : `its process stopped (${signal ?? `exit code ${code}`})`;
+        for (const [, p] of this.pending) {
+          if (p.timer) clearTimeout(p.timer);
+          p.reject(new Error(why));
+        }
+        this.pending.clear();
+        if (!settled) {
+          settled = true;
+          reject(new Error(this.st.lastError ?? why));
+        }
+        if (this.st.state === 'closed') return;
+        this.st.lastError = this.st.lastError ?? why;
+        this.log(why);
+        this.restartLater();
+      });
+      child.on('error', (err) => this.log(`its process: ${err.message}`));
+      const init: ToProcess = { t: 'init', init: { id: this.id, entry: this.o.entry, dataDir: this.o.dirs.data, cacheDir: this.o.dirs.cache ?? this.o.dirs.data, cfg: this.o.cfg, native: grant.native, refBase: Date.now() * 1000 } };
+      child.send(init);
+    });
+  }
+
+  private restartLater(): void {
+    const ranMs = this.st.since ? Date.now() - this.st.since : 0;
+    if (ranMs > 60_000) this.failures = 0;
+    const wait = Math.min(60_000, (this.o.backoffMs ?? 1000) * 2 ** this.failures);
+    this.failures++;
+    this.st.state = 'restarting';
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      if (this.st.state === 'closed') return;
+      this.st.restarts++;
+      this.st.lastError = null;
+      this.spawn().then(
+        () => this.o.onRestart?.(),
+        (err: Error) => {
+          this.st.lastError = err.message;
+          // Its code doesn't load any more: it stays down, the reason on the Plugins page.
+          if (this.st.state !== 'closed' && !this.child) this.st.state = 'failed';
+        },
+      );
+    }, wait);
+    this.timer.unref?.();
+  }
+
+  call<K extends Op>(op: K, args: Calls[K]['args'], o: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<Calls[K]['result']> {
+    const child = this.child;
+    if (!child || !child.connected || this.st.state !== 'running') return Promise.reject(new Error(`${this.id} is ${this.st.state === 'restarting' ? 'being started again' : this.st.state}${this.st.lastError ? ` (${this.st.lastError})` : ''}`));
+    if (op === 'watch') this.watches.set((args as Calls['watch']['args']).watch, args as Calls['watch']['args']);
+    if (op === 'unwatch') this.watches.delete((args as Calls['unwatch']['args']).watch);
+    const id = ++this.nextId;
+    return new Promise((resolve, reject) => {
+      const timeoutMs = o.timeoutMs ?? 30_000;
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`${this.id}: no answer to ${op} in ${Math.round(timeoutMs / 1000)} s`));
+      }, timeoutMs);
+      timer.unref?.();
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+      if (o.signal) {
+        if (o.signal.aborted) {
+          clearTimeout(timer);
+          this.pending.delete(id);
+          return reject(o.signal.reason instanceof Error ? o.signal.reason : new Error('aborted'));
+        }
+        o.signal.addEventListener('abort', () => {
+          if (this.child === child && child.connected) child.send({ t: 'abort', id } satisfies ToProcess);
+        }, { once: true });
+      }
+      child.send({ t: 'call', id, op, args } satisfies ToProcess);
+    });
+  }
+
+  onEmit(watch: number, fn: (ref: number, value: unknown) => void): () => void {
+    this.emits.set(watch, fn);
+    return () => this.emits.delete(watch);
+  }
+
+  /** Answers a screen's thread's stand-in over `port` (see stub.ts `portCaller`). */
+  connect(port: MessagePort): void {
+    this.ports.add(port);
+    const aborts = new Map<number, AbortController>();
+    port.on('message', (m: { id: number; op?: Op; args?: unknown; abort?: boolean; timeoutMs?: number }) => {
+      if (m.abort) {
+        aborts.get(m.id)?.abort();
+        return;
+      }
+      const ac = new AbortController();
+      aborts.set(m.id, ac);
+      this.call(m.op!, m.args as never, { signal: ac.signal, ...(m.timeoutMs ? { timeoutMs: m.timeoutMs } : {}) }).then(
+        (value) => port.postMessage({ id: m.id, ok: true, value }),
+        (err: Error & { code?: string }) => port.postMessage({ id: m.id, ok: false, error: err.message, ...(err.code ? { code: err.code } : {}) }),
+      ).finally(() => aborts.delete(m.id));
+    });
+    port.on('close', () => this.ports.delete(port));
+  }
+
+  /** Tells its process of a new language, place or working week. */
+  setConfig(cfg: ContextConfig): void {
+    this.o = { ...this.o, cfg };
+    if (this.st.state === 'running') void this.call('config', { cfg }).catch(() => undefined);
+  }
+
+  private kill(): void {
+    const c = this.child;
+    this.child = null;
+    for (const [, p] of this.pending) {
+      if (p.timer) clearTimeout(p.timer);
+      p.reject(new Error(`${this.id} is being started again`));
+    }
+    this.pending.clear();
+    if (c && c.exitCode === null) c.kill('SIGKILL');
+  }
+
+  /** Starts its process again now, with what it is let do now (not a failure: no wait). */
+  private respawn(): void {
+    if (this.st.state === 'closed' || this.st.state === 'failed') return;
+    this.kill();
+    this.spawn().then(
+      () => this.o.onRestart?.(),
+      (err: Error) => {
+        this.st.lastError = err.message;
+      },
+    );
+  }
+
+  /** The paths its options hold (`files: ["user"]`): it is started again when they change. */
+  setUserPaths(list: string[]): void {
+    const now = this.o.dirs.userPaths ?? [];
+    if (JSON.stringify(now) === JSON.stringify(list)) return;
+    this.o = { ...this.o, dirs: { ...this.o.dirs, userPaths: list } };
+    if (this.child) this.respawn();
+  }
+
+  private closers: (() => void)[] = [];
+  /** Called once it is closed. */
+  onClose(fn: () => void): void {
+    this.closers.push(fn);
+  }
+
+  /** Stops its process for good. */
+  close(): void {
+    if (this.st.state === 'closed') return;
+    this.st.state = 'closed';
+    for (const fn of this.closers.splice(0)) fn();
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    for (const [, p] of this.pending) {
+      if (p.timer) clearTimeout(p.timer);
+      p.reject(new Error(`${this.id} was unloaded`));
+    }
+    this.pending.clear();
+    for (const port of this.ports) port.close();
+    this.ports.clear();
+    const c = this.child;
+    this.child = null;
+    if (c && c.exitCode === null) {
+      // Asked first; killed if it doesn't go.
+      if (c.connected) c.disconnect();
+      const t = setTimeout(() => c.exitCode === null && c.kill('SIGKILL'), 1000);
+      t.unref?.();
+      c.once('exit', () => clearTimeout(t));
+    }
+  }
+}

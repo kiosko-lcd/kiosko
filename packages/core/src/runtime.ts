@@ -309,6 +309,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   /** Applies a new config: screens added, removed or changed; data kept where possible. */
   apply(config: Config): void {
     this.config = config;
+    // Isolated plugins' processes: the new language and place, and the paths their options hold now.
+    this.registry.isolator?.configure?.(config, this.registry);
     this.alertsDirty = true;
     this.contextDirty = true;
     this.registry.setDisabled(config.plugins.disabled);
@@ -414,6 +416,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     for (const r of this.runners.values()) r.close();
     this.hub.stop();
     this.fetches.stop();
+    // The isolated plugins' processes go with it.
+    this.registry.close();
   }
 
   lastFrame(screenId: string): FrameInfo | null {

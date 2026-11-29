@@ -29,7 +29,7 @@ export function normalize(raw: unknown): Config {
     sources: c.sources ?? {},
     // Only when there are any: a config without profiles stays as it was.
     ...(profiles ? { sourceProfiles: profiles } : {}),
-    plugins: { disabled: c.plugins?.disabled ?? [] },
+    plugins: { disabled: c.plugins?.disabled ?? [], ...(isolateOf(c.plugins?.isolate) ? { isolate: isolateOf(c.plugins?.isolate)! } : {}) },
     server: { ...DEFAULT_CONFIG.server, ...(c.server ?? {}) },
     ...(c.homeassistant && typeof c.homeassistant === 'object' ? { homeassistant: normalizeHa(c.homeassistant) } : {}),
     ...(c.networkScreens && typeof c.networkScreens === 'object' ? { networkScreens: normalizeNet(c.networkScreens) } : {}),
@@ -171,4 +171,11 @@ export function normalizeAlerts(raw: unknown): { alerts?: ScreenAlerts } {
   const quiet = q && typeof q === 'object' && HHMM.test(String(q.start)) && HHMM.test(String(q.end)) && q.start !== q.end ? { start: q.start, end: q.end } : undefined;
   if (minLevel === 'info' && !quiet) return {};
   return { alerts: { minLevel, ...(quiet ? { quiet } : {}) } };
+}
+
+/** `plugins.isolate`, booleans by plugin id only; missing when it says nothing. */
+function isolateOf(v: unknown): Record<string, boolean> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, x]) => /^[a-z0-9][a-z0-9-]*$/.test(k) && typeof x === 'boolean')) as Record<string, boolean>;
+  return Object.keys(out).length ? out : null;
 }

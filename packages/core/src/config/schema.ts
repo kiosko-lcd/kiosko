@@ -243,7 +243,10 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
         type: 'object',
         additionalProperties: false,
         default: DEFAULT_CONFIG.plugins,
-        properties: { disabled: { type: 'array', items: { type: 'string' }, uniqueItems: true, default: [], description: `Ids of installed plugins that are switched off: ${plugins.map((p) => p.id).join(', ')}.` } },
+        properties: {
+          disabled: { type: 'array', items: { type: 'string' }, uniqueItems: true, default: [], description: `Ids of installed plugins that are switched off: ${plugins.map((p) => p.id).join(', ')}.` },
+          isolate: { type: 'object', additionalProperties: { type: 'boolean' }, description: 'Whether each third-party plugin runs in a process of its own, fenced by what it declares, by id. Missing: on where Node can do it; Kiosko\'s own plugins always run in its process.' },
+        },
       },
       screens: { type: 'array', items: { $ref: '#/$defs/screen' }, default: [], description: 'One per physical panel (or a virtual one, shown only in the editor).' },
       server: {
