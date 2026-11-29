@@ -54,7 +54,7 @@ export default definePlugin({
 | Field | |
 |---|---|
 | `sdk` | The plugin API range it works with, as npm writes ranges. A Kiosko outside it doesn't load the plugin and says why. Put the same in package.json (`"kiosko": { "sdk": "^0.2.0" }`): that one is read **before** the plugin's code runs. |
-| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…). A promise, not yet a fence: plugins run with the user's rights. Keep it honest. |
+| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…; `native` for a native addon of its own), `env` (environment variables it reads besides the system's own `HOME`, `PATH`…: `GITHUB_TOKEN`). A promise, and checked: `kiosko plugins audit` reads the built code without running it and says what it uses undeclared (the store and the Plugins page show it), and a third-party plugin run isolated can do only what it declares (see "Isolation" below). Keep it honest. |
 | `requires`, `optional` | Types of other plugins (`plugin/source`). The editor says what `requires` is missing and offers to install it. |
 | `platforms` | Operating systems it works on (`linux`, `darwin`, `win32`); omitted, all. npm's `os` in package.json says the same before running. |
 | `languages` | The languages its texts come in, as BCP 47 tags, English first: `['en', 'es', 'zh-Hant', 'zh-Hans']`. Chinese by script: `zh-Hant` (Taiwan, Hong Kong) and `zh-Hans` (mainland China), never a bare `zh`. Every text then comes in all of them: the linter names the ones that don't, and the ones in a language it doesn't list. `kiosko plugins check` paints every widget in each. Put the same in package.json (`"kiosko": { "languages": [...] }`), so a catalogue knows without running it. Omitted, the ones its texts use. |
@@ -692,8 +692,32 @@ assert.deepEqual(checkPlugin(plugin), []);                     // every widget, 
 `kiosko plugins check [folder]` runs the same painting check plus the
 conventions of this guide (option names and units, threshold pairs, risks,
 languages missing from texts, demos, sizes, what it uses from other plugins)
-and exits with an error when something throws. `createBaseContext({ now,
-locale })` builds the host-independent part of a context for other unit tests.
+and exits with an error when something throws. It also runs the audit.
+`createBaseContext({ now, locale })` builds the host-independent part of a
+context for other unit tests.
+
+### The audit
+
+`kiosko plugins audit <folder|package|file.tgz>` reads a plugin's published
+code (its bundle and any runtime dependency installed beside it; never its
+sources, docs or dev tools) without running it, and reports what it can do
+against what its `permissions` declare: the network (`fetch`, `node:http`,
+`net`, `tls`, `dgram`, `WebSocket`, undici, the SDK's `createHttp`), child
+processes, files outside its own folders (fixed paths and the home folder),
+code made from text (`eval`, `new Function`, `import()` of a computed name),
+environment variables (`process.env.X`) and native addons. A bundle carries
+whole libraries whose code paths are mostly never taken, so each finding says
+how sure it is: `high` (the plugin's own code), `medium` (a bundled library,
+marked `// node_modules/<package>/…` by esbuild, or a bundle without marks)
+and `low` (only mentioned). Only `high` and `medium` findings of something
+undeclared are warnings, and the command exits with 1 when there is one.
+Not counted: a widget's own `fetch` hook, `demo` data, option defaults and
+placeholders of options marked `risk: "path"`, texts that mention a path,
+`/dev/null` and the like. A bundled library known to mention a capability it
+never uses is listed, with why, in `AUDIT_ALLOWLIST` (core's
+plugin-audit.ts). The store's index audits every release and flags what is
+used undeclared; the Plugins page shows the result on third-party plugins.
+`--all` lists every place found, `--json` the whole report.
 
 While Kiosko runs: `kiosko plugins dev [folder]` links your checkout and
 reloads it on every build, without restarting. The Plugins page lists load

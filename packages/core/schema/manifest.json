@@ -158,7 +158,8 @@
         "network": { "type": "array", "items": { "type": "string" } },
         "exec": { "type": "array", "items": { "type": "string" } },
         "files": { "type": "array", "items": { "type": "string" } },
-        "devices": { "type": "array", "items": { "type": "string" } }
+        "devices": { "type": "array", "items": { "type": "string" } },
+        "env": { "type": "array", "items": { "type": "string" } }
       },
       "additionalProperties": false
     },
