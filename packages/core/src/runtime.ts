@@ -20,12 +20,14 @@ import { ContextEngine, matchingPages, needsApps, ruleSources, type ContextEnv, 
 import { parseSourceKey, resolveSourceKey, sourceKeysOf } from './config/profiles.ts';
 import { backgroundSources } from './config/sources.ts';
 import { FetchHost, SourceHub } from './data.ts';
-import { ledFor, openDevice, type Device, type DeviceStatus } from './devices.ts';
+import { builtinDefinition, ledFor, openDevice, openPluginDevice, type Device, type DeviceStatus } from './devices.ts';
+import { isPluginDriver, outputFor, screenTheme } from './device-plugins.ts';
+import { pluginOf } from './plugin-meta.ts';
 import { ProcessWatch, systemProcesses, type ProcessLister } from './processes.ts';
 import { posixTz } from './remote/tz.ts';
 import { BrowserHub } from './browser/hub.ts';
 import { dimFor } from './remote/backlight.ts';
-import { resolveLocale, type LogFn } from './env.ts';
+import { baseContext, resolveLocale, type LogFn } from './env.ts';
 import type { Registry } from './registry.ts';
 import { PLAY_IDLE_MS, ScreenRunner, TICK_MS, type FrameInfo, type Runner, type RunnerHost } from './screen-runner.ts';
 import { planThreads, threadsMode, type ThreadWhy } from './threads/plan.ts';
@@ -238,6 +240,14 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     this.refreshWanted();
   }
   openDevice(screen: Screen, log: (m: string) => void): Device {
+    const driver = screen.device.driver;
+    if (isPluginDriver(driver)) {
+      // A screen a plugin brings (device-plugins.ts), with the plugin's own context (its folders, the language).
+      const def = this.registry.device(driver);
+      const plugin = pluginOf(driver);
+      const found = def ? { def, permissions: this.registry.plugin(plugin)?.def.permissions ?? {} } : undefined;
+      return openPluginDevice(screen, found, log, { base: () => baseContext(this.config, plugin, this.log, Date.now()) });
+    }
     return openDevice(screen.device, log, screen.rotate, { settings: () => ({ lang: resolveLocale(this.config).slice(0, 5), tz: posixTz() }), browsers: this.browsers });
   }
 
@@ -301,6 +311,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     const retry = this.threadless.size > 0;
     this.threadless.clear();
     for (const r of this.runners.values()) r.invalidate();
+    // Screens those plugins bring: opened again with the new code (or as missing, if it went).
+    for (const r of this.runners.values()) if (isPluginDriver(r.screen.device.driver) && ids.includes(pluginOf(r.screen.device.driver))) r.reopenDevice();
     if (retry) this.placeRunners();
     this.refreshWanted();
     this.emit('config', this.config);
@@ -344,12 +356,18 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     for (const s of this.config.screens) {
       const choice = plan.get(s.id)!;
       // Threads only once started: a config applied before that (tests, the CLI's one-offs) starts nothing.
-      const thread = choice.thread && !this.threadless.has(s.id) && this.timer !== null;
+      // A screen that asks for its picture (pull) paints now and then, when it is due: on this thread.
+      const thread = choice.thread && !this.threadless.has(s.id) && this.timer !== null && !this.pulls(s);
       this.threadWhy.set(s.id, choice.why);
       const r = this.runners.get(s.id);
       if (r && r instanceof ThreadRunner === thread) continue;
       this.runners.set(s.id, this.makeRunner(s, thread, r));
     }
+  }
+
+  /** Whether a screen's device asks for its picture (a plugin's pull device). */
+  private pulls(s: Screen): boolean {
+    return isPluginDriver(s.device.driver) && outputFor(s, (d) => this.registry.device(d) ?? builtinDefinition(d)).pull;
   }
 
   /** A runner for `s` here or in a thread; `old`: the one it replaces, whose panel it keeps (and state). */
@@ -721,7 +739,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
       cfg: this.config,
       screen,
       page,
-      theme: this.theme(),
+      // As the screen shows it: an e-ink screen's preview in its ink theme.
+      theme: screenTheme(screen, outputFor(screen, (d) => this.registry.device(d) ?? builtinDefinition(d)), this.theme()),
       registry: this.registry,
       now: o.now ?? Date.now(),
       working: this.working(o.now ?? Date.now()),

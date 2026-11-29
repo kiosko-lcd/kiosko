@@ -14,6 +14,8 @@ export interface Permissions {
   exec?: string[];
   files?: string[];
   devices?: string[];
+  /** The kinds of screen it brings (its devices' ids). */
+  screens?: string[];
 }
 
 /** A text by language tag; `en` is always there. */
@@ -71,6 +73,18 @@ export interface StoreWidget {
   shotSize?: { w: number; h: number };
 }
 
+/** A kind of screen a plugin brings, for the store. */
+export interface StoreScreen {
+  type: string;
+  name: Texts;
+  description?: Texts;
+  icon?: string;
+  /** `rgb`, `gray` (with its levels), `mono` or `palette` (with its colours). */
+  color?: { kind: 'rgb' | 'gray' | 'mono' | 'palette'; levels?: number; colors?: string[] };
+  /** It asks for its picture when it wakes (battery e-ink), rather than being sent frames. */
+  pull?: boolean;
+}
+
 export interface StorePlugin {
   id: string;
   package: string;
@@ -105,6 +119,8 @@ export interface StorePlugin {
   resources?: { memoryMb?: number; cpu?: 'low' | 'medium' | 'high' };
   widgets: StoreWidget[];
   interludes: { type: string; name: Texts; description?: Texts; icon?: string; poster?: string; video?: string }[];
+  /** The kinds of screen it brings (e-ink boards, USB panels), with what they show. Missing: none. */
+  screens?: StoreScreen[];
   /** A picture for its card when it has no widget pictures (an interlude's poster, its docs/), from the site's root. */
   cover?: string;
   templates: { id: string; name: Texts; layouts: ('wide' | 'square' | 'tall')[] }[];

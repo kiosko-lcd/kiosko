@@ -10,7 +10,7 @@ import { acceptsProfiles } from './config/profiles.ts';
 import { canRunInBackground, sourceOptionsField, sourceTiming } from './config/sources.ts';
 import { declaredLanguages, fullType, incompatibility, packageMeta, pluginOf } from './plugin-meta.ts';
 import { installSdkResolver } from './sdk-resolver.ts';
-import { localize, toJsonSchema, type Choice, type InterludeDefinition, type PluginDefinition, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
+import { capabilitiesOf, defaultsOf, localize, toJsonSchema, type Choice, type DeviceDefinition, type InterludeDefinition, type PluginDefinition, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
 
 export interface LoadedPlugin {
   def: PluginDefinition;
@@ -54,6 +54,12 @@ export class Registry {
     if (this.plugins.has(def.id)) {
       this.problems.push({ origin, message: `plugin "${def.id}" already loaded from ${this.plugins.get(def.id)!.origin}` });
       return;
+    }
+    // A screen it brings must be declared: whoever installs it sees that it drives their screens.
+    const declared = new Set(def.permissions?.screens ?? []);
+    for (const d of def.devices ?? []) {
+      if (!d || typeof d.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(d.id)) this.problems.push({ origin, message: `"${def.id}" has a device with an invalid id ${JSON.stringify(d?.id)}: left out` });
+      else if (!declared.has(d.id)) this.problems.push({ origin, message: `"${def.id}" brings the screen "${d.id}" without declaring it in permissions.screens: left out` });
     }
     this.plugins.set(def.id, { def, origin, enabled: true });
     if (module) this.modules.set(def.id, module);
@@ -154,7 +160,7 @@ export class Registry {
     return this.plugins.get(id);
   }
 
-  private find<K extends 'widgets' | 'sources' | 'interludes'>(kind: K, type: string): NonNullable<PluginDefinition[K]>[number] | undefined {
+  private find<K extends 'widgets' | 'sources' | 'interludes' | 'devices'>(kind: K, type: string): NonNullable<PluginDefinition[K]>[number] | undefined {
     const [pid, id] = type.split('/');
     const p = pid ? this.plugins.get(pid) : undefined;
     if (!p || !p.enabled) return undefined;
@@ -169,6 +175,12 @@ export class Registry {
   }
   interlude(type: string): InterludeDefinition<any> | undefined {
     return this.find('interludes', type);
+  }
+  /** A screen a plugin brings (`plugin/device`), if it declares it in `permissions.screens`. */
+  device(type: string): DeviceDefinition<any> | undefined {
+    const d = this.find('devices', type);
+    const p = this.plugins.get(type.split('/')[0] ?? '');
+    return d && p?.def.permissions?.screens?.includes(d.id) ? d : undefined;
   }
 
   /**
@@ -329,6 +341,18 @@ export class Registry {
         return { type: `${def.id}/${s.id}`, name: L(s.name), description: L(s.description), options: field ? toJsonSchema(field) : null, intervalMs: s.read ? sourceTiming(s).intervalMs : null, polled: !!s.read, background: canRunInBackground(s), profiles: acceptsProfiles(s) };
       }),
       interludes: (def.interludes ?? []).map((i) => ({ type: `${def.id}/${i.id}`, name: L(i.name), description: L(i.description), icon: i.icon, fps: i.fps, input: !!i.input, options: i.options ? toJsonSchema(i.options) : null })),
+      /** The screens it brings (declared ones only), with what they show by default. */
+      devices: (def.devices ?? [])
+        .filter((d) => def.permissions?.screens?.includes(d?.id))
+        .map((d) => {
+          let capabilities = null;
+          try {
+            capabilities = capabilitiesOf(d, (d.options ? defaultsOf(d.options) : {}) as never);
+          } catch {
+            /* shown without them */
+          }
+          return { type: `${def.id}/${d.id}`, name: L(d.name), description: L(d.description), icon: d.icon ?? 'monitor', options: d.options ? toJsonSchema(d.options) : null, capabilities };
+        }),
     }));
   }
 }

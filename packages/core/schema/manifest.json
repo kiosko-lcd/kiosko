@@ -99,6 +99,23 @@
         }
       }
     },
+    "devices": {
+      "type": "array",
+      "description": "The kinds of screen it brings, declared in permissions.screens",
+      "items": {
+        "type": "object",
+        "required": ["type", "name"],
+        "properties": {
+          "type": { "$ref": "#/$defs/type" },
+          "name": { "$ref": "#/$defs/localized" },
+          "description": { "$ref": "#/$defs/localized" },
+          "icon": { "type": "string" },
+          "color": { "$ref": "#/$defs/colorMode" },
+          "pull": { "type": "boolean" },
+          "options": { "type": ["object", "null"] }
+        }
+      }
+    },
     "templates": {
       "type": "array",
       "items": {
@@ -152,13 +169,19 @@
       "required": ["w", "h"],
       "properties": { "w": { "type": "number", "minimum": 1 }, "h": { "type": "number", "minimum": 1 } }
     },
+    "colorMode": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": { "kind": { "enum": ["rgb", "gray", "mono", "palette"] }, "levels": { "type": "integer", "minimum": 2, "maximum": 256 }, "colors": { "type": "array", "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } } }
+    },
     "permissions": {
       "type": "object",
       "properties": {
         "network": { "type": "array", "items": { "type": "string" } },
         "exec": { "type": "array", "items": { "type": "string" } },
         "files": { "type": "array", "items": { "type": "string" } },
-        "devices": { "type": "array", "items": { "type": "string" } }
+        "devices": { "type": "array", "items": { "type": "string" } },
+        "screens": { "type": "array", "items": { "type": "string" } }
       },
       "additionalProperties": false
     },

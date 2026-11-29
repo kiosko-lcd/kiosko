@@ -108,6 +108,8 @@ function normalizeScreen(s: Partial<Screen>, i: number): Screen {
     jpegQuality: s.jpegQuality ?? 90,
     maxBytes: Math.max(0, Math.round(s.maxBytes ?? DEFAULT_MAX_BYTES)),
     maxFps: s.maxFps ?? 12,
+    ...(typeof s.theme === 'string' && s.theme.trim() ? { theme: s.theme.trim() } : {}),
+    ...(s.dither === 'ordered' || s.dither === 'floyd-steinberg' || s.dither === 'atkinson' || s.dither === 'none' ? { dither: s.dither } : {}),
     ...(s.readingDistance === 'near' || s.readingDistance === 'far' ? { readingDistance: s.readingDistance } : {}),
     ...(typeof s.textScale === 'number' && Number.isFinite(s.textScale) && s.textScale !== 1 ? { textScale: Math.min(TEXT_SCALE.max, Math.max(TEXT_SCALE.min, s.textScale)) } : {}),
     ...(typeof s.diagonalIn === 'number' && s.diagonalIn > 0 ? { diagonalIn: s.diagonalIn } : {}),

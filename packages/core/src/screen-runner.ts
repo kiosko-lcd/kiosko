@@ -5,7 +5,7 @@
  * Runtime) or in a thread of its own (see threads/); either way through a
  * `RunnerHost`, which gives it the config, the plugins and the data.
  */
-import { PAD_KEYS, createFormatters, validate, type PadEvent, type Theme } from '@kiosko/sdk';
+import { PAD_KEYS, createFormatters, isLimitedColor, validate, type PadEvent, type Theme } from '@kiosko/sdk';
 import { pixelShift } from '@loksly/lcd-canvas-kit';
 import type { Canvas } from '@napi-rs/canvas';
 import { alertIntensity, alertStepMs, paintAlert } from './alert-paint.ts';
@@ -15,7 +15,9 @@ import { composePage, rotateCanvas, type Animatable, type ComposeResult, type Ti
 import { legibleCjkPx, paintTurn, type Config, type Page, type Screen } from './config/model.ts';
 import { choosePage, type ContextPick } from './context.ts';
 import type { TurnMemos } from './layout/stack.ts';
-import { encodeFor, type Device } from './devices.ts';
+import { builtinDefinition, encodeFor, type Device } from './devices.ts';
+import { BUILTIN_OUTPUT, outputFor, screenTheme, type OutputSpec } from './device-plugins.ts';
+import { encodePng, pack, quantize, unpackToRgba, unwrapFrame, wrapFrame, type WireFrame } from './frame-adapt.ts';
 import { CANVAS, baseContext, kit, resolveLocale, type LogFn } from './env.ts';
 import { offersSetup } from './config/starter.ts';
 import { BOOT_FPS, BOOT_MS, CARD_EVERY_MS, CARD_MS, FIRST_CARD_MS, cardUrl, paintBoot, paintCard, welcomeDue } from './welcome.ts';
@@ -62,11 +64,22 @@ function lazyJpeg(c: Canvas, turned = 0): () => Buffer {
  * from what was sent to the panel: the canvas it was painted on is painted
  * over by the next frames (see `FrameCanvases`).
  */
-function lazyFromFrame(out: Buffer, kind: 'png' | 'jpeg', turned = 0): () => Promise<Buffer> {
+function lazyFromFrame(out: Buffer, kind: 'png' | 'jpeg', turned = 0, spec: OutputSpec = BUILTIN_OUTPUT): () => Promise<Buffer> {
   let b: Promise<Buffer> | null = null;
   const make = async () => {
-    if (!turned && kind === 'jpeg') return out;
-    const img = await CANVAS.loadImage(out);
+    // A screen of few colours: what it shows, dithered, as it went (see frame-adapt.ts).
+    const wire = spec.wrap ? unwrapFrame(out) : null;
+    if (wire && wire.format !== 'jpeg' && wire.format !== 'png') {
+      const c = CANVAS.createCanvas(wire.width, wire.height);
+      const g = c.getContext('2d');
+      const img = g.createImageData(wire.width, wire.height);
+      img.data.set(unpackToRgba(wire.data, wire.format, wire.width, wire.height, spec.color));
+      g.putImageData(img, 0, 0);
+      return (turned ? rotateCanvas(c, (360 - turned) % 360) : c).toBuffer('image/jpeg', 92);
+    }
+    const data = wire ? wire.data : out;
+    if (!turned && (wire ? wire.format : kind) === 'jpeg') return data;
+    const img = await CANVAS.loadImage(data);
     const c = CANVAS.createCanvas(img.width, img.height);
     c.getContext('2d').drawImage(img, 0, 0);
     return (turned ? rotateCanvas(c, (360 - turned) % 360) : c).toBuffer('image/jpeg', 88);
@@ -211,6 +224,8 @@ export interface Runner {
   sourceTypes: Set<string>;
   update(now: number): Promise<void>;
   reconfigure(screen: Screen): void;
+  /** Opens its device again: the plugin that brings it changed (installed, reloaded, removed). */
+  reopenDevice(): void;
   /** Forgets every painted tile: a plugin's code changed. */
   invalidate(): void;
   /** Some data changed: repaint if it is on screen. */
@@ -293,6 +308,8 @@ export class ScreenRunner implements Runner {
   private cardKey: string | null = null;
 
   screen: Screen;
+  /** What its frames must be for its device (see `outputOf`). */
+  spec: OutputSpec = BUILTIN_OUTPUT;
   private readonly rt: RunnerHost;
   /** `device`: one already open for this screen (handed over by a thread that stopped). */
   constructor(screen: Screen, rt: RunnerHost, device?: Device) {
@@ -300,12 +317,14 @@ export class ScreenRunner implements Runner {
     this.rt = rt;
     this.deviceKey = JSON.stringify(screen.device);
     this.device = device ?? rt.openDevice(screen, (m) => rt.log(`screen:${screen.name}`, m));
+    this.spec = this.outputOf(screen);
     this.pinned = screen.pinnedPage ?? null;
     this.scheduler = new AnimationScheduler(() => rt.rnd(), (type, why) => rt.log(type, `animation ignored: ${why}`));
   }
 
   /** Encodes a frame within the screen's `maxBytes`, saying so in the log (at most every 10 min) when it had to shrink it. */
   private async fit(c: Canvas, kind: 'png' | 'jpeg', quality: number, screen: Screen, paintMs = 0): Promise<Buffer> {
+    if (this.spec.wrap) return this.adapt(c, quality, screen, paintMs);
     const t0 = performance.now();
     const raster = { ms: 0 };
     const r = await encodeFit(c, kind, quality, screen.maxBytes, raster);
@@ -321,6 +340,85 @@ export class ScreenRunner implements Runner {
       );
     }
     return r.out;
+  }
+
+  /**
+   * A frame for a screen whose driver is a device definition (a plugin's,
+   * or `file`): in the device's format and colours, quantized and dithered
+   * when it has few (frame-adapt.ts), and wrapped with its size and format.
+   * The same picture always gives the same bytes, so an unchanged frame is
+   * left out like any other.
+   */
+  private async adapt(c: Canvas, quality: number, screen: Screen, paintMs: number): Promise<Buffer> {
+    const t0 = performance.now();
+    const raster = { ms: 0 };
+    const spec = this.spec;
+    const limits = [screen.maxBytes, spec.maxBytes ?? 0].filter((n) => n > 0);
+    const maxBytes = limits.length ? Math.min(...limits) : 0;
+    const { width, height } = c;
+    let wire: WireFrame;
+    if (spec.color.kind === 'rgb' && (spec.format === 'jpeg' || spec.format === 'png')) {
+      const r = await encodeFit(c, spec.format, quality, maxBytes, raster);
+      wire = { format: spec.format, width, height, stride: 0, data: r.out };
+    } else {
+      const r0 = performance.now();
+      const px = c.getContext('2d').getImageData(0, 0, width, height).data;
+      raster.ms += performance.now() - r0;
+      if (spec.color.kind === 'rgb') wire = { format: 'rgba', width, height, stride: width * 4, data: Buffer.from(px.buffer, px.byteOffset, px.byteLength) };
+      else {
+        const idx = quantize(px, width, height, spec.color, spec.dither);
+        if (spec.format === 'png') wire = { format: 'png', width, height, stride: 0, data: encodePng(idx, width, height, spec.color) };
+        else if (spec.format === 'jpeg') {
+          // A JPEG of few colours (a screen that only decodes JPEG): the dithered picture, encoded.
+          const q = CANVAS.createCanvas(width, height);
+          const g = q.getContext('2d');
+          const img = g.createImageData(width, height);
+          img.data.set(pack(idx, width, height, spec.color, 'rgba'));
+          g.putImageData(img, 0, 0);
+          wire = { format: 'jpeg', width, height, stride: 0, data: (await encodeFit(q, 'jpeg', quality, maxBytes)).out };
+        } else wire = { format: spec.format, width, height, stride: width, data: pack(idx, width, height, spec.color, spec.format) };
+        if (wire.format === 'mono1') wire.stride = Math.ceil(width / 8);
+        if (wire.format === 'rgba') wire.stride = width * 4;
+      }
+    }
+    this.stats.painted(paintMs + raster.ms, performance.now() - t0 - raster.ms);
+    if (maxBytes > 0 && wire.data.length > maxBytes && Date.now() - this.fitLoggedAt > 10 * 60_000) {
+      this.fitLoggedAt = Date.now();
+      this.rt.log(`screen:${screen.name}`, `frames of ${kb(wire.data.length)} (${wire.format}) are over the ${kb(maxBytes)} the screen takes`);
+    }
+    return wrapFrame(wire);
+  }
+
+  /** What this screen's frames must be for its device (device-plugins.ts). */
+  private outputOf(screen: Screen): OutputSpec {
+    return outputFor(screen, (driver) => this.rt.registry.device(driver) ?? builtinDefinition(driver));
+  }
+
+  /** The angle frames are painted at: none when the device turns them itself. */
+  private turn(): number {
+    return this.spec.rotates ? 0 : paintTurn(this.screen);
+  }
+
+  /** Frames a second here: the screen's ceiling, or the device's when lower. */
+  private fps(): number {
+    return Math.min(this.screen.maxFps, this.spec.maxFps ?? Infinity);
+  }
+
+  /**
+   * A screen that can't animate: one that asks for its picture now and then
+   * (pull), or shows less than a frame a second (e-ink). No interludes,
+   * animations nor boot animation; an alert holds still.
+   */
+  private get still(): boolean {
+    return this.spec.pull || (this.spec.maxFps !== null && this.spec.maxFps < 1);
+  }
+
+  /**
+   * This screen's theme: its own `theme`; else, on a screen of few colours,
+   * the ink theme with its grays or palette; else the config's.
+   */
+  theme(): Theme {
+    return screenTheme(this.screen, this.spec, this.rt.theme());
   }
 
   /** Forgets every painted tile: the next frame is painted from scratch (a plugin's code changed). */
@@ -340,6 +438,17 @@ export class ScreenRunner implements Runner {
     }
     if (screen.pinnedPage !== this.screen.pinnedPage) this.pinned = screen.pinnedPage ?? null;
     this.screen = screen;
+    this.spec = this.outputOf(screen);
+    this.tiles.clear();
+    this.dirty = true;
+  }
+
+  /** Opens its device again (its plugin's code changed, or it was just installed). */
+  reopenDevice(): void {
+    this.device.close();
+    this.device = this.rt.openDevice(this.screen, (m) => this.rt.log(`screen:${this.screen.name}`, m));
+    this.spec = this.outputOf(this.screen);
+    this.last = null;
     this.tiles.clear();
     this.dirty = true;
   }
@@ -370,7 +479,11 @@ export class ScreenRunner implements Runner {
 
   async update(now: number): Promise<void> {
     if (this.busy || !this.screen.enabled || this.paused) return;
+    // A screen that asks for its picture is painted only when it will ask (see device-plugins.ts).
+    const pull = this.device.pull;
+    if (pull && !pull.due(now)) return;
     this.busy = true;
+    if (pull) this.dirty = true;
     try {
       // An alert is above everything: pages, interludes, animations, sleep.
       if (this.alert) {
@@ -383,8 +496,8 @@ export class ScreenRunner implements Runner {
       const play = this.wantedPlay;
       this.wanted = null;
       this.wantedPlay = false;
-      if (!this.off && !asked && (await this.maybeWelcome(now))) return;
-      if (!this.off && (await this.maybeInterlude(now, asked ?? undefined, play))) return;
+      if (!this.off && !this.still && !asked && (await this.maybeWelcome(now))) return;
+      if (!this.off && !this.still && (await this.maybeInterlude(now, asked ?? undefined, play))) return;
       const page = this.currentPage(now);
       if (page?.id !== this.page?.id) {
         this.page = page;
@@ -402,6 +515,7 @@ export class ScreenRunner implements Runner {
       this.rt.log(`screen:${this.screen.name}`, `paint failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       this.busy = false;
+      pull?.painted(now);
     }
   }
 
@@ -413,11 +527,11 @@ export class ScreenRunner implements Runner {
 
   private async paint(page: Page | null, now: number): Promise<void> {
     const { screen } = this;
-    const theme = this.rt.theme();
+    const theme = this.theme();
     const t0 = performance.now();
     let result: ComposeResult | null = null;
     let canvas: Canvas;
-    const turn = paintTurn(screen);
+    const turn = this.turn();
     const swap = turn === 90 || turn === 270;
     const into = this.canvases.take(swap ? screen.height : screen.width, swap ? screen.width : screen.height, this.shown);
     if (page && !this.off) {
@@ -474,7 +588,9 @@ export class ScreenRunner implements Runner {
     const kind = encodeFor(screen.device, screen.jpegQuality);
     // Painted the panel's way round already (composePage's `rotate`): no turning here.
     const out = await this.fit(canvas, kind, screen.jpegQuality, screen, performance.now() - t0);
-    this.lastInfo = { screenId: screen.id, pageId: page?.id ?? null, at: now, image: lazyJpeg(canvas, turn), tiles: result?.tiles ?? [], interlude: null, sleeping };
+    // A screen of few colours: the editor shows it as the screen does, dithered.
+    const image = isLimitedColor(this.spec.color) ? lazyFromFrame(out, kind, turn, this.spec) : lazyJpeg(canvas, turn);
+    this.lastInfo = { screenId: screen.id, pageId: page?.id ?? null, at: now, image, tiles: result?.tiles ?? [], interlude: null, sleeping };
     this.shown = canvas;
     this.rt.frame(this.lastInfo);
     if (!this.last?.equals(out)) {
@@ -492,7 +608,8 @@ export class ScreenRunner implements Runner {
   private async paintAlert(shown: ShownAlert, now: number): Promise<void> {
     const { screen } = this;
     const a = shown.top;
-    const intensity = alertIntensity(a.level, now - this.alertStart, alertStepMs(screen.maxFps));
+    // A still screen (e-ink) can't flash: the alert holds at full strength.
+    const intensity = this.still ? 1 : alertIntensity(a.level, now - this.alertStart, alertStepMs(this.fps()));
     const shift = screen.pixelShift.enabled ? pixelShift(now, screen.pixelShift) : { x: 0, y: 0 };
     const cfg = this.rt.config;
     const sinceText = createFormatters({ locale: resolveLocale(cfg), timeFormat: cfg.timeFormat, now }).time(a.since);
@@ -505,9 +622,9 @@ export class ScreenRunner implements Runner {
     setFontLocale(resolveLocale(cfg));
     kit.setMinCjkPx(minPx);
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
-    paintAlert(canvas.getContext('2d'), screen.width, screen.height, shown, { intensity, fonts: this.rt.theme().fonts, minPx, sinceText, shift });
+    paintAlert(canvas.getContext('2d'), screen.width, screen.height, shown, { intensity, fonts: this.theme().fonts, minPx, sinceText, shift });
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
-    const turned = rotateCanvas(canvas, paintTurn(screen));
+    const turned = rotateCanvas(canvas, this.turn());
     const out = await this.fit(turned, kind, screen.jpegQuality || 85, screen, performance.now() - t0);
     this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: now, image: lazyJpeg(canvas), tiles: [], interlude: null, alert: a.id, sleeping: false };
     this.rt.frame(this.lastInfo);
@@ -555,7 +672,7 @@ export class ScreenRunner implements Runner {
 
   private welcomeLook() {
     const cfg = this.rt.config;
-    return { theme: this.rt.theme(), locale: resolveLocale(cfg), url: cardUrl(this.rt.editorUrl, cfg) };
+    return { theme: this.theme(), locale: resolveLocale(cfg), url: cardUrl(this.rt.editorUrl, cfg) };
   }
 
   /** The boot animation, at the screen's fps (at most BOOT_FPS): a slower panel plays fewer frames, never longer. */
@@ -564,7 +681,7 @@ export class ScreenRunner implements Runner {
     const look = this.welcomeLook();
     registerFonts();
     setFontLocale(look.locale);
-    const fps = Math.max(1, Math.min(BOOT_FPS, screen.maxFps));
+    const fps = Math.max(1, Math.min(BOOT_FPS, this.fps()));
     const frames = Math.max(1, Math.round((BOOT_MS / 1000) * fps));
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
@@ -577,7 +694,7 @@ export class ScreenRunner implements Runner {
       g.save();
       paintBoot(g, screen.width, screen.height, ms, look);
       g.restore();
-      const out = await this.fit(rotateCanvas(canvas, paintTurn(screen)), kind, screen.jpegQuality || 85, screen, performance.now() - t0);
+      const out = await this.fit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, screen, performance.now() - t0);
       await this.send(out);
       if (i % 4 === 0) {
         const snap = CANVAS.createCanvas(canvas.width, canvas.height);
@@ -603,7 +720,7 @@ export class ScreenRunner implements Runner {
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
     paintCard(canvas.getContext('2d'), screen.width, screen.height, look);
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
-    const out = await this.fit(rotateCanvas(canvas, paintTurn(screen)), kind, screen.jpegQuality || 85, screen, performance.now() - t0);
+    const out = await this.fit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, screen, performance.now() - t0);
     this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: now, image: lazyJpeg(canvas), tiles: [], interlude: 'kiosko/welcome', sleeping: false };
     this.rt.frame(this.lastInfo);
     this.last = out;
@@ -640,9 +757,9 @@ export class ScreenRunner implements Runner {
     const listeners = new Set<(e: PadEvent) => void>();
     let lastPress = Date.now();
     const input = playing ? { on: (l: (e: PadEvent) => void) => (listeners.add(l), () => void listeners.delete(l)) } : undefined;
-    const player = await def.prepare({ ...baseContext(this.rt.config, plugin!, this.rt.log, now), options, width: this.screen.width, height: this.screen.height, seed, theme: this.rt.theme(), canvas: CANVAS, sources, ...(input ? { input } : {}) });
+    const player = await def.prepare({ ...baseContext(this.rt.config, plugin!, this.rt.log, now), options, width: this.screen.width, height: this.screen.height, seed, theme: this.theme(), canvas: CANVAS, sources, ...(input ? { input } : {}) });
     if (!player || !(player.frames > 0)) return false;
-    const fps = Math.max(1, Math.min(def.fps, this.screen.maxFps));
+    const fps = Math.max(1, Math.min(def.fps, this.fps()));
     const frames = playing ? player.frames : Math.min(player.frames, Math.round(due.maxSeconds * fps));
     this.interlude = { slotId: due.id, type: due.type, stopAt: playing ? Infinity : now + (frames / fps) * 1000, play: playing };
     if (playing) {
@@ -684,7 +801,7 @@ export class ScreenRunner implements Runner {
         g.restore();
       }
       // Encoded off the JS thread: meanwhile the other screens paint and play.
-      const turned = rotateCanvas(canvas, paintTurn(this.screen));
+      const turned = rotateCanvas(canvas, this.turn());
       const out = await this.fit(turned, kind, this.screen.jpegQuality || 85, this.screen, performance.now() - t0);
       await this.send(out);
       if (i % 3 === 0) {
@@ -719,8 +836,8 @@ export class ScreenRunner implements Runner {
    * `Runtime.maxConcurrent` (one by default); the rest wait their turn.
    */
   private async maybeAnimate(now: number): Promise<void> {
-    if (!this.screen.enabled || this.closed || this.paused || this.lastInfo?.sleeping || !this.animatable.length) return;
-    const due = this.scheduler.next(this.animatable, now, this.screen.maxFps, this.rt.maxConcurrent);
+    if (!this.screen.enabled || this.closed || this.paused || this.still || this.lastInfo?.sleeping || !this.animatable.length) return;
+    const due = this.scheduler.next(this.animatable, now, Math.max(1, this.fps()), this.rt.maxConcurrent);
     if (!due.length) return;
     this.animating = due.map((d) => d.animatable.type).join(', ');
     let completed = false;
@@ -766,7 +883,7 @@ export class ScreenRunner implements Runner {
     const working = this.rt.working(now);
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const sent: { out: Promise<Buffer>; snap: boolean }[] = [];
-    const turn = paintTurn(screen);
+    const turn = this.turn();
     const swap = turn === 90 || turn === 270;
     let into: Canvas | null = null;
     const t0 = Date.now();
@@ -784,7 +901,7 @@ export class ScreenRunner implements Runner {
         cfg: this.rt.config,
         screen,
         page,
-        theme: this.rt.theme(),
+        theme: this.theme(),
         registry: this.rt.registry,
         now,
         working,
@@ -824,7 +941,7 @@ export class ScreenRunner implements Runner {
       if (k < due - 1 && k !== holdAt && k < sent.length - 1) continue;
       await this.send(outs[k]!);
       if (sent[k]!.snap) {
-        this.lastInfo = { screenId: screen.id, pageId: page.id, at: Date.now(), image: lazyFromFrame(outs[k]!, kind, turn), tiles: [], interlude: null, animation: items.map((x) => x.animatable.type).join(', '), sleeping: false };
+        this.lastInfo = { screenId: screen.id, pageId: page.id, at: Date.now(), image: lazyFromFrame(outs[k]!, kind, turn, this.spec), tiles: [], interlude: null, animation: items.map((x) => x.animatable.type).join(', '), sleeping: false };
         this.shown = null;
         this.rt.frame(this.lastInfo);
       }
