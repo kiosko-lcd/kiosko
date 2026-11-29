@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
 import { FONT_FAMILIES } from '@kiosko/sdk';
-import { ALERT_ICONS, FLASH_MS, MAX_FRAME_AREA, alertIntensity, alertStepMs, frameWidth, iconFor, paintAlert } from './alert-paint.ts';
+import * as kit from '@loksly/lcd-canvas-kit';
+import { ALERT_ICONS, FLASH_MS, MAX_FRAME_AREA, alertIntensity, alertStepMs, fitTitle, frameWidth, iconFor, paintAlert } from './alert-paint.ts';
 import { AlertBoard, AlertError, TEST_ALERT_MS, parseAlert } from './alerts.ts';
 import { inQuietHours } from './config/model.ts';
+import { registerFonts } from './fonts.ts';
 
 const at = (hh: number, mm = 0) => new Date(2026, 10, 21, hh, mm).getTime();
 const NOW = at(12);
@@ -224,4 +226,50 @@ test('an alert\'s source goes small in the corner with the time, and its detail 
   // Without them, as before: just the time.
   const plain = drawnLines(1920, 462, (g) => paintAlert(g, 1920, 462, { top: { ...top, source: undefined, detail: undefined }, more: 0 }, { intensity: 1, fonts: FONT_FAMILIES, minPx: 14, sinceText: '14:05' }));
   assert.deepEqual(plain.map((l) => l.text.replace(/ /g, '')), ['14:05', 'Tsunamiwarning', 'NTWC·M7.8offPortugal']);
+});
+
+test('a short title is drawn whole on a small panel, on two lines if it must, and a long one stays inside the box', () => {
+  registerFonts();
+  const board = { id: 'wip', level: 'warn' as const, icon: 'triangle-alert', text: 'Over its WIP limit · Sprint board', source: 'GitLab', origin: 'api' as const, since: NOW, expiresAt: null, dismissible: true };
+  const paint = (w: number, h: number, title: string) =>
+    drawnLines(w, h, (g) => paintAlert(g, w, h, { top: { ...board, title }, more: 0 }, { intensity: 1, fonts: FONT_FAMILIES, minPx: 16, sinceText: '14:05' }))
+      .filter((l) => l.color === '#ffffff')
+      .map((l) => l.text);
+  for (const [w, h] of [[480, 320], [172, 320], [320, 240], [800, 480], [1920, 462]] as const) {
+    for (const title of ['In Progress 5/3', 'Doing 7/3']) {
+      const lines = paint(w, h, title);
+      assert.ok(lines.length <= 2, `${w}×${h} ${title}: ${lines.join(' | ')}`);
+      assert.equal(lines.join(' ').replace(/ +/g, ' '), title, `${w}×${h}: drawn whole, no ellipsis`);
+    }
+  }
+  // A very long one is cut, never drawn past the column.
+  const g = createCanvas(480, 320).getContext('2d');
+  const long = 'Smoke detected in the second floor server room near rack twelve, evacuate the building now';
+  const fit = fitTitle(g, long, 200, { caps: [80, 50, 36], min: 18, family: FONT_FAMILIES.sansBold });
+  assert.ok(fit.lines.length <= 3 && fit.lines.at(-1)!.endsWith('…'));
+  assert.equal(fit.size, 18);
+  for (const line of fit.lines) assert.ok(kit.measureTracked(g, line, { size: fit.size, family: FONT_FAMILIES.sansBold }) <= 200, line);
+});
+
+test('a very long title on a small panel keeps inside the frame', () => {
+  registerFonts();
+  const title = 'Smoke detected in the second floor server room near rack twelve, evacuate the building now';
+  for (const [w, h] of [[480, 320], [172, 320], [320, 240]] as const) {
+    const g = createCanvas(w, h).getContext('2d');
+    const spans: { minX: number; maxX: number; y: number }[] = [];
+    const fill = g.fillText.bind(g);
+    g.fillText = (ch: string, x: number, y: number) => {
+      if (g.fillStyle === '#ffffff') {
+        const wd = g.measureText(ch).width;
+        const last = spans.at(-1);
+        if (last && last.y === y) last.maxX = Math.max(last.maxX, x + wd);
+        else spans.push({ minX: x, maxX: x + wd, y });
+      }
+      fill(ch, x, y);
+    };
+    paintAlert(g, w, h, { top: { id: 'x', level: 'critical', title, text: 'Floor 2', origin: 'api', since: NOW, expiresAt: null, dismissible: true }, more: 0 }, { intensity: 1, fonts: FONT_FAMILIES, minPx: 14 });
+    const b = frameWidth(w, h);
+    assert.ok(spans.length >= 1 && spans.length <= 3, `${w}×${h}: ${spans.length} title lines`);
+    for (const s of spans) assert.ok(s.minX >= b && s.maxX <= w - b && s.y <= h - b, `${w}×${h}: line inside the frame`);
+  }
 });

@@ -132,6 +132,49 @@ export interface AlertPaintOptions {
   shift?: { x: number; y: number };
 }
 
+/**
+ * `text` on at most `maxLines` lines of `maxWidth` at `size`, broken between
+ * words (or anywhere, for text written without spaces), or null if it does
+ * not fit whole that way.
+ */
+function wrapWhole(g: SKRSContext2D, text: string, maxWidth: number, maxLines: number, size: number, family: string): string[] | null {
+  const font = { size, family };
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (kit.measureTracked(g, clean, font) <= maxWidth) return [clean];
+  if (maxLines < 2) return null;
+  const lines = kit.wrapLines(g, clean, maxWidth, maxLines, font);
+  if (lines.some((l) => kit.measureTracked(g, l, font) > maxWidth)) return null;
+  // A cut (…) or a word split in two is not "whole": better a smaller font.
+  return (clean.includes(' ') ? lines.join(' ') : lines.join('')) === clean ? lines : null;
+}
+
+/** How much bigger the title must get to take a second line, and a third. */
+const MORE_LINES_GAIN = [1, 1.18, 1.45];
+
+/**
+ * The title's size and lines in a column `maxWidth` wide. `caps[k - 1]` is
+ * the biggest size on k lines (so `caps.length` is the most lines); never
+ * under `min`. For each count of lines, the biggest size that holds the title
+ * whole; one more line only wins when it makes the text clearly bigger
+ * (`MORE_LINES_GAIN`, a third even more so: a short title on three lines
+ * reads badly). If
+ * none holds it whole at `min`, the most lines at `min`, the last one cut
+ * with an ellipsis.
+ */
+export function fitTitle(g: SKRSContext2D, title: string, maxWidth: number, o: { caps: number[]; min: number; family: string }): { size: number; lines: string[] } {
+  const min = Math.max(1, Math.min(o.min, ...o.caps));
+  let best: { size: number; lines: string[] } | null = null;
+  o.caps.forEach((cap, i) => {
+    for (let s = Math.max(min, Math.round(cap)); s >= min; s--) {
+      const lines = wrapWhole(g, title, maxWidth, i + 1, s, o.family);
+      if (!lines) continue;
+      if (!best || s > best.size * MORE_LINES_GAIN[i]!) best = { size: s, lines };
+      return;
+    }
+  });
+  return best ?? { size: min, lines: kit.wrapLines(g, title, maxWidth, o.caps.length, { size: min, family: o.family }) };
+}
+
 const mixHex = (a: string, b: string, t: number) => kit.css(kit.mix(kit.hex(a), kit.hex(b), kit.clamp(t)));
 
 /** Paints `shown` over the whole of a `w`×`h` surface. */
@@ -203,19 +246,20 @@ export function paintAlert(g: SKRSContext2D, w: number, h: number, shown: ShownA
   const align = wide ? 'left' : 'center';
   const ax = wide ? col.x : col.x + col.w / 2;
 
-  // The title as big as it fits on one line; on two if that would make it
-  // small. A little smaller when the instruction (`detail`) comes too.
+  // The title as big as it fits, whole: on one line, or on two (three, if
+  // the panel is tall enough for them) when that lets it be clearly bigger
+  // or is the only way it fits, shrinking the font down to a little over the
+  // legible minimum. Only a title that does not fit whole even then is cut,
+  // on its last line. A little smaller when the instruction (`detail`)
+  // comes too.
   const hasText = !!a.text;
   const hasDetail = !!a.detail;
   const lower = hasText && hasDetail ? 2 : hasText || hasDetail ? 1 : 0;
-  let size = Math.round(col.h * [0.55, 0.4, 0.34][lower]!);
-  const floor = Math.max(minPx * 2, Math.round(col.h * 0.2));
-  size = kit.fitSize(g, a.title, col.w, { size, family: bold }, floor);
-  let titleLines = [a.title];
-  if (kit.measureTracked(g, a.title, { size, family: bold }) > col.w) {
-    size = Math.max(minPx * 1.5, Math.round(col.h * [0.36, 0.27, 0.24][lower]!));
-    titleLines = kit.wrapLines(g, a.title, col.w, 2, { size, family: bold });
-  }
+  const { size, lines: titleLines } = fitTitle(g, a.title, col.w, {
+    caps: [[0.55, 0.4, 0.34], [0.36, 0.27, 0.24], [0.25, 0.19, 0.17]].map((c) => col.h * c[lower]!),
+    min: Math.round(minPx * 1.15),
+    family: bold,
+  });
   const tLine = size * 1.08;
   // Under it, smaller: the text, then the detail in the level's colour, on
   // as many lines (up to 3 between both) as there is room for. The text
