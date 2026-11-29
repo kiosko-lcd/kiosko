@@ -448,6 +448,9 @@ Some official plugins are **optional**: they don't come with Kiosko, and the
 | [runners](https://github.com/kiosko-lcd/kiosko-plugin-runners) | your CI runners: the GitLab runner container and its jobs, what its cache volumes cost on disk and when the disk runs out, the last cleanup; optionally GitLab's API, GitHub Actions self-hosted runners and the runner's metrics (read-only) |
 | [chess](https://github.com/kiosko-lcd/kiosko-plugin-chess) | Lichess's daily puzzle, played on the panel from the Play page; your puzzle rating and the correspondence games waiting for your move, with a token |
 | [world](https://github.com/kiosko-lcd/kiosko-plugin-world) | the planet now: the day and night line on a world map, your team's cities and working hours, and the whole Earth by satellite (GOES, Meteosat, Himawari) |
+| [ntfy](https://github.com/kiosko-lcd/kiosko-plugin-ntfy) | notifications from your phone, servers and scripts, live: ntfy topics (ntfy.sh or your own server) or a Gotify server; the newest message big, the recent ones, a count per topic and a full-screen alert for urgent ones |
+| [share](https://github.com/kiosko-lcd/kiosko-plugin-share) | a link or a short text sent from your phone or computer, shown big with a QR code to scan from across the room: by Kiosko's push API, an ntfy topic (the phone's share menu) or the next call's link from your calendar; Wi-Fi codes become a «join the Wi-Fi» card |
+| [board](https://github.com/kiosko-lcd/kiosko-plugin-board) | your kanban board: cards per column with WIP limits, what is assigned to you, what is blocked or stuck, and the sprint's progress (GitHub Projects, GitLab issue boards, Trello or Linear; read-only) |
 
 Every official widget, painted with its sample data: run `kiosko gallery`
 (published to GitHub Pages by the `Gallery` workflow, together with the
