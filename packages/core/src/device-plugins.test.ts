@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -449,12 +449,15 @@ test('the file driver, ported to the device API, writes what it always wrote', a
   assert.deepEqual(readdirSync(dir), ['frame.jpg']);
   assert.equal(dev.status.framesSent, 2);
   dev.close();
-  // A folder it can't write in: the same code and words as before, and not counted.
-  const bad = new FileDevice({ driver: 'file', dir: '/proc/kiosko-nope' });
+  // A folder it can't write in: the same code and words as before, and not counted. (A file where a folder
+  // should be, not /proc: Node 22 and 24 never return from a recursive mkdir there.)
+  writeFileSync(join(dir, 'blocker'), 'not a folder');
+  const nope = join(dir, 'blocker', 'nope');
+  const bad = new FileDevice({ driver: 'file', dir: nope });
   await bad.send(jpeg);
   assert.equal(bad.status.ok, false);
   assert.equal(bad.status.code, 'fileError');
-  assert.match(bad.status.message, /^cannot write in \/proc\/kiosko-nope: /);
+  assert.ok(bad.status.message.startsWith(`cannot write in ${nope}: `), bad.status.message);
   assert.equal(bad.status.framesSent, 0);
   bad.close();
   // Through a runner: a valid JPEG of the screen's size, as frame.jpg.
