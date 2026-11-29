@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { BrowserHub, BROWSER_PROTO, MAX_VIEWER_MESSAGE } from '@kiosko/core';
 import { ScreensServer } from './screens-server.ts';
 
-const port = () => 20_000 + Math.floor(Math.random() * 18_000);
 
 /** A raw WebSocket client: the handshake by hand, then frames as given. */
 async function raw(p: number, path = '/ws'): Promise<{ sock: Socket; head: string; frames: () => Buffer; closed: Promise<void> }> {
@@ -46,8 +45,9 @@ function plainMsg(type: number, obj: unknown): Buffer {
 
 async function server(t: import('node:test').TestContext, hub = new BrowserHub(() => null)) {
   const s = new ScreensServer({ hub, viewerDir: '/nonexistent', maxPerAddress: 3 });
-  const p = port();
-  await s.listen('127.0.0.1', p);
+  // Port 0: the system picks one no other test has.
+  await s.listen('127.0.0.1', 0);
+  const p = s.listening!.port;
   t.after(() => s.close());
   return { s, p, hub };
 }

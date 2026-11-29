@@ -179,6 +179,8 @@ export function startServer(o: ServerOptions) {
   const blocker = sb ? 'sandbox' : updateBlocker(install, { demo: runtime.demoMode });
   const instance = randomBytes(8).toString('hex');
   const how = o.selfUpdate?.restartHow ?? restartHow(install, { tty: !!process.stdout.isTTY, pid: process.pid });
+  /** The port it listens on: `o.port`, or the one the system picked for 0 (tests: never a port another test has). */
+  let port = o.port;
   const probeHost = o.host === '0.0.0.0' || o.host === '::' ? '127.0.0.1' : o.host.includes(':') ? `[${o.host}]` : o.host;
   const handover: Handover = {
     instance,
@@ -198,7 +200,7 @@ export function startServer(o: ServerOptions) {
     reclaim: async () => {
       await new Promise<void>((ok, fail) => {
         server.once('error', fail);
-        server.listen(o.port, o.host, () => {
+        server.listen(port, o.host, () => {
           server.off('error', fail);
           ok();
         });
@@ -220,7 +222,7 @@ export function startServer(o: ServerOptions) {
       return { exited, kill: () => void child.kill() };
     },
     probe: async () => {
-      const r = await fetch(`http://${probeHost}:${o.port}/api/version`, { signal: AbortSignal.timeout(1500) });
+      const r = await fetch(`http://${probeHost}:${port}/api/version`, { signal: AbortSignal.timeout(1500) });
       return r.ok ? ((await r.json()) as { version: string; instance: string }) : null;
     },
     exit: () => {
@@ -245,7 +247,9 @@ export function startServer(o: ServerOptions) {
     mark: (m) => writeMarker(home, m),
     launch: (script) => spawn('cmd.exe', ['/d', '/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref(),
     serviceTask: async () => (await realRun('schtasks', ['/Query', '/TN', 'Kiosko'], { timeoutMs: 15_000 })).code === 0,
-    port: o.port,
+    get port() {
+      return port;
+    },
     home,
     ...o.selfUpdate,
   });
@@ -303,7 +307,7 @@ export function startServer(o: ServerOptions) {
   const fullStatus = () => ({ ...runtime.status(), homeassistant: bridge?.status() ?? { enabled: false, state: 'off', error: null }, push: push.status() });
   const statusTimer = setInterval(() => send('status', fullStatus()), 3000);
 
-  const allowedHosts = new Set([`127.0.0.1:${o.port}`, `localhost:${o.port}`, `[::1]:${o.port}`, `${o.host}:${o.port}`]);
+  const allowedHosts = () => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`, `${o.host}:${port}`]);
 
   /**
    * The language the editor speaks to whoever asks: the config's, or with "auto" their browser's (its
@@ -842,7 +846,7 @@ export function startServer(o: ServerOptions) {
   const server = createServer((req, res) => {
     const host = req.headers.host ?? '';
     if (o.host === '127.0.0.1' || o.host === 'localhost' || o.host === '::1') {
-      if (!allowedHosts.has(host)) {
+      if (!allowedHosts().has(host)) {
         res.writeHead(421, { 'content-type': 'text/plain' });
         return void res.end('Misdirected request');
       }
@@ -859,6 +863,10 @@ export function startServer(o: ServerOptions) {
     serveStatic(res, url.pathname);
   });
 
+  server.on('listening', () => {
+    const a = server.address();
+    if (a && typeof a === 'object') port = a.port;
+  });
   server.listen(o.port, o.host);
   function close() {
     clearInterval(statusTimer);

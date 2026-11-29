@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { normalize, Registry, Runtime } from '@kiosko/core';
 import { definePlugin, defineSource, defineWidget, t } from '@kiosko/sdk';
 import { startServer } from './server.ts';
+import { portOf } from './listening.test-helper.ts';
 
 process.env.KIOSKO_QUIET = '1';
 
@@ -40,10 +41,9 @@ test('the editor and source profiles: catalogue, saving, choices of the widget\'
   const screen = (profile?: string) => ({ id: 's', name: 'S', width: 64, height: 32, device: { driver: 'virtual' }, pages: [{ id: 'p', name: 'p', grid: { cols: 1, rows: 1, gap: 0, padding: 0 }, tiles: [{ id: 't', x: 0, y: 0, w: 1, h: 1, widgets: [{ id: 'w', type: 'nw/headline', options: {}, ...(profile ? { profile } : {}) }] }] }] });
   const rt = new Runtime(reg, normalize({ sources: { 'nw/deck': { outlets: ['El País', 'ABC'] } }, screens: [screen()] }));
   rt.start();
-  // Below 40 000: Windows reserves blocks of its dynamic range.
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
   const configPath = join(dir, 'config.json');
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const port = await portOf(srv.server);
   const base = `http://127.0.0.1:${port}`;
   const call = async (method: string, path: string, body?: unknown) => {
     const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });

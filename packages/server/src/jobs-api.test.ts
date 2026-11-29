@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { normalize, Registry, Runtime } from '@kiosko/core';
 import { SDK_CAPABILITIES, defineJob, definePlugin } from '@kiosko/sdk';
 import { startServer } from './server.ts';
+import { portOf } from './listening.test-helper.ts';
 
 process.env.KIOSKO_QUIET = '1';
 
@@ -29,9 +30,9 @@ test('jobs over the API: listed off, turned on and off by the user, with their s
   reg.add(plugin);
   const rt = new Runtime(reg, normalize({ locale: 'en' }));
   rt.start();
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
   const configPath = join(dir, 'config.json');
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const port = await portOf(srv.server);
   const base = `http://127.0.0.1:${port}`;
   const call = async (method: string, path: string, body?: unknown) => {
     const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });

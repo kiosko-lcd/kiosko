@@ -9,6 +9,7 @@ import core from '@kiosko/plugin-core';
 import { FakeScreen } from '../../core/src/remote/fake-screen.test-helper.ts';
 import { remoteScreen } from './remote-api.ts';
 import { startServer } from './server.ts';
+import { portOf } from './listening.test-helper.ts';
 import { starterConfig } from './starter.ts';
 
 process.env.KIOSKO_QUIET = '1';
@@ -33,10 +34,9 @@ test('remote screens: pair from the editor, the key goes to the config, the scre
   const rt = new Runtime(reg, starterConfig(reg, { locale: 'en' }));
   const fake = new FakeScreen({ code: '135790', rot: 90 });
   const fport = await fake.listen();
-  // Below 40 000: Windows reserves blocks of its dynamic range (49 152 and up: Hyper-V, WSL), and listening there fails with EACCES.
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
   const configPath = join(dir, 'config.json');
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false });
+  const port = await portOf(srv.server);
   rt.start();
   const call = async (method: string, path: string, body?: unknown) => {
     const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
@@ -117,8 +117,8 @@ test('remote screens: backlight off while switched off; the firmware offered is 
     const body = u === url ? image : u === `${url}.sha256` ? Buffer.from(`${createHash('sha256').update(image).digest('hex')}  ${name}\n`) : null;
     return { ok: !!body, status: body ? 200 : 404, arrayBuffer: async () => new Uint8Array(body ?? []).buffer, text: async () => String(body ?? '') };
   };
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port, configPath: join(dir, 'config.json'), webDir: dir, version: '9.8.7', checkUpdates: false, homeassistant: false, firmwareFetch });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath: join(dir, 'config.json'), webDir: dir, version: '9.8.7', checkUpdates: false, homeassistant: false, firmwareFetch });
+  const port = await portOf(srv.server);
   rt.start();
   const call = async (method: string, path: string) => {
     const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'x-kiosko': '1' } });

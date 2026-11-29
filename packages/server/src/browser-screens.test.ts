@@ -9,6 +9,7 @@ import core from '@kiosko/plugin-core';
 import { ViewerClient, type KeyStore, type ViewerState, type WsLike } from '../../web/src/viewer/client.ts';
 import { followViewer } from './browser-api.ts';
 import { startServer } from './server.ts';
+import { freePort, portOf } from './listening.test-helper.ts';
 import { starterConfig } from './starter.ts';
 
 process.env.KIOSKO_QUIET = '1';
@@ -21,11 +22,6 @@ const until = async (what: () => boolean | Promise<boolean>, ms = 8000) => {
   }
 };
 
-/** Two ports below 40 000 (Windows reserves blocks of its dynamic range above: EACCES). */
-const ports = () => {
-  const base = 20_000 + Math.floor(Math.random() * 9_000) * 2;
-  return { editor: base, net: base + 1 };
-};
 
 class MemStore implements KeyStore {
   m = new Map<string, string>();
@@ -41,7 +37,7 @@ class MemStore implements KeyStore {
 }
 
 /** A Kiosko with the network-screens server on (or not), and a way to call the editor's API. */
-function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: Parameters<typeof startServer>[0]['sandbox']) {
+async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: Parameters<typeof startServer>[0]['sandbox']) {
   const dir = mkdtempSync(join(tmpdir(), 'kiosko-browser-'));
   mkdirSync(join(dir, 'viewer'));
   writeFileSync(join(dir, 'viewer', 'index.html'), '<!doctype html><title>viewer</title>');
@@ -53,10 +49,11 @@ function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: Parame
   const cfg = normalize({ ...starterConfig(reg, { locale: 'en' }), ...(net ? { networkScreens: net } : {}) });
   const rt = new Runtime(reg, cfg);
   rt.browsers.setOptions({ waitMs: 300, maxWaitMs: 2000 });
-  const p = ports();
   const configPath = join(dir, 'config.json');
   writeFileSync(configPath, JSON.stringify(cfg));
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: p.editor, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false, ...(sandbox !== undefined ? { sandbox } : {}) });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false, ...(sandbox !== undefined ? { sandbox } : {}) });
+  // The editor on a port the system picks; the network screens on the config's (or, off, one nothing listens on).
+  const p = { editor: await portOf(srv.server), net: net?.port ?? (await freePort()) };
   rt.start();
   const viewers: ViewerClient[] = [];
   t.after(async () => {
@@ -103,7 +100,7 @@ function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: Parame
 const state = (v: { client: ViewerClient }) => v.client.state;
 
 test('network screens: off unless the config says so, nothing listens', async (t) => {
-  const k = kiosko(t);
+  const k = await kiosko(t);
   await k.srv.networkScreensReady();
   const st = await k.call('GET', '/api/browser');
   assert.equal(st.body.enabled, false);
@@ -136,7 +133,7 @@ test('network screens: off unless the config says so, nothing listens', async (t
 });
 
 test('network screens: only the viewer is served there; the editor and its API are not', async (t) => {
-  const k = kiosko(t, { enabled: true, host: '127.0.0.1', port: ports().net });
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() });
   await k.srv.networkScreensReady();
   const net = k.rt.config.networkScreens!.port;
   const at = (path: string, init?: RequestInit) => fetch(`http://127.0.0.1:${net}${path}`, init);
@@ -168,7 +165,7 @@ test('network screens: only the viewer is served there; the editor and its API a
 });
 
 test('browser screens: pair with the code it shows (a wrong one first), frames, turning, reload, revoke', async (t) => {
-  const k = kiosko(t, { enabled: true, host: '127.0.0.1', port: ports().net });
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() });
   await k.srv.networkScreensReady();
   const v = viewer(k);
   await until(() => state(v).kind === 'pairing');
@@ -251,7 +248,7 @@ test('browser screens: pair with the code it shows (a wrong one first), frames, 
 });
 
 test('browser screens: a key Kiosko does not have gets nothing, and the viewer goes back to pairing', async (t) => {
-  const k = kiosko(t, { enabled: true, host: '127.0.0.1', port: ports().net });
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() });
   await k.srv.networkScreensReady();
   // A browser screen in the config with one key; a viewer with its id but another key.
   const cur = (await k.call('GET', '/api/state')).body;
@@ -282,12 +279,12 @@ test('followViewer: turns on a change of orientation, resizes on a real change o
 });
 
 /** A viewer on `k`'s network-screens server. */
-function viewer(k: ReturnType<typeof kiosko>, store?: MemStore, size?: { w: number; h: number }) {
+function viewer(k: Awaited<ReturnType<typeof kiosko>>, store?: MemStore, size?: { w: number; h: number }) {
   return k.viewer(store, size);
 }
 
 test('browser screens: paused (nothing painted) while no browser shows it, a full frame when one comes back', async (t) => {
-  const k = kiosko(t, { enabled: true, host: '127.0.0.1', port: ports().net });
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() });
   await k.srv.networkScreensReady();
   const v = viewer(k);
   await until(() => state(v).kind === 'pairing');
@@ -322,12 +319,12 @@ test('browser screens: paused (nothing painted) while no browser shows it, a ful
 
 test('network screens in a sandbox: on 127.0.0.1 whatever the config says, unless it may use the LAN', async (t) => {
   const sb = (allow: ('usb' | 'remote' | 'lan')[]) => ({ dir: tmpdir(), allow: new Set(allow), registry: tmpdir(), expires: null });
-  const shut = kiosko(t, { enabled: true, host: '0.0.0.0', port: ports().net }, sb([]));
+  const shut = await kiosko(t, { enabled: true, host: '0.0.0.0', port: await freePort() }, sb([]));
   await shut.srv.networkScreensReady();
   const a = (await shut.call('GET', '/api/browser')).body;
   assert.deepEqual([a.listening, a.host, a.sandboxed], [true, '127.0.0.1', true]);
   assert.deepEqual(shut.srv.screens?.listening?.host, '127.0.0.1');
-  const open = kiosko(t, { enabled: true, host: '0.0.0.0', port: ports().net }, sb(['lan']));
+  const open = await kiosko(t, { enabled: true, host: '0.0.0.0', port: await freePort() }, sb(['lan']));
   await open.srv.networkScreensReady();
   const b = (await open.call('GET', '/api/browser')).body;
   assert.deepEqual([b.listening, b.host, b.sandboxed], [true, '0.0.0.0', undefined]);

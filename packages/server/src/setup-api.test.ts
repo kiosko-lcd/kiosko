@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { normalize, offersSetup, Registry, Runtime } from '@kiosko/core';
 import core from '@kiosko/plugin-core';
 import { startServer, type Discovered } from './server.ts';
+import { portOf } from './listening.test-helper.ts';
 import { starterConfig } from './starter.ts';
 
 process.env.KIOSKO_QUIET = '1';
@@ -21,12 +22,11 @@ test('the setup wizard’s API: detection with fakes, and its config saved like 
   reg.add(core);
   const first = starterConfig(reg, { locale: 'es-ES' });
   const rt = new Runtime(reg, first);
-  // Below 40 000: Windows reserves blocks of its dynamic range (49 152 and up: Hyper-V, WSL), and listening there fails with EACCES.
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
   const asked: string[] = [];
   const fake: Discovered = { trcc: [], usb: [{ serial: 'A1', key: 'A1', width: 1920, height: 462, location: '1-4' }, { serial: 'B2', key: 'B2', width: 0, height: 0, location: '1-5', error: 'LIBUSB_ERROR_ACCESS' }] };
   const configPath = join(dir, 'config.json');
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false, discover: async (url) => (asked.push(url), fake) });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false, discover: async (url) => (asked.push(url), fake) });
+  const port = await portOf(srv.server);
   const base = `http://127.0.0.1:${port}`;
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1' }) => {
     const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
