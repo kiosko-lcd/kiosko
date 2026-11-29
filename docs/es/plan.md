@@ -1433,6 +1433,56 @@ Lo que cambia en el camino:
       consultas caras con intervalo largo; y reutilizar el formateo y los
       umbrales del widget JSON (punto 18).
 
+65. **Capacidades del SDK negociadas** (hallazgo de la revisión con `agy`,
+    2026-11-29). Hoy, para usar algo nuevo sin romper con Kiosko viejos, los
+    plugins recurren a trucos (`...({ profiles: true } as {})`).
+    - *Qué*: una lista formal de capacidades del motor (`profiles`, `alerts`,
+      `animation`, `jobs`, `devices`, `source-deps`…), una función
+      `hasCapability()` en el SDK y un campo `requires` en el plugin: si el
+      Kiosko instalado no tiene lo que pide, la tienda lo dice y el plugin no
+      se carga a medias. Lo nuevo se pregunta, no se adivina por versión.
+    - *Retrocompatibilidad*: los plugins sin `requires` cargan como hoy.
+    - *Prioridad*: alta; simplifica todo plugin futuro.
+66. **Fuentes que dependen de otras fuentes** (hallazgo de `agy`). Una fuente
+    declara `sources: ['calendar/events', 'mirror/traffic']` y recibe sus datos
+    en `ctx.sources`; el motor las mantiene vivas y la despierta cuando cambian.
+    - *Para qué*: plugins combinados sin duplicar lecturas («sal ya para llegar
+      a la reunión», «la luz está barata y la lavadora ha terminado»), y
+      puente natural para los perfiles de fuente.
+    - *Cuidado con*: ciclos (detectarlos y rechazarlos), perfiles (la
+      dependencia lee el mismo perfil), permisos (leer datos de otro plugin
+      debe declararse y verse en la tienda).
+67. **Trabajos en segundo plano** (`jobs`, hallazgo de `agy`): tareas de un
+    plugin que corren aunque ningún widget lo muestre (sincronizar, podar una
+    caché, mantener un historial), con su horario, su límite de tiempo y su
+    estado en el editor. Hoy se apaña con fuentes `background`.
+    - *Cuidado con*: el gasto (son lo contrario de «no hacer nada si nadie
+      mira», punto de la auditoría de CPU): siempre opt-in del usuario y
+      visibles en Ajustes.
+68. **Plugins que aportan tipos de pantalla** (hallazgo de `agy`). Hoy los
+    controladores (`file`, `usb`, `remote`, `browser`…) viven en el núcleo.
+    - *Qué*: una interfaz pública de dispositivo con sus capacidades
+      (formatos aceptados, tamaño máximo, fps, si gira solo, modos de color
+      `rgb`/`grises`/`1 bit`/`paleta`, y si es de **tirar**: una pantalla de
+      tinta a batería que despierta, pide su imagen y duerme), para que un
+      plugin traiga el soporte de una pantalla nueva.
+    - *Para qué*: la base del punto 62 (tinta electrónica), del 61 (otras
+      pantallas USB) y de pantallas como la Waveshare ESP32-S3-RLCD-4.2
+      (blanco y negro reflectivo), sin tocar el núcleo por cada modelo.
+69. **Plugins aislados en su propio proceso** (hallazgo de `agy`): ejecutar
+    un plugin de terceros en un proceso Node aparte con el modelo de permisos
+    de Node (`--permission`, `--allow-fs-read/write` solo a su carpeta y su
+    caché, red y procesos según lo que declara). Lo que el plugin dice que
+    necesita pasa a ser lo único que puede hacer.
+    - *Cuidado con*: el coste (un proceso por plugin; empezar solo por los
+      no oficiales), el paso de datos e imágenes entre procesos (reutilizar el
+      transporte de los hilos), y la madurez del modelo de permisos de Node.
+70. **Auditoría estática de plugins** (hallazgo de `agy`): revisar el código
+    publicado de un plugin (sin ejecutarlo) y avisar si usa red, procesos,
+    `eval` o variables de entorno que no declara en sus permisos. En el CI de
+    la tienda y como `kiosko plugins audit`. Complementa al 69: lo que el
+    aislamiento impide, la auditoría lo avisa antes de instalar.
+
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como
