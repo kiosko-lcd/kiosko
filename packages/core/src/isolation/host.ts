@@ -14,7 +14,8 @@
  *   LANG…) and those its permissions name (`env`), not the user's tokens.
  */
 import { execFile, fork, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { makeDirSync } from '../pseudo-fs.ts';
 import { readFile } from 'node:fs/promises';
 import type { MessagePort } from 'node:worker_threads';
 import type { Permissions } from '@kiosko/sdk';
@@ -180,7 +181,7 @@ export class IsolatedPlugin implements Caller {
     for (const d of [this.o.dirs.data, this.o.dirs.cache]) {
       if (!d) continue;
       try {
-        mkdirSync(d, { recursive: true });
+        makeDirSync(d);
       } catch {
         /* read-only: it will say */
       }

@@ -11,7 +11,7 @@
  *   browser  a browser showing the screen, connected to the network-screens
  *            server (browser/device.ts, docs/browser-screens.md)
  */
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LyPanel, MAX_FRAME_BYTES, PRODUCT_IDS, VENDOR_ID, DeviceLister, findPanels, loadUsb, modelFor, type SeenDevice } from '@loksly/usb-ly';
 import { connectPanel, detectPanel, pinFrame, sendFrame, serverAlive, type TrccOptions } from '@loksly/trcc-client';
@@ -19,6 +19,7 @@ import type { BaseContext, DeviceDefinition, Permissions } from '@kiosko/sdk';
 import type { DeviceConfig } from './config/model.ts';
 import { DefinedDevice } from './device-plugins.ts';
 import { expandPath } from './paths.ts';
+import { makeDirSync, pseudoFsDir, pseudoFsError } from './pseudo-fs.ts';
 import { PresenceMonitor, probesFor, usbProbe, type Clock, type PresenceInfo, type Probe, type ProbeDeps } from './presence.ts';
 import { RemoteDevice, type RemoteDeps, type RemoteStatus } from './remote/device.ts';
 import { browser } from './remote/mdns.ts';
@@ -150,7 +151,10 @@ export async function renameReplacing(from: string, to: string, rename: (a: stri
  * has any, tell whether the sender's panel is there (it can't be seen from
  * here otherwise).
  */
-export function fileDeviceDefinition(deps: ProbeDeps = {}): DeviceDefinition<any> {
+/** `mkdir`: how it makes the folder (tests: a spy, never a real one under /proc). */
+export type FileDeps = ProbeDeps & { mkdir?: (dir: string) => void };
+
+export function fileDeviceDefinition(deps: FileDeps = {}): DeviceDefinition<any> {
   type O = Omit<Extract<DeviceConfig, { driver: 'file' }>, 'driver'>;
   const probing = (o: O) => !!o.presence && !!(o.presence.usb || o.presence.heartbeat?.path || o.presence.command?.argv?.length);
   return {
@@ -166,15 +170,27 @@ export function fileDeviceDefinition(deps: ProbeDeps = {}): DeviceDefinition<any
       const dir = confinePath(expandPath(o.dir));
       const path = join(dir, 'frame.jpg');
       const writing = () => ctx.setStatus({ ok: true, message: `writing ${path}`, code: 'fileWriting', params: { path } });
-      writing();
+      // Not in /proc or /sys (pseudo-fs.ts): a recursive mkdir there never returns on Node 22 and 24.
+      const refuse = (hit: NonNullable<ReturnType<typeof pseudoFsDir>>) => {
+        const error = pseudoFsError(hit).message;
+        ctx.setStatus({ ok: false, message: `cannot write in ${dir}: ${error}`, code: 'fileSystemDir', params: { dir, fs: hit.fs } });
+      };
+      const hit = pseudoFsDir(dir);
+      if (hit) refuse(hit);
+      else writing();
       const probes = o.presence ? probesFor(o.presence, dir, deps) : [];
       const monitor = probes.length ? new PresenceMonitor(probes, { ...(deps.clock ? { clock: deps.clock } : {}), onChange: (i) => ctx.setPresence(i.state, i.why) }) : null;
       if (monitor) ctx.setPresence(monitor.info.state, monitor.info.why);
       let failing = false;
       return {
         async send(frame) {
+          if (hit) {
+            refuse(hit);
+            throw pseudoFsError(hit);
+          }
           try {
-            mkdirSync(dir, { recursive: true });
+            // Checked again where it is made: a symlink on the way may point elsewhere by now.
+            makeDirSync(dir, {}, deps.mkdir ? { mkdir: deps.mkdir } : {});
             const tmp = join(dir, '.frame.tmp');
             writeFileSync(tmp, frame.data);
             // Atomic: the sender never reads half a JPEG.
@@ -183,6 +199,11 @@ export function fileDeviceDefinition(deps: ProbeDeps = {}): DeviceDefinition<any
             failing = false;
           } catch (err) {
             failing = true;
+            const later = (err as { code?: string }).code === 'pseudoFs' ? pseudoFsDir(dir) : null;
+            if (later) {
+              refuse(later);
+              throw err;
+            }
             const error = err instanceof Error ? err.message : String(err);
             ctx.setStatus({ ok: false, message: `cannot write in ${dir}: ${error}`, code: 'fileError', params: { dir, error } });
             throw err;
@@ -205,7 +226,7 @@ export function builtinDefinition(driver: string): DeviceDefinition<any> | undef
 
 /** A Frame file screen's device (see `fileDeviceDefinition`). */
 export class FileDevice extends DefinedDevice {
-  constructor(cfg: Extract<DeviceConfig, { driver: 'file' }>, deps: ProbeDeps = {}, screen: { id: string; name: string; width: number; height: number; rotate: number } = { id: '', name: '', width: 0, height: 0, rotate: 0 }) {
+  constructor(cfg: Extract<DeviceConfig, { driver: 'file' }>, deps: FileDeps = {}, screen: { id: string; name: string; width: number; height: number; rotate: number } = { id: '', name: '', width: 0, height: 0, rotate: 0 }) {
     super({ driver: 'file', def: fileDeviceDefinition(deps), cfg, screen, log: () => undefined, ...(deps.clock ? { clock: deps.clock } : {}) });
   }
 }

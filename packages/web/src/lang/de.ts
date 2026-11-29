@@ -535,6 +535,7 @@ export const de: Dictionary = {
   'device.fileWriting': 'Schreibe {path}',
   'device.usbAbsent': 'Kein Panel eingesteckt; es wird darauf gewartet',
   'device.fileError': 'Kann nicht in {dir} schreiben: {error}',
+  'device.fileSystemDir': 'Kann nicht in {dir} schreiben: es liegt im {fs}-Dateisystem des Systems (/proc, /sys), keinem Ordner für Dateien. Wähle einen anderen Ordner.',
   'device.trccDown': 'trcc serve antwortet nicht unter {url}',
   'device.trccNoPanel': 'trcc serve sieht kein Panel',
   'device.trccPanel': 'Panel {key} {width}×{height}',
