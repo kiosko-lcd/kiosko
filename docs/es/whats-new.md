@@ -12,6 +12,20 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.18: arreglos y tres plugins oficiales más
+
+- **ntfy, share y board ya son plugins oficiales**: aparecen en la página
+  Plugins y en la tienda (nunca se instalan por defecto).
+- **El widget de un plugin aislado ya no se queda en «Iniciando…»** cuando
+  pedía datos en directo mientras el plugin arrancaba o se reiniciaba.
+- **Los títulos de los avisos caben en pantallas pequeñas**: «In Progress
+  5/3» ya no se corta en «In Prog…» en un panel de 480×320; los títulos
+  largos ocupan dos o tres líneas.
+- **Una pantalla `file` en `/proc` o `/sys` ya no cuelga Kiosko**: la
+  pantalla dice que esa carpeta no se puede usar.
+- **Plugin actualizado**: homeassistant 0.3.2 sabe cuándo se hizo la foto
+  de una cámara (Blink lo dice) y puede mostrar su hora.
+
 ## 0.2.17: plugins con valla, trabajos en segundo plano
 
 - **Los plugins de terceros van vallados.** Un plugin que no es de Kiosko

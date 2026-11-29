@@ -13,6 +13,21 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.18: Korrekturen, drei weitere offizielle Plugins
+
+- **ntfy, share und board sind jetzt offizielle Plugins**, auf der Seite
+  Plugins und im Store angeboten (nie standardmäßig installiert).
+- **Das Widget eines isolierten Plugins bleibt nicht mehr bei „Startet…“
+  hängen**, wenn es Live-Daten anforderte, während das Plugin startete oder
+  neu gestartet wurde.
+- **Alarmtitel passen auf kleine Bildschirme**: „In Progress 5/3“ wird auf
+  einem 480×320-Panel nicht mehr zu „In Prog…“ gekürzt; lange Titel nehmen
+  zwei oder drei Zeilen.
+- **Ein `file`-Bildschirm in `/proc` oder `/sys` friert Kiosko nicht mehr
+  ein**: Der Bildschirm sagt, dass der Ordner nicht nutzbar ist.
+- **Plugin-Update**: homeassistant 0.3.2 weiß, wann ein Kamerabild
+  aufgenommen wurde (Blink meldet es), und kann die Uhrzeit anzeigen.
+
 ## 0.2.17: Plugins mit Zaun, Hintergrundaufgaben
 
 - **Plugins von Dritten laufen eingezäunt.** Ein Plugin, das nicht von

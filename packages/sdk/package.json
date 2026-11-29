@@ -1,6 +1,6 @@
 {
   "name": "@kiosko/sdk",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "description": "Plugin SDK for Kiosko: define widgets, data sources and interludes for small always-on LCD panels.",
   "type": "module",
   "license": "MIT",
