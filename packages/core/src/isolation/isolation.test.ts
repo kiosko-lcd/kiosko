@@ -226,6 +226,56 @@ test('a crash: its process is started again (with a wait), and closing leaves no
   }
 });
 
+const watchArgs = (watch: number) => ({ watch, type: 'ticks', options: {}, intervalMs: 1000, timeoutMs: 5000 });
+
+test('a watch asked for while its process is still starting is set up once it is ready', { skip: skipUnless }, async () => {
+  const h = host();
+  try {
+    const got: unknown[] = [];
+    h.onEmit(1, (_ref, v) => got.push(v));
+    // Before its process has said it is ready (as at boot): not refused, set up when it is.
+    assert.equal(h.status().state, 'starting');
+    const asked = h.call('watch', watchArgs(1));
+    await h.start();
+    assert.equal(await asked, true);
+    await until(() => got.length >= 2, 5000, 'the watch asked for while starting emits');
+  } finally {
+    h.close();
+  }
+});
+
+test('a watch asked for while its process is started again is set up then; one stopped meanwhile is not', { skip: skipUnless }, async () => {
+  const h = host();
+  try {
+    await h.start();
+    const first = h.status().pid!;
+    await assert.rejects(h.call('fetch', { type: 'tile', options: { crash: true }, sources: {}, timeoutMs: 5000, now: Date.now() }), /stopped|exit code 3/);
+    assert.equal(alive(first), false);
+    assert.notEqual(h.status().state, 'running');
+    const kept: unknown[] = [];
+    const dropped: unknown[] = [];
+    h.onEmit(2, (_ref, v) => kept.push(v));
+    h.onEmit(3, (_ref, v) => dropped.push(v));
+    assert.equal(await h.call('watch', watchArgs(2)), true);
+    assert.equal(await h.call('watch', watchArgs(3)), true);
+    // Stopped before its process is back: not set up again there.
+    assert.equal(await h.call('unwatch', { watch: 3 }), true);
+    await until(() => h.status().state === 'running', 15_000, 'started again');
+    await until(() => kept.length >= 2, 5000, 'the watch asked for while restarting emits');
+    await sleep(200);
+    assert.deepEqual(dropped, [], 'a watch stopped while restarting stays stopped');
+  } finally {
+    h.close();
+  }
+});
+
+test('a watch asked for once it is closed is refused, and not kept', { skip: skipUnless }, async () => {
+  const h = host();
+  await h.start();
+  h.close();
+  await assert.rejects(h.call('watch', watchArgs(4)), /closed/);
+});
+
 test('residentBytes: a process\' memory read from outside it (Linux, macOS), where isolation is offered', async () => {
   const rss = await residentBytes(process.pid);
   if (process.platform === 'linux' || process.platform === 'darwin') {
@@ -476,6 +526,13 @@ test('isolated sources that read sources (66): ctx.sources reaches read, and a w
     await until(() => got.some((g) => g.fromBase === 1), 5000, 'the first data it reads');
     now = { v: 2 };
     await until(() => got.at(-1)?.fromBase === 2, 5000, 'new data of the source it reads');
+    // Its process started again: the watch is set up again with what it reads now, not what it read first.
+    const before = h.status().pid;
+    h.setUserPaths([home]);
+    await until(() => h.status().state === 'running' && h.status().pid !== before, 15_000, 'started again');
+    got.length = 0;
+    await until(() => got.length >= 2, 5000, 'the watch, set up again');
+    assert.ok(got.every((g) => g.fromBase === 2), JSON.stringify(got));
     stop();
   } finally {
     h.close();
