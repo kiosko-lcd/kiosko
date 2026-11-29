@@ -102,8 +102,7 @@ anders aus.
   [kioskolcd.dev/flash](https://kioskolcd.dev/flash/) bespielt ein neues
   Board aus Chrome oder Edge.
 
-**Sieben neue Plugins**, auf npm: Installiere sie über **Plugins → Von npm
-installieren**.
+**Sieben neue Plugins**, im Store: **Plugins → Store**.
 
 - **art**: jeden Tag ein gemeinfreies Kunstwerk aus vier großen Museen.
 - **chess**: das tägliche Lichess-Rätsel, mit einem Gamecontroller oder der

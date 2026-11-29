@@ -90,8 +90,7 @@ ESP32 screen and about 30 plugins; yours will differ.
   [kioskolcd.dev/flash](https://kioskolcd.dev/flash/) flashes a new board
   from Chrome or Edge.
 
-**Seven new plugins**, on npm: install them from **Plugins → Install from
-npm**.
+**Seven new plugins**, in the store: **Plugins → Store**.
 
 - **art**: a public-domain work of art of the day from four great museums.
 - **chess**: the Lichess daily puzzle, solved with a game controller or the

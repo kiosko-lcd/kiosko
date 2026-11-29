@@ -196,7 +196,7 @@ its turn in a shared tile (see above).
 
 ### Plugin releases
 
-New plugins, on npm (install them in **Plugins → Install from npm**):
+New plugins, in the store (**Plugins → Store**):
 
 - **art 0.1.0**: a public-domain work of art of the day from The Met, the Art
   Institute of Chicago, the Rijksmuseum or Taiwan's National Palace Museum,

@@ -97,8 +97,7 @@ USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
   [kioskolcd.dev/flash](https://kioskolcd.dev/flash/) graba una placa nueva
   desde Chrome o Edge.
 
-**Siete plugins nuevos**, en npm: instálalos desde **Plugins → Instalar desde
-npm**.
+**Siete plugins nuevos**, en la tienda: **Plugins → Tienda**.
 
 - **art**: una obra de arte de dominio público cada día, de cuatro grandes
   museos.
