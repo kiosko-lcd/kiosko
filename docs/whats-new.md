@@ -10,6 +10,49 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.17: plugins fenced in, background jobs
+
+- **Third-party plugins run fenced in.** A plugin that is not Kiosko's own
+  now runs in a process of its own, where it can do only what it declares:
+  read its folders, and use the network or run programs only if it says so.
+  It never sees your tokens, and its memory is capped at 256 MB. Kiosko's
+  own plugins run as before. If a third-party plugin stops working, turn off
+  its **Isolated** switch on the Plugins page. Each isolated plugin takes
+  about 140 MB (about 38 MB of its own). Not on Windows yet. See [Isolation](plugins.md#isolation).
+- **Kiosko reads a plugin's code and tells you what it does**: the Plugins
+  page shows, on third-party plugins, whether their code uses the network,
+  programs, files or environment variables they don't declare, and the store
+  flags such releases. `kiosko plugins audit` does it from a terminal.
+- **Background jobs**: plugins can now do scheduled work while no widget
+  shows it. Each job is off until you turn it on in **Settings → Plugins**,
+  which shows when it last ran, how it went and when it runs next.
+- **Seven more official plugins**: art, chess, clocks, electricity, network,
+  runners and world are now offered on the Plugins page as optional
+  official plugins, and the store that comes with Kiosko lists all 31
+  official plugins in the five languages. electricity is marked "Only useful
+  in Spain".
+- **A quieter system journal**: routine lines, such as each animation, are
+  shown on the editor's **Activity** page only; `KIOSKO_DEBUG=1` prints
+  them too.
+- **For plugin authors**: capabilities (`requires`, `hasCapability`),
+  sources that read other sources, and screens from plugins, with frames
+  adapted to e-ink. See [Writing Kiosko plugins](plugins.md).
+- **Plugin updates**: cats 0.2.4 paints its first picture after a restart
+  in about 60 ms instead of 240 ms; mirror 0.2.4 (**Now playing**) and
+  gitlab 0.3.1 start far fewer programs.
+
+**Three new plugins on npm**, not yet in the store: install them from
+**Plugins → Install from npm**.
+
+- **kiosko-plugin-ntfy**: notifications from ntfy or Gotify, with a
+  full-screen alert for urgent ones. Home Assistant, Uptime Kuma, Grafana,
+  GitHub Actions and cron scripts already send to it.
+- **kiosko-plugin-share**: send a link or a short text from your phone and
+  the panel shows it big, with a QR code to scan from across the room.
+- **kiosko-plugin-board**: your kanban board from GitHub Projects, GitLab,
+  Trello or Linear: cards per column, work-in-progress limits, what is yours
+  and what is stuck.
+
 ## 0.2.16: half the memory
 
 - **About half the memory.** On Linux, Kiosko now tunes the system's memory

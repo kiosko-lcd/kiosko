@@ -12,6 +12,53 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.17: plugins con valla, trabajos en segundo plano
+
+- **Los plugins de terceros van vallados.** Un plugin que no es de Kiosko
+  se ejecuta ahora en un proceso propio, donde solo puede hacer lo que
+  declara: leer sus carpetas, y usar la red o ejecutar programas solo si lo
+  dice. Nunca ve tus tokens y su memoria tiene un tope de 256 MB. Los
+  plugins de Kiosko siguen como antes. Si un plugin de terceros deja de
+  funcionar, apaga su interruptor **Aislado** en la página Plugins. Cada
+  plugin aislado ocupa unos 140 MB (unos 38 MB suyos). En Windows, todavía
+  no. Mira
+  [Isolation](../plugins.md#isolation) (en inglés).
+- **Kiosko lee el código de un plugin y te dice qué hace**: la página
+  Plugins muestra, en los de terceros, si su código usa la red, programas,
+  archivos o variables de entorno que no declara, y la tienda marca esas
+  versiones. `kiosko plugins audit` lo hace desde una terminal.
+- **Trabajos en segundo plano**: los plugins ya pueden hacer trabajo
+  programado aunque ningún widget lo muestre. Cada trabajo está apagado
+  hasta que lo enciendes en **Ajustes → Plugins**, que enseña cuándo se
+  ejecutó, cómo fue y cuándo toca el siguiente.
+- **Siete plugins oficiales más**: art, chess, clocks, electricity,
+  network, runners y world se ofrecen ya en la página Plugins como plugins
+  oficiales opcionales, y la tienda que viene con Kiosko lista los 31
+  plugins oficiales en los cinco idiomas. electricity lleva la nota «Solo
+  útil en España».
+- **Un diario del sistema más tranquilo**: las líneas de rutina, como cada
+  animación, solo se ven en la página **Actividad** del editor;
+  `KIOSKO_DEBUG=1` las imprime también.
+- **Para quien escribe plugins**: capacidades (`requires`,
+  `hasCapability`), fuentes que leen otras fuentes y pantallas que traen
+  los plugins, con imágenes adaptadas a tinta electrónica. Mira
+  [Writing Kiosko plugins](../plugins.md) (en inglés).
+- **Plugins actualizados**: cats 0.2.4 pinta su primera imagen tras
+  reiniciar en unos 60 ms en vez de 240 ms; mirror 0.2.4 (**Sonando**) y gitlab 0.3.1 lanzan muchos menos programas.
+
+**Tres plugins nuevos en npm**, aún no en la tienda: instálalos desde
+**Plugins → Instalar desde npm**.
+
+- **kiosko-plugin-ntfy**: notificaciones de ntfy o Gotify, con un aviso a
+  pantalla completa para las urgentes. Home Assistant, Uptime Kuma,
+  Grafana, GitHub Actions y los scripts de cron ya saben mandárselas.
+- **kiosko-plugin-share** («Pásalo al panel»): manda un enlace o un texto
+  corto desde el móvil y el panel lo enseña en grande, con un código QR para
+  escanearlo desde la otra punta de la habitación.
+- **kiosko-plugin-board**: tu tablero kanban de GitHub Projects, GitLab,
+  Trello o Linear: tarjetas por columna, límites de trabajo en curso, lo
+  tuyo y lo que está atascado.
+
 ## 0.2.16: la mitad de memoria
 
 - **Más o menos la mitad de memoria.** En Linux, Kiosko ajusta ahora para sí

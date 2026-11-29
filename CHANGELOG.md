@@ -15,7 +15,114 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
-## [0.2.16] - Unreleased
+## [0.2.17] - 2026-11-29
+
+### Added
+
+- **Third-party plugins run fenced, in a process of their own.** A plugin
+  that is not Kiosko's own (built in or official) now runs, by default, in a
+  separate Node.js process started with Node's permission model, so what it
+  declares is all it can do: it reads its own folders and what it declares,
+  writes only its data and cache folders, runs programs or uses the network
+  only if it says so, and gets only the environment variables it declares
+  (never your tokens). Its memory is capped at 256 MB, and it is started
+  again if it stops. Kiosko's own plugins run as before. Each third-party
+  plugin has an **Isolated** switch on the Plugins page, which also says
+  what it is let do: if one stops working, turn the switch off for it. Not
+  available on Windows yet (the plugin then runs in Kiosko's process, and
+  the Plugins page says so); the network
+  can only be fenced on Node.js 25 and later. Each isolated plugin costs
+  about 140 MB resident (about 38 MB of its own; the rest is shared with
+  Kiosko), and a picture painted there takes 3–4.5 ms instead of under
+  0.2 ms, off the frame's path. Plugins that bring screens stay in Kiosko's
+  process. See [Isolation](docs/plugins.md#isolation).
+- **Kiosko reads a plugin's code and says what it does.** The audit reads a
+  plugin's published code without running it and compares what it can do
+  (contact the network, run programs, read files outside its folders, run
+  code made from text, read environment variables, load native code) with
+  what it declares. The Plugins page shows the result on third-party
+  plugins, the store flags releases that use something they don't declare,
+  and `kiosko plugins audit <folder|package|file.tgz>` runs it from a
+  terminal (it is also part of `kiosko plugins check`). No official plugin
+  gets a warning. A read like this can miss what code hides.
+- **Background jobs.** A plugin can now do scheduled work while no widget
+  shows it (keep an offline copy of a calendar, prune a cache). Every job is
+  off until you turn it on in **Settings → Plugins**, on the plugin's card,
+  which shows its schedule, its last run and how it went, and the next one.
+  A job runs at most once a minute, one run at a time, with a timeout, and a
+  failing one is retried later and later. No official plugin has one yet.
+- **For plugin authors**, documented in [Writing Kiosko plugins](docs/plugins.md):
+  - **Capabilities**: a plugin asks for what it uses by name
+    (`requires: ['jobs']`, or `hasCapability('jobs')` at run time) instead
+    of guessing from the version. A Kiosko without one refuses the plugin
+    before any of its code runs and says why; the store shows "Needs Kiosko
+    0.2.17 or later" instead of offering it, and the update check offers the
+    newest version this Kiosko can run. Kiosko 0.2.16 and older don't know
+    capabilities: for a plugin that must not load half on them, raise `sdk`
+    to `">=0.2.17"` too.
+  - **Sources that read other sources** (`sources`): kept alive while the
+    source that reads them is, woken shortly after they change, and refused
+    when they would make a circle. Example: `examples/leave-now`, "leave at
+    8:35 for Standup" from the calendar and a travel time.
+  - **Screens from plugins** (`defineDevice`, `permissions.screens`): a
+    plugin can add a kind of screen, push or pull, and Kiosko adapts frames
+    to screens with few colours (ordered, Floyd–Steinberg or Atkinson
+    dithering), with an `ink` theme for them. The Frame file screen now runs
+    on the same API and writes exactly the same bytes. Example: an e-ink
+    simulator with two screens, one that pulls its picture the way TRMNL
+    does, in `examples/device-plugins`.
+- **What's new, on the site and in GitHub releases.** This changelog, a
+  [What's new](https://kioskolcd.dev/docs/whats-new/) page in five languages
+  (linked from the site's footer), and GitHub releases that take their notes
+  from here.
+
+### Changed
+
+- **Seven more official plugins.** art, chess, clocks, electricity, network,
+  runners and world (new in 0.2.12) are now official optional plugins:
+  offered on the Plugins page, not installed with Kiosko. The store
+  catalogue that comes with Kiosko lists 31 official plugins, all with texts
+  in the five languages (it had 19, many only in English and Spanish).
+  electricity is marked "Only useful in Spain": it is shown everywhere, and
+  hidden only by the store's **Useful where I am** filter.
+- **A quieter system journal.** Routine lines, such as each animation
+  played, are still shown on the editor's **Activity** page but are no
+  longer written to the systemd journal on disk; `KIOSKO_DEBUG=1` prints
+  them too.
+
+### Plugin releases
+
+- **cats 0.2.4**: the painted cats and rooms are kept in the plugin's RAM
+  cache (up to 32 MB, never on disk), so a new screen thread reads them
+  instead of painting them again: the first picture after a restart takes
+  53–63 ms instead of 240 ms. The pictures are exactly the same.
+- **mirror 0.2.4**: **Now playing** asks the media players only when one
+  says something changed (it listens with `gdbus monitor`) instead of every
+  time it is read: from 2 `gdbus` runs a minute to none in the measured
+  setup. It goes back to asking where the monitor can't run.
+- **gitlab 0.3.1**: when `glab` isn't logged in, it no longer starts `glab`
+  every minute only to hear that again; it tries again after 5 minutes.
+  Network failures are still retried every minute.
+
+New on npm, not yet in the official list: install them from **Plugins →
+Install from npm**.
+
+- **kiosko-plugin-ntfy 0.1.0**: notifications from your phone, servers and
+  scripts, from ntfy topics (ntfy.sh or your own server) or a Gotify server:
+  the latest one big, a list of recent ones, a count per topic, and a
+  full-screen alert for urgent ones. Home Assistant, Uptime Kuma, Grafana,
+  GitHub Actions, Proxmox, cron scripts and the ntfy app already send to it.
+- **kiosko-plugin-share 0.1.0** ("Pásalo al panel"): send a link or a short
+  text from your phone or computer and the panel shows it big, with a QR
+  code another device can scan from across the room; from Kiosko's push API,
+  an ntfy topic (your phone's share menu) or the next video call in your
+  calendar. Wi-Fi codes become a "Join the Wi-Fi" card.
+- **kiosko-plugin-board 0.1.0**: your kanban board at a glance, from GitHub
+  Projects, GitLab issue boards, Trello or Linear: cards per column with
+  work-in-progress limits, what is assigned to you, and what is blocked or
+  stuck. Read access only; several boards as source profiles.
+
+## [0.2.16] - 2026-11-29
 
 ### Changed
 
@@ -232,7 +339,8 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
-[0.2.16]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.15...main
+[0.2.17]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.16...v0.2.17
+[0.2.16]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.15...v0.2.16
 [0.2.15]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.14...v0.2.15
 [0.2.14]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.13...v0.2.14
 [0.2.13]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.12...v0.2.13

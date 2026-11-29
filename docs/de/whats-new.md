@@ -13,6 +13,56 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.17: Plugins mit Zaun, Hintergrundaufgaben
+
+- **Plugins von Dritten laufen eingezäunt.** Ein Plugin, das nicht von
+  Kiosko selbst stammt, läuft jetzt in einem eigenen Prozess, in dem es nur
+  tun kann, was es angibt: seine Ordner lesen und das Netzwerk oder
+  Programme nur nutzen, wenn es das sagt. Deine Tokens sieht es nie, und
+  sein Speicher ist auf 256 MB begrenzt. Kiosko-eigene Plugins laufen wie
+  bisher. Wenn ein Plugin von Dritten nicht mehr funktioniert, schalte auf
+  der Seite Plugins seinen Schalter **Isoliert** aus. Jedes isolierte
+  Plugin braucht etwa 140 MB (etwa 38 MB davon für sich). Unter Windows
+  noch nicht. Siehe
+  [Isolation](../plugins.md#isolation) (auf Englisch).
+- **Kiosko liest den Code eines Plugins und sagt dir, was er tut**: Die
+  Seite Plugins zeigt bei Plugins von Dritten, ob ihr Code das Netzwerk,
+  Programme, Dateien oder Umgebungsvariablen nutzt, die sie nicht angeben,
+  und der Store markiert solche Versionen. `kiosko plugins audit` macht das
+  im Terminal.
+- **Hintergrundaufgaben**: Plugins können jetzt geplante Arbeit erledigen,
+  auch wenn kein Widget sie zeigt. Jede Aufgabe ist aus, bis du sie unter
+  **Einstellungen → Plugins** einschaltest; dort steht, wann sie zuletzt
+  lief, wie es ausging und wann sie das nächste Mal läuft.
+- **Sieben weitere offizielle Plugins**: art, chess, clocks, electricity,
+  network, runners und world gibt es jetzt auf der Seite Plugins als
+  optionale offizielle Plugins, und der Store, der mit Kiosko kommt, führt
+  alle 31 offiziellen Plugins in den fünf Sprachen. electricity trägt den
+  Hinweis „Nur nützlich in Spanien“.
+- **Ein ruhigeres Systemjournal**: Routinezeilen wie jede Animation stehen
+  nur noch auf der Seite **Aktivität** im Editor; `KIOSKO_DEBUG=1` gibt sie
+  auch aus.
+- **Für Plugin-Autoren**: Fähigkeiten (`requires`, `hasCapability`),
+  Quellen, die andere Quellen lesen, und Bildschirme aus Plugins, mit an
+  E-Ink angepassten Bildern. Siehe
+  [Writing Kiosko plugins](../plugins.md) (auf Englisch).
+- **Plugin-Updates**: cats 0.2.4 malt sein erstes Bild nach einem Neustart
+  in etwa 60 ms statt 240 ms; mirror 0.2.4 (**Läuft gerade**) und gitlab
+  0.3.1 starten viel weniger Programme.
+
+**Drei neue Plugins auf npm**, noch nicht im Store: installiere sie über
+**Plugins → Von npm installieren**.
+
+- **kiosko-plugin-ntfy**: Benachrichtigungen von ntfy oder Gotify, mit
+  einem Vollbild-Alarm für dringende. Home Assistant, Uptime Kuma, Grafana,
+  GitHub Actions und Cron-Skripte können schon dorthin senden.
+- **kiosko-plugin-share**: Schick einen Link oder einen kurzen Text vom
+  Handy, und das Panel zeigt ihn groß, mit einem QR-Code, den man quer durch
+  den Raum scannen kann.
+- **kiosko-plugin-board**: dein Kanban-Board aus GitHub Projects, GitLab,
+  Trello oder Linear: Karten pro Spalte, WIP-Limits, was deins ist und was
+  feststeckt.
+
 ## 0.2.16: halb so viel Speicher
 
 - **Etwa halb so viel Speicher.** Unter Linux stellt Kiosko beim Start die
