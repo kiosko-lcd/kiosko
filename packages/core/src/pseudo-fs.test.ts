@@ -10,6 +10,8 @@ import { makeDirSync, pseudoFsDir } from './pseudo-fs.ts';
 // Nothing here makes a folder under /proc or /sys: every mkdir is a spy that throws.
 // (On Node 22 and 24 a real recursive mkdir under /proc never returns.)
 const linux = platform() === 'linux';
+// POSIX paths: on Windows `/proc` resolves to `D:\\proc`, and the guard does nothing there anyway.
+const posix = platform() !== 'win32';
 const spy = () => {
   const calls: string[] = [];
   return {
@@ -21,14 +23,16 @@ const spy = () => {
   };
 };
 
-test('/proc and /sys, and what is in them, are refused by name', { timeout: 10_000 }, () => {
+test('/proc and /sys, and what is in them, are refused by name', { timeout: 10_000, skip: !posix && 'POSIX paths' }, () => {
   for (const d of ['/proc', '/proc/kiosko-test', '/proc/self/kiosko-test', '/sys', '/sys/kiosko-test/a/b', '/proc/../proc/kiosko-test']) {
     const hit = pseudoFsDir(d, { platform: 'linux' });
     assert.ok(hit, d);
     assert.equal(hit.fs, d.startsWith('/sys') ? 'sysfs' : 'proc', d);
   }
   for (const d of ['/process', '/system/x', '/tmp/proc', '/home/u/sys']) assert.equal(pseudoFsDir(d, { platform: 'linux', exists: () => false, statfsType: () => 0xef53 }), null, d);
-  // Not on Windows: no /proc there.
+});
+
+test('on Windows nothing is refused', () => {
   assert.equal(pseudoFsDir('/proc/x', { platform: 'win32' }), null);
 });
 
@@ -54,7 +58,7 @@ test('a symlink to /proc on the way, or a procfs mounted elsewhere, is refused t
 
 test('makeDirSync never calls mkdir for /proc or /sys, and does elsewhere', { timeout: 10_000 }, () => {
   const s = spy();
-  for (const d of ['/proc/kiosko-test', '/sys/kiosko-test']) {
+  for (const d of posix ? ['/proc/kiosko-test', '/sys/kiosko-test'] : []) {
     assert.throws(
       () => makeDirSync(d, {}, { platform: 'linux', mkdir: s.mkdir }),
       (e: Error & { code?: string }) => e.code === 'pseudoFs' && e.message.includes(d),
