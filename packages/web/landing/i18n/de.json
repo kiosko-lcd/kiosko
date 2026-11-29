@@ -161,7 +161,7 @@
   "store-audit-kind-env": "liest Umgebungsvariablen",
   "store-audit-kind-native": "lädt nativen Code",
   "store-perm-none": "Es gibt nichts an: kein Netz, keine Programme, Dateien oder Geräte.",
-  "store-perm-note": "Das sagt sein Autor; Kiosko erzwingt es nicht (Plugins laufen noch nicht abgeschottet).",
+  "store-perm-note": "Das sagt sein Autor; Kiosko liest seinen Code zur Prüfung und führt Plugins von Dritten, wo Node es kann, auf das Angegebene beschränkt aus.",
   "store-risky-one": "{n} seiner Optionen handelt in deinem Namen (führt aus, verbindet oder liest, was du einträgst) oder speichert ein Geheimnis.",
   "store-risky-other": "{n} seiner Optionen handeln in deinem Namen (führen aus, verbinden oder lesen, was du einträgst) oder speichern ein Geheimnis.",
   "store-needs": "Braucht",

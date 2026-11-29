@@ -161,7 +161,7 @@
   "store-audit-kind-env": "會讀取環境變數",
   "store-audit-kind-native": "會載入原生程式碼",
   "store-perm-none": "它沒有宣告任何權限：不連網、不執行程式、不讀檔案、不用裝置。",
-  "store-perm-note": "這是作者的說法；Kiosko 不會強制限制（外掛尚未在沙箱中執行）。",
+  "store-perm-note": "這是作者的說法；Kiosko 會讀取它的程式碼加以檢查，並在 Node 支援時，讓第三方外掛只能做它宣告的事。",
   "store-risky-one": "它有 {n} 個選項會代你行動（執行、連線或讀取你填寫的內容）或存放金鑰、密碼等機密。",
   "store-risky-other": "它有 {n} 個選項會代你行動（執行、連線或讀取你填寫的內容）或存放金鑰、密碼等機密。",
   "store-needs": "需要",

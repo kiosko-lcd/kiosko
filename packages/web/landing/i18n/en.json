@@ -161,7 +161,7 @@
   "store-audit-kind-env": "reads environment variables",
   "store-audit-kind-native": "loads native code",
   "store-perm-none": "It declares nothing: no network, programs, files nor devices.",
-  "store-perm-note": "Its author says so; Kiosko does not enforce it (plugins are not sandboxed yet).",
+  "store-perm-note": "Its author says so; Kiosko reads its code to check, and runs a third-party plugin fenced to what it declares where Node can.",
   "store-risky-one": "{n} of its options acts on your behalf (runs, connects or reads what you type) or keeps a secret.",
   "store-risky-other": "{n} of its options act on your behalf (run, connect or read what you type) or keep a secret.",
   "store-needs": "Needs",

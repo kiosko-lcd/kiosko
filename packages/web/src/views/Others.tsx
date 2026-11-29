@@ -66,6 +66,54 @@ function Permissions({ p }: { p: PluginInfo }) {
   );
 }
 
+/**
+ * A third-party plugin's process of its own (core's isolation/): the switch,
+ * what it is let do there, and how it is doing; or why this Node can't.
+ */
+function Isolation({ p }: { p: PluginInfo }) {
+  const a = app.value!;
+  const [busy, setBusy] = useState(false);
+  const support = a.isolation;
+  if (!support || KIOSKO_DEMO) return null;
+  if (!support.available) {
+    return (
+      <p class="iso-line muted small">
+        <Icon name="box" size={13} /> {t('iso.unavailable', { why: support.reason ?? support.node })}
+      </p>
+    );
+  }
+  const iso = p.isolation;
+  const on = !!iso && iso.state !== 'closed';
+  const g = iso?.grant;
+  const own = (path: string) => iso && g && g.write.includes(path);
+  const extra = g ? g.read.filter((x) => !own(x) && !/[\\/]node_modules[\\/]|[\\/]kiosko[^\\/]*[\\/]?$/i.test(x) && !x.startsWith(p.origin)) : [];
+  const lines = g
+    ? [
+        g.network === 'fenced' ? tr('iso.netFenced') : g.network === 'open' ? tr('iso.netOpen') : t('iso.netUnfenced', { node: support.node }),
+        g.exec ? tr('iso.execYes') : tr('iso.execNo'),
+        extra.length ? t('iso.filesMore', { n: extra.length }) : tr('iso.filesOwn'),
+      ]
+    : [];
+  const state = !iso ? '' : iso.state === 'running' ? t('iso.running', { mb: Math.round(iso.rss / 1048576) }) : iso.state === 'failed' ? t('iso.failed', { why: iso.lastError ?? '' }) : iso.state === 'restarting' ? tr('iso.restarting') : tr('iso.starting');
+  return (
+    <div class={`iso-line ${on ? 'on' : ''}`}>
+      <div class="iso-head">
+        <Icon name={on ? 'box' : 'square-dashed'} size={13} />
+        <span title={tr('iso.help')}>{tr('iso.title')}</span>
+        {on && <span class={`pill iso-state ${iso!.state}`}>{state}</span>}
+        <div class="tb-spacer" />
+        <Toggle checked={on} onChange={async (v) => {
+          if (busy) return;
+          setBusy(true);
+          await pluginAction(() => api.setPluginIsolated(p.id, v), tr(v ? 'iso.toastOn' : 'iso.toastOff'));
+          setBusy(false);
+        }} />
+      </div>
+      {on ? <p class="muted small" title={extra.join('\n')}>{sentences(...lines.map((l) => `${l}.`))}</p> : <p class="muted small">{tr('iso.off')}</p>}
+    </div>
+  );
+}
+
 /** What a permission list says, in one line ("Internet: b.dev · Runs: git"). */
 const permissionsLine = (p: PluginInfo['permissions']) =>
   (Object.keys(PERMISSION_ICONS) as (keyof PluginInfo['permissions'])[])
@@ -288,6 +336,7 @@ export default definePlugin({
             </div>
             <Permissions p={p} />
             <AuditBadge p={p} />
+            {!p.builtin && !isOfficial(p.id) && <Isolation p={p} />}
             {p.requires.filter((r) => !r.ok).map((r) => (
               <div class="plugin-needs">
                 <Icon name="triangle-alert" size={13} /> {tr('plugins.needs')} <span class="mono">{r.type}</span>
