@@ -180,3 +180,18 @@ test('threads: a context page reaches the screen in its thread, and leaving it g
   await until(() => screenOf(rt, 'a').page === 'main', 8000, 'back to the rotation');
   assert.equal(screenOf(rt, 'a').context, null);
 });
+
+test('threads: a source derived from another (on the main thread) reaches the screen in its thread, and follows its dependency', async () => {
+  const rt = setup('always', [screen('d', 'tt/mirrored')]);
+  rt.start();
+  try {
+    await until(() => !!rt.lastFrame('d'), 15_000, 'painted');
+    assert.equal(screenOf(rt, 'd').thread.on, true);
+    assert.deepEqual(rt.hub.running().map((r) => r.key).sort(), ['tt/color', 'tt/mirror'], 'the dependency runs for the derived source the thread shows');
+    await until(() => !!feed.color);
+    feed.color!({ color: '#00ff00' });
+    await untilColor(rt, 'd', [0, 0, 255], 'the derived data, read again after its dependency changed, painted in the thread');
+  } finally {
+    rt.stop();
+  }
+});

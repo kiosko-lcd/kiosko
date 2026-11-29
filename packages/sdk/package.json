@@ -35,6 +35,11 @@
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
     },
+    "./capabilities": {
+      "source": "./src/capabilities.ts",
+      "types": "./dist/capabilities.d.ts",
+      "default": "./dist/capabilities.js"
+    },
     "./semver": {
       "source": "./src/semver.ts",
       "types": "./dist/semver.d.ts",

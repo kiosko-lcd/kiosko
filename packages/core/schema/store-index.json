@@ -31,7 +31,8 @@
         "network": { "type": "array", "items": { "type": "string" } },
         "exec": { "type": "array", "items": { "type": "string" } },
         "files": { "type": "array", "items": { "type": "string" } },
-        "devices": { "type": "array", "items": { "type": "string" } }
+        "devices": { "type": "array", "items": { "type": "string" } },
+        "sources": { "type": "array", "items": { "type": "string" }, "description": "Other plugins' sources whose data it reads (calendar/events, or calendar/*)" }
       },
       "additionalProperties": false
     },
@@ -44,6 +45,8 @@
         "date": { "type": "string", "format": "date-time" },
         "integrity": { "type": "string", "pattern": "^sha512-[A-Za-z0-9+/=]+$" },
         "sdk": { "type": "string" },
+        "capabilities": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" }, "description": "Capabilities of Kiosko it requires (kiosko.requires without a slash)" },
+        "kiosko": { "type": "string", "description": "The first Kiosko that has them all" },
         "platforms": { "type": "array", "items": { "$ref": "#/$defs/platform" } },
         "provenance": { "type": "object", "properties": { "repository": { "type": "string" }, "workflow": { "type": "string" } } },
         "deprecated": { "type": "string", "description": "npm deprecate's message" },

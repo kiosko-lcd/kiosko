@@ -14,6 +14,8 @@ export interface Permissions {
   exec?: string[];
   files?: string[];
   devices?: string[];
+  /** Other plugins' sources whose data it reads (`calendar/events`). */
+  sources?: string[];
 }
 
 /** A text by language tag; `en` is always there. */
@@ -39,6 +41,10 @@ export interface StoreRelease {
   integrity: string;
   /** Plugin API range it declares (`kiosko.sdk`). */
   sdk?: string;
+  /** Capabilities of Kiosko it requires (`kiosko.requires` without a slash: `jobs`, `source-deps`). */
+  capabilities?: string[];
+  /** The first Kiosko that has them all, when the store knows it ("needs Kiosko 0.2.17 or later"). */
+  kiosko?: string;
   platforms?: Platform[];
   /** npm has a provenance attestation for it (published from CI). */
   provenance?: { repository?: string; workflow?: string };

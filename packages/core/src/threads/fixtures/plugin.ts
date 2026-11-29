@@ -28,6 +28,14 @@ export default definePlugin({
     { id: 'classy', name: 'Classy', watch: (_ctx, emit) => ((feed.classy = emit), () => void (feed.classy = undefined)) },
     // With profiles: each reads its colour from its options.
     defineSource({ id: 'tint', name: 'Tint', profiles: true, options: t.object({ color: t.string({ default: '#ffffff' }) }), read: async (ctx) => ({ color: ctx.options.color }) }),
+    // Derived from `color` (on the main thread): green there is blue here.
+    defineSource({
+      id: 'mirror',
+      name: 'Mirror',
+      sources: ['tt/color'],
+      intervalMs: 3_600_000,
+      read: async (ctx) => ({ color: (ctx.sources?.['tt/color'] as { color?: string } | undefined)?.color === '#00ff00' ? '#0000ff' : '#000000' }),
+    }),
   ],
   widgets: [
     defineWidget({
@@ -49,6 +57,16 @@ export default definePlugin({
       sources: ['tt/tint'],
       render: (g, ctx) => {
         g.fillStyle = (ctx.sources['tt/tint'] as { color?: string } | undefined)?.color ?? '#000000';
+        g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);
+      },
+    }),
+    defineWidget({
+      id: 'mirrored',
+      name: 'Mirrored',
+      chrome: 'bare',
+      sources: ['tt/mirror'],
+      render: (g, ctx) => {
+        g.fillStyle = (ctx.sources['tt/mirror'] as { color?: string } | undefined)?.color ?? '#000000';
         g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);
       },
     }),

@@ -149,6 +149,7 @@
   "store-perm-exec": "執行",
   "store-perm-files": "讀取",
   "store-perm-devices": "使用",
+  "store-perm-sources": "讀取資料",
   "store-perm-user": "你在選項中填寫的",
   "store-perm-lan": "你的區域網路",
   "store-perm-none": "它沒有宣告任何權限：不連網、不執行程式、不讀檔案、不用裝置。",

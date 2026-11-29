@@ -6,7 +6,7 @@
  * identity, authorship, versions, permissions, languages, widgets with their
  * sizes, options and screenshots.
  */
-import { SDK_VERSION, risksOf, satisfies, toJsonSchema, type Field, type Localized, type Permissions, type Platform, type PluginDefinition, type PluginMarkets, type Risk } from '@kiosko/sdk';
+import { SDK_CAPABILITIES, SDK_VERSION, capabilitiesIn, kioskoFor, missingCapabilities, risksOf, typesIn, satisfies, toJsonSchema, type Field, type Localized, type Permissions, type Platform, type PluginDefinition, type PluginMarkets, type Risk } from '@kiosko/sdk';
 
 const PLATFORMS: Platform[] = ['linux', 'darwin', 'win32'];
 
@@ -22,6 +22,8 @@ export interface PackageMeta {
   platforms?: Platform[];
   /** `kiosko.languages`: the languages its texts come in. */
   languages?: string[];
+  /** The capabilities of Kiosko it needs: the entries of `kiosko.requires` without a slash (`jobs`). */
+  capabilities?: string[];
 }
 
 export function packageMeta(pkg: Record<string, any>): PackageMeta {
@@ -40,17 +42,57 @@ export function packageMeta(pkg: Record<string, any>): PackageMeta {
   }
   const langs = pkg.kiosko?.languages;
   if (Array.isArray(langs) && langs.length) out.languages = langs.filter((x: unknown): x is string => typeof x === 'string');
+  const req = pkg.kiosko?.requires;
+  const caps = Array.isArray(req) ? capabilitiesIn(req.filter((x: unknown): x is string => typeof x === 'string')) : [];
+  if (caps.length) out.capabilities = caps;
   return out;
+}
+
+/** What this Kiosko is, for whether a plugin fits: its plugin API, system and capabilities. */
+export interface PluginEnv {
+  sdk: string;
+  platform: string;
+  /** Default: this Kiosko's (`SDK_CAPABILITIES`). */
+  capabilities?: readonly string[];
+}
+
+/**
+ * Why a plugin can't run here, with a code and its values for the editor to
+ * say it in the user's language (`plugins.refused.<code>`), or null.
+ *   - `sdk`: `{ range, have }`, another plugin API;
+ *   - `os`: `{ platforms, platform }`;
+ *   - `capabilities`: `{ missing, kiosko }`, capabilities of Kiosko it
+ *     `requires` that this one lacks, and the first Kiosko with them all
+ *     (`''` when this one can't tell: they are newer than it).
+ */
+export function refusalOf(
+  o: { sdk?: string | undefined; platforms?: readonly string[] | undefined; capabilities?: readonly string[] | undefined; requires?: readonly string[] | undefined },
+  env: PluginEnv = { sdk: SDK_VERSION, platform: process.platform },
+): { code: 'sdk' | 'os' | 'capabilities'; params: Record<string, string>; reason: string } | null {
+  if (o.sdk && !satisfies(env.sdk, o.sdk)) return { code: 'sdk', params: { range: o.sdk, have: env.sdk }, reason: `written for the plugin API ${o.sdk}; this Kiosko has ${env.sdk}` };
+  if (o.platforms && !o.platforms.includes(env.platform)) return { code: 'os', params: { platforms: o.platforms.map(platformName).join(', '), platform: platformName(env.platform) }, reason: `works on ${o.platforms.map(platformName).join(', ')}, not on ${platformName(env.platform)}` };
+  const missing = missingCapabilities([...(o.capabilities ?? []), ...capabilitiesIn(o.requires)], env.capabilities ?? SDK_CAPABILITIES);
+  if (missing.length) {
+    const kiosko = kioskoFor(missing);
+    return {
+      code: 'capabilities',
+      params: { missing: missing.join(', '), kiosko: kiosko ?? '' },
+      reason: `needs ${missing.join(', ')}, which this Kiosko doesn't have${kiosko ? ` (Kiosko ${kiosko} or later)` : ' (a newer Kiosko)'}`,
+    };
+  }
+  return null;
 }
 
 /**
  * Why a plugin can't run here, or null when it can: a plugin API range this
- * Kiosko is not in, or an operating system it doesn't support.
+ * Kiosko is not in, an operating system it doesn't support, or capabilities of
+ * Kiosko it `requires` (see the SDK's `SDK_CAPABILITIES`) that this one lacks.
  */
-export function incompatibility(o: { sdk?: string | undefined; platforms?: readonly string[] | undefined }, env: { sdk: string; platform: string } = { sdk: SDK_VERSION, platform: process.platform }): string | null {
-  if (o.sdk && !satisfies(env.sdk, o.sdk)) return `written for the plugin API ${o.sdk}; this Kiosko has ${env.sdk}`;
-  if (o.platforms && !o.platforms.includes(env.platform)) return `works on ${o.platforms.map(platformName).join(', ')}, not on ${platformName(env.platform)}`;
-  return null;
+export function incompatibility(
+  o: { sdk?: string | undefined; platforms?: readonly string[] | undefined; capabilities?: readonly string[] | undefined; requires?: readonly string[] | undefined },
+  env: PluginEnv = { sdk: SDK_VERSION, platform: process.platform },
+): string | null {
+  return refusalOf(o, env)?.reason ?? null;
 }
 
 const platformName = (p: string) => (p === 'darwin' ? 'macOS' : p === 'win32' ? 'Windows' : p === 'linux' ? 'Linux' : p);
@@ -131,11 +173,17 @@ export interface PluginManifest {
   riskyOptions: ManifestOption[];
   /** Types of other plugins it needs, and the plugins that bring them. */
   requires: { type: string; plugin: string }[];
+  /** Capabilities of Kiosko it needs (the entries of `requires` without a slash), and the first Kiosko with them all. */
+  capabilities?: string[];
+  kiosko?: string;
   /** Types of other plugins it uses when they are there. */
   optional: { type: string; plugin: string }[];
   widgets: ManifestWidget[];
   /** `profiles`: it may have several named configurations (several accounts, news by topic). */
-  sources: { type: string; name: Localized; description?: Localized; polled: boolean; intervalMs?: number; profiles?: true; options: Record<string, unknown> | null }[];
+  /** `reads`: the sources it derives its data from (`SourceDefinition.sources`). */
+  sources: { type: string; name: Localized; description?: Localized; polled: boolean; intervalMs?: number; profiles?: true; reads?: string[]; options: Record<string, unknown> | null }[];
+  /** Its background jobs (off until the user turns each on). */
+  jobs?: { type: string; name: Localized; description?: Localized; everyMs?: number; at?: string[] }[];
   interludes: { type: string; name: Localized; description?: Localized; icon?: string; fps: number; input?: boolean; preview?: { video?: string; poster: string } }[];
   templates: { id: string; name: Localized; icon?: string; widgets: string[]; layouts?: ('wide' | 'square' | 'tall')[] }[];
   /** Where it is useful (country codes or `EU`), for the store. */
@@ -147,6 +195,14 @@ export interface PluginManifest {
   /** A page to support its author. */
   funding?: string;
   resources?: { memoryMb?: number; cpu?: 'low' | 'medium' | 'high'; note?: Localized };
+}
+
+/** The manifest's `capabilities` and `kiosko` for what a plugin requires (nothing when it requires none). */
+function capabilityFields(caps: string[]): { capabilities?: string[]; kiosko?: string } {
+  const list = [...new Set(caps)];
+  if (!list.length) return {};
+  const kiosko = kioskoFor(list);
+  return { capabilities: list, ...(kiosko ? { kiosko } : {}) };
 }
 
 /** npm's `funding` (a URL, `{ url }`, or a list of them): the first URL. */
@@ -194,7 +250,7 @@ export function languagesOf(def: PluginDefinition): string[] {
     }
     for (const [k, x] of Object.entries(o)) if (typeof x !== 'function' && k !== 'default') walk(x, k);
   };
-  walk({ name: def.name, description: def.description, widgets: def.widgets, sources: def.sources, interludes: def.interludes, templates: def.templates });
+  walk({ name: def.name, description: def.description, widgets: def.widgets, sources: def.sources, interludes: def.interludes, templates: def.templates, jobs: def.jobs });
   if (!out.size) out.add('en');
   return [...out].sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
 }
@@ -257,7 +313,8 @@ export function pluginManifest(def: PluginDefinition, o: { screenshots?: Record<
       ...widgets.flatMap((w) => riskyOptions(w.options).map((r) => ({ ...r, path: `${def.id}/${w.id}: ${r.path}` }))),
       ...(def.interludes ?? []).flatMap((i) => riskyOptions(i.options).map((r) => ({ ...r, path: `${def.id}/${i.id}: ${r.path}` }))),
     ],
-    requires: (def.requires ?? []).map((type) => ({ type, plugin: pluginOf(type) })),
+    requires: typesIn(def.requires).map((type) => ({ type, plugin: pluginOf(type) })),
+    ...capabilityFields([...capabilitiesIn(def.requires), ...(meta.capabilities ?? [])]),
     optional: (def.optional ?? []).map((type) => ({ type, plugin: pluginOf(type) })),
     widgets: widgets.map((w) => ({
       type: `${def.id}/${w.id}`,
@@ -282,8 +339,10 @@ export function pluginManifest(def: PluginDefinition, o: { screenshots?: Record<
       polled: !!s.read,
       ...(s.read && s.intervalMs ? { intervalMs: s.intervalMs } : {}),
       ...(s.profiles === true ? { profiles: true as const } : {}),
+      ...(s.sources?.length ? { reads: [...s.sources] } : {}),
       options: s.options ? toJsonSchema(s.options) : null,
     })),
+    ...(def.jobs?.length ? { jobs: def.jobs.map((j) => ({ type: `${def.id}/${j.id}`, name: j.name, ...(j.description ? { description: j.description } : {}), ...(j.everyMs ? { everyMs: j.everyMs } : {}), ...(j.at?.length ? { at: [...j.at] } : {}) })) } : {}),
     interludes: (def.interludes ?? []).map((i) => ({ type: `${def.id}/${i.id}`, name: i.name, ...(i.description ? { description: i.description } : {}), ...(i.icon ? { icon: i.icon } : {}), fps: i.fps, ...(i.input ? { input: true } : {}), ...(i.preview ? { preview: i.preview } : {}) })),
     templates: (def.templates ?? []).map((tp) => ({
       id: tp.id,

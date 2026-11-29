@@ -149,6 +149,7 @@
   "store-perm-exec": "Runs",
   "store-perm-files": "Reads",
   "store-perm-devices": "Talks to",
+  "store-perm-sources": "Reads data of",
   "store-perm-user": "what you type in its options",
   "store-perm-lan": "your local network",
   "store-perm-none": "It declares nothing: no network, programs, files nor devices.",

@@ -369,7 +369,12 @@ export interface Config {
    * one configuration per source, the default one (see config/profiles.ts).
    */
   sourceProfiles?: Record<string, Record<string, SourceProfile>>;
-  plugins: { disabled: string[] };
+  /**
+   * `disabled`: ids of plugins switched off. `jobs`: the plugins' background
+   * jobs (`plugin/job`) the user turned on; every other one is off (see
+   * jobs.ts). Missing: none.
+   */
+  plugins: { disabled: string[]; jobs?: Record<string, boolean> };
   screens: Screen[];
   server: { host: string; port: number };
   /** Kiosko as a device in Home Assistant, over MQTT (see docs/homeassistant.md). Absent = off. */

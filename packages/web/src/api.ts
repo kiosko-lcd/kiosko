@@ -1,6 +1,7 @@
 /** Thin client of the Kiosko server API. */
 import type { Config, Screen } from '@kiosko/core/model';
 import { ApiError } from './errors.ts';
+import type { Localized } from '@kiosko/sdk/i18n';
 import type { StoreIndex, StorePluginFile } from '@kiosko/core/store';
 
 /** The plugin store as this Kiosko sees it (GET /api/store). */
@@ -24,6 +25,8 @@ export interface StoreState {
   /** Whether Kiosko asks the site for a newer catalogue (off with KIOSKO_NO_UPDATE_CHECK=1). */
   online: boolean;
   sdk: string;
+  /** What this Kiosko can do for plugins (missing from older servers: then the editor's own). */
+  capabilities?: string[];
   platform: string;
   /** Plugins loaded now, by id, with their version. */
   installed: Record<string, string>;
@@ -70,6 +73,32 @@ export interface PluginPermissions {
   exec?: string[];
   files?: string[];
   devices?: string[];
+  /** Other plugins' sources whose data it reads (`calendar/events`, `calendar/*`). */
+  sources?: string[];
+}
+
+/** A plugin's background job (see the SDK's `JobDefinition`): off until the user turns it on. */
+export interface JobInfo {
+  type: string;
+  name: string;
+  description: string;
+  everyMs: number | null;
+  at: string[];
+  timeoutMs: number | null;
+}
+
+/** How a job is doing (`Status.jobs`). */
+export interface JobStatusInfo {
+  type: string;
+  plugin: string;
+  enabled: boolean;
+  running: boolean;
+  nextAt: number | null;
+  /** `summary`: the line its run returned, a text or one by language. */
+  lastRun: { at: number; ms: number; ok: boolean; error?: string; timedOut?: boolean; summary?: Localized } | null;
+  lastSuccessAt: number | null;
+  failures: number;
+  problem: string | null;
 }
 
 export interface TemplateTileInfo {
@@ -153,6 +182,10 @@ export interface PluginInfo {
   permissions: PluginPermissions;
   /** What it needs from other plugins and whether that is here. */
   requires: { type: string; plugin: string; ok: boolean }[];
+  /** Capabilities of Kiosko it requires (missing from older servers). */
+  capabilities?: string[];
+  /** Its background jobs (missing from older servers). */
+  jobs?: JobInfo[];
   /** What it uses from other plugins when they are there. */
   optional: { type: string; plugin: string; ok: boolean }[];
   /** Page templates it offers, with full widget types. */
@@ -165,7 +198,7 @@ export interface PluginInfo {
    * `options` include Kiosko's `intervalMs` and `timeoutMs` for polled sources, and `background` for those that may run with no widget.
    * `profiles`: it may have several named configurations (`Config.sourceProfiles`); missing from older servers.
    */
-  sources: { type: string; name: string; description: string; options: JsonSchema | null; intervalMs: number | null; polled: boolean; background?: boolean; profiles?: boolean }[];
+  sources: { type: string; name: string; description: string; options: JsonSchema | null; intervalMs: number | null; polled: boolean; background?: boolean; profiles?: boolean; reads?: string[] }[];
   /** `input`: it can be played from the Play page. */
   interludes: { type: string; name: string; description: string; icon?: string; fps: number; input?: boolean; options: JsonSchema | null }[];
 }
@@ -310,7 +343,9 @@ export interface Status {
   /** How busy the main thread is (0–1). */
   mainLoad?: number;
   /** `key`: `type`, or `type#profile` for a source profile (missing from older servers). */
-  sources: { type: string; key?: string; profile?: string | null; ok: boolean; error: string | null; updatedAt: number | null; intervalMs?: number }[];
+  sources: { type: string; key?: string; profile?: string | null; ok: boolean; error: string | null; code?: string; params?: Record<string, string>; updatedAt: number | null; intervalMs?: number; reads?: string[]; denied?: string[] }[];
+  /** The plugins' background jobs (missing from older servers). */
+  jobs?: JobStatusInfo[];
   fetches: { id: string; type: string; ok: boolean; error: string | null; updatedAt: number | null }[];
   /** How long each widget instance takes to paint on the panels, slowest first. */
   paint?: { instance: string; type: string; lastMs: number; avgMs: number; maxMs: number; paints: number }[];
@@ -366,7 +401,10 @@ export interface AppState {
   config: Config;
   catalog: PluginInfo[];
   /** Plugins found but not loaded: they don't fit this Kiosko (plugin API, operating system). */
-  refused: { id?: string; version?: string; origin: string; reason: string }[];
+  /** `code` and `params`: why, for the editor to say it in its language (`plugins.refused.<code>`). */
+  refused: { id?: string; version?: string; origin: string; reason: string; code?: string; params?: Record<string, string> }[];
+  /** What this Kiosko can do for plugins (the SDK's `SDK_CAPABILITIES`; missing from older servers). */
+  capabilities?: string[];
   /** Newer versions on npm, from the last daily check (null before it, and in the demo). */
   updates?: { checkedAt: number; plugins: PluginUpdate[]; kiosko: KioskoUpdateInfo | null } | null;
   /** Updating Kiosko itself (not in the demo). */
@@ -479,6 +517,11 @@ export const api = {
   /** Who answers now (after a restart: the new version). */
   version: () => fetch('/api/version', { cache: 'no-store' }).then((r) => ok<{ version: string; instance: string }>(r)),
   setPluginEnabled: (id: string, enabled: boolean) => fetch(`/api/plugins/${encodeURIComponent(id)}/enabled`, { method: 'POST', headers: H, body: JSON.stringify({ enabled }) }).then((r) => ok<AppState>(r)),
+  /** A plugin's background job (`plugin/job`) on or off. */
+  setJobEnabled: (type: string, enabled: boolean) => {
+    const [id, job] = type.split('/');
+    return fetch(`/api/plugins/${encodeURIComponent(id!)}/jobs/${encodeURIComponent(job!)}/enabled`, { method: 'POST', headers: H, body: JSON.stringify({ enabled }) }).then((r) => ok<AppState>(r));
+  },
 };
 
 export interface FrameEvent {

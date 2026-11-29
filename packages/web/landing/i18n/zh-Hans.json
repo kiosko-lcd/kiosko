@@ -149,6 +149,7 @@
   "store-perm-exec": "运行",
   "store-perm-files": "读取",
   "store-perm-devices": "使用",
+  "store-perm-sources": "读取数据",
   "store-perm-user": "你在选项中填写的",
   "store-perm-lan": "你的局域网",
   "store-perm-none": "它没有声明任何权限：不联网、不运行程序、不读文件、不用设备。",

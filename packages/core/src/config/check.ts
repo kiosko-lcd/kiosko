@@ -175,6 +175,11 @@ export function checkConfig(raw: unknown, plugins: readonly PluginDefinition[]):
       if (typeof id === 'string' && !pluginIds.includes(id)) warnings.push(issue(['plugins', 'disabled', i], `no installed plugin is called ${JSON.stringify(id)}${near(id, pluginIds)}`));
     });
   }
+  // Background jobs turned on (see jobs.ts): one no plugin has does nothing.
+  const jobTypes = plugins.flatMap((p) => (p.jobs ?? []).map((j) => `${p.id}/${j.id}`));
+  for (const type of Object.keys(cfg.plugins.jobs ?? {})) {
+    if (!jobTypes.includes(type) && pluginIds.includes(type.split('/')[0]!)) warnings.push(issue(['plugins', 'jobs', type], `its plugin has no job ${JSON.stringify(type.split('/')[1])}, so this does nothing${near(type, jobTypes)}`));
+  }
   return { errors, warnings };
 }
 

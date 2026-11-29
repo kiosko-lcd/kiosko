@@ -451,6 +451,14 @@ export interface SourceContext<O> extends BaseContext {
    * Kiosko 0.2.16 and later.
    */
   profile?: string;
+  /**
+   * Latest data of the sources this one reads (`SourceDefinition.sources`),
+   * by type, of the same profile where they have it. A dependency that has
+   * no data yet is `undefined`. In `read` it is taken when the read starts;
+   * in `watch` every property is read live. Kiosko 0.2.17 and later
+   * (capability `source-deps`).
+   */
+  sources?: Record<string, unknown>;
 }
 
 export interface SourceDefinition<OF extends ObjectField<any> = ObjectField<any>, D = unknown> {
@@ -460,6 +468,17 @@ export interface SourceDefinition<OF extends ObjectField<any> = ObjectField<any>
   description?: Localized;
   /** Global options, edited once in Settings → Sources. */
   options?: OF;
+  /**
+   * Other shared sources (`plugin/source`) whose latest data this one reads
+   * in `ctx.sources`, to derive its own from them ("leave now" from the
+   * calendar and a travel time) without reading them twice. Kiosko keeps
+   * them running while this one is needed (and theirs, in turn), and reads
+   * this one again shortly after any of them changes. A source of another
+   * plugin must be listed in `permissions.sources`, or it is not given.
+   * Cycles are refused. Prefer `read` to `watch` here: only `read` is woken.
+   * Kiosko 0.2.17 and later (capability `source-deps`); older ones ignore it.
+   */
+  sources?: string[];
   /**
    * Polled every `intervalMs` while some widget uses it (or always, see
    * `background`). The user can change the interval and the timeout in
@@ -626,6 +645,13 @@ export interface Permissions {
   files?: string[];
   /** Hardware or system services it talks to: `usb`, `audio` (whether the microphone is in use), `mpris` (what is playing), `bluetooth`… */
   devices?: string[];
+  /**
+   * Data of other plugins' sources it reads with `SourceDefinition.sources`
+   * (`calendar/events`, or `calendar/*` for all of that plugin's): without
+   * it, Kiosko doesn't hand them over. Shown in the store as "Reads data of
+   * other plugins". Kiosko 0.2.17 and later.
+   */
+  sources?: string[];
 }
 
 /** One tile of a page template, in fractions of the page (0..1). */
@@ -682,8 +708,15 @@ export interface PluginDefinition {
   /** What it does on the machine (see `Permissions`). */
   permissions?: Permissions;
   /**
-   * Sources or widgets of other plugins it needs (`agents/sessions`): the
-   * editor says which are missing and offers to install their plugins.
+   * What it needs:
+   * - sources or widgets of other plugins (`agents/sessions`, with a slash):
+   *   the editor says which are missing and offers to install their plugins;
+   * - capabilities of Kiosko (`jobs`, `source-deps`, `profiles`, without a
+   *   slash; see `SDK_CAPABILITIES`): a Kiosko without one of them doesn't
+   *   load the plugin and says why, and the store says which Kiosko it
+   *   needs. Put the same in package.json (`"kiosko": { "requires": [...] }`)
+   *   so it is refused before its code runs. Kiosko 0.2.17 and later; older
+   *   ones list a capability as a missing type, and load the plugin.
    */
   requires?: string[];
   /**
@@ -706,6 +739,12 @@ export interface PluginDefinition {
   widgets?: WidgetDefinition<any, any>[];
   sources?: SourceDefinition<any, any>[];
   interludes?: InterludeDefinition<any>[];
+  /**
+   * Work it does in the background, with no widget on screen (see
+   * `JobDefinition`): off until the user turns each one on. Kiosko 0.2.17
+   * and later (capability `jobs`); older ones ignore them.
+   */
+  jobs?: JobDefinition[];
   /** Page layouts the editor offers, built from its widgets (see `PageTemplate`). */
   templates?: PageTemplate[];
   /**
@@ -743,6 +782,45 @@ export interface PluginMarkets {
   note?: Localized;
 }
 
+/** What a job's `run` gets. */
+export interface JobContext extends BaseContext {
+  /** Aborted when it takes longer than `timeoutMs`, the user turns it off or Kiosko stops. Pass it on. */
+  signal: AbortSignal;
+  /** How long this run may take. */
+  timeoutMs: number;
+  /** When it last ran to the end without failing (epoch ms), if Kiosko remembers. */
+  lastSuccessAt?: number;
+}
+
+/**
+ * A background job: something a plugin does on a schedule even if no widget
+ * shows it (sync a calendar to disk, prune a cache, keep a history). The
+ * opposite of "nothing runs while nobody looks", so they cost the user:
+ * every job is **off** until the user turns it on in Settings → Plugins,
+ * where its last run, its result and its next run are shown. Keep them
+ * cheap: rare, short, quiet.
+ *
+ * It runs on Kiosko's main thread, between frames: await what is slow
+ * (files, network) and never compute for long. One run at a time: the next
+ * waits for the last to settle, even past its timeout. A run that fails or
+ * times out is tried again later and later (1 min, 2, 4… up to 6 h).
+ */
+export interface JobDefinition {
+  /** Unique inside its plugin; the full id is `plugin/job`. */
+  id: string;
+  name: Localized;
+  /** What it does and why it is worth its cost, for the switch in Settings. */
+  description?: Localized;
+  /** Run every this long (at least a minute). The first run comes a little after it is turned on. */
+  everyMs?: number;
+  /** Or at these local times of every day, `HH:MM` (`['03:30']`). With `everyMs`, both. */
+  at?: string[];
+  /** Longest one run may take before its `signal` aborts and it counts as failed. Default: 2 minutes. */
+  timeoutMs?: number;
+  /** Does the work. May return a short line about what it did ("12 files pruned"), shown as its result. */
+  run: (ctx: JobContext) => Promise<void | Localized> | void | Localized;
+}
+
 /* Identity helpers: they only exist so TypeScript infers option and data types. */
 
 export function defineWidget<OF extends ObjectField<any> = ObjectField<{}>, D = undefined>(w: WidgetDefinition<OF, D>): WidgetDefinition<OF, D> {
@@ -753,6 +831,9 @@ export function defineSource<OF extends ObjectField<any> = ObjectField<{}>, D = 
 }
 export function defineInterlude<OF extends ObjectField<any> = ObjectField<{}>>(i: InterludeDefinition<OF>): InterludeDefinition<OF> {
   return i;
+}
+export function defineJob(j: JobDefinition): JobDefinition {
+  return j;
 }
 export function definePlugin(p: PluginDefinition): PluginDefinition {
   return p;

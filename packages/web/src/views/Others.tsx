@@ -1,11 +1,11 @@
 /** Plugins, Settings and Activity views. */
 import { typed } from '../forms/ime.ts';
 import { useState } from 'preact/hooks';
-import { api, type AppState, type JsonSchema, type PluginInfo } from '../api.ts';
+import { api, type AppState, type JobInfo, type JobStatusInfo, type JsonSchema, type PluginInfo } from '../api.ts';
 import { SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
 import { ProfileTabs } from '../editor/Profiles.tsx';
 import { Icon } from '../icons.tsx';
-import { pickLocale } from '@kiosko/sdk/i18n';
+import { localize, pickLocale } from '@kiosko/sdk/i18n';
 import { openWizard } from '../wizard/Wizard.tsx';
 import { UI_LANGUAGES, aside, clock, count, dateTime, errorText, fmtMs, labelled, listOf, restGuideUrl, sentences, t, tr, uiLanguage, weekOrder } from '../i18n.ts';
 import { app, config, edit, logs, notify, setUiTheme, status, uiTheme } from '../store.ts';
@@ -29,7 +29,68 @@ async function pluginAction(run: () => Promise<AppState | { state: AppState; pro
   }
 }
 
-const PERMISSION_ICONS: Record<keyof PluginInfo['permissions'], string> = { network: 'globe', exec: 'square-terminal', files: 'folder-open', devices: 'usb' };
+const PERMISSION_ICONS: Record<keyof PluginInfo['permissions'], string> = { network: 'globe', exec: 'square-terminal', files: 'folder-open', devices: 'usb', sources: 'git-merge' };
+
+/** Why a plugin was not loaded, in the user's language when the server said which reason it was. */
+export function refusedText(r: AppState['refused'][number]): string {
+  const p = r.params ?? {};
+  if (r.code === 'capabilities') return t(p.kiosko ? 'plugins.refused.capabilities' : 'plugins.refused.capabilitiesNewer', p);
+  if (r.code === 'sdk' || r.code === 'os' || r.code === 'cycle') return t(`plugins.refused.${r.code}`, p);
+  return r.reason;
+}
+
+/** How a job is scheduled: "Every 1 h · Every day at 03:30". */
+const jobSchedule = (j: JobInfo) => [j.everyMs ? t('jobs.every', { d: fmtMs(j.everyMs) }) : '', j.at.length ? t('jobs.at', { times: listOf(j.at) }) : ''].filter(Boolean).join(' · ');
+
+/** A time as short as it can be told: the clock today, the date and the clock otherwise. */
+function when(at: number): string {
+  return new Date(at).toDateString() === new Date().toDateString() ? clock(at) : dateTime(at);
+}
+
+/** How its last run went, in a few words. */
+function jobLast(st: JobStatusInfo | undefined): { text: string; level: 'ok' | 'bad' | 'none' } {
+  if (st?.running) return { text: tr('jobs.running'), level: 'none' };
+  const r = st?.lastRun;
+  if (!r) return { text: tr('jobs.never'), level: 'none' };
+  const what = r.ok ? (r.summary ? localize(r.summary, uiLanguage()) : tr('jobs.ok')) : r.timedOut ? tr('jobs.timedOut') : t('jobs.failed', { error: r.error ?? '' });
+  return { text: labelled(t('jobs.last', { when: when(r.at) }), what), level: r.ok ? 'ok' : 'bad' };
+}
+
+/** A plugin's background jobs, each with its switch (off until the user turns it on), its last run and its next. */
+function PluginJobs({ p }: { p: PluginInfo }) {
+  if (!p.jobs?.length) return null;
+  return (
+    <div class="plugin-jobs">
+      <div class="plugin-jobs-head">
+        <Icon name="calendar-clock" size={14} /> <b>{tr('jobs.title')}</b>
+      </div>
+      <p class="muted small">{tr('jobs.hint')}</p>
+      {p.jobs.map((j) => {
+        const st = status.value?.jobs?.find((x) => x.type === j.type);
+        const on = config.value?.plugins.jobs?.[j.type] === true;
+        const last = jobLast(st);
+        return (
+          <div class={`job-row ${on ? 'on' : ''}`}>
+            <div class="job-head">
+              <b>{j.name}</b>
+              <span title={tr('jobs.toggleHelp')}>
+                <Toggle checked={on} onChange={(v) => void pluginAction(() => api.setJobEnabled(j.type, v), labelled(j.name, tr(v ? 'jobs.on' : 'jobs.off')))} />
+              </span>
+            </div>
+            <div class="muted small">{jobSchedule(j)}</div>
+            {j.description && <div class="muted small">{j.description}</div>}
+            <div class={`job-line small ${last.level}`} title={st?.lastRun?.error ?? ''}>
+              <span class="dot" /> {last.text}
+            </div>
+            <div class="job-line small muted">{on ? (st?.nextAt ? t('jobs.next', { when: when(st.nextAt) }) : '') : tr('jobs.off')}</div>
+            {(st?.failures ?? 0) > 1 && <div class="small warn-text">{t('jobs.failures', { n: st!.failures })}</div>}
+            {st?.problem && <div class="small warn-text">{t('jobs.problem', { problem: st.problem })}</div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 /** What a plugin says it does on the machine, as chips: "Internet: api.github.com", "Runs: nvidia-smi". */
 function Permissions({ p }: { p: PluginInfo }) {
@@ -228,7 +289,7 @@ export default definePlugin({
             <div class="refused-item">
               <b class="mono">{r.id ?? r.origin}</b>
               {r.version && <span class="muted mono"> v{r.version}</span>}
-              <span class="muted small"> · {r.reason}</span>
+              <span class="muted small" title={r.reason}> · {refusedText(r)}</span>
             </div>
           ))}
         </section>
@@ -268,6 +329,7 @@ export default definePlugin({
               )}
             </div>
             <Permissions p={p} />
+            <PluginJobs p={p} />
             {p.requires.filter((r) => !r.ok).map((r) => (
               <div class="plugin-needs">
                 <Icon name="triangle-alert" size={13} /> {tr('plugins.needs')} <span class="mono">{r.type}</span>
@@ -614,11 +676,18 @@ function SourceRow({ s }: { s: PluginInfo['sources'][number] }) {
           </span>
         )}
         {!open && <span class="source-desc muted small">{s.description}</span>}
-        {st && <span class={`status-pill ${st.ok ? 'ok' : 'bad'}`} title={st.error ?? ''}><span class="dot" /> {st.ok ? (st.updatedAt ? clock(st.updatedAt, { seconds: true }) : '…') : st.error}</span>}
+        {st && <span class={`status-pill ${st.ok ? 'ok' : 'bad'}`} title={st.error ?? ''}><span class="dot" /> {st.ok ? (st.updatedAt ? clock(st.updatedAt, { seconds: true }) : '…') : st.code === 'sourceCycle' ? t('sources.cycle', st.params ?? {}) : st.error}</span>}
       </button>
       {open && (
         <div class="source-body">
           <p class="muted small">{s.description}</p>
+          {(s.reads?.length ?? 0) > 0 && (
+            <p class="muted small">
+              <Icon name="git-merge" size={13} /> {t('sources.reads', { list: listOf(s.reads!) })}
+            </p>
+          )}
+          {st?.code === 'sourceCycle' && <p class="small warn-text">{t('sources.cycle', st.params ?? {})}</p>}
+          {(st?.denied?.length ?? 0) > 0 && <p class="small warn-text">{t('sources.denied', { list: listOf(st!.denied!) })}</p>}
           {s.profiles ? <ProfileTabs s={s} /> : <SchemaForm schema={s.options!} value={cfg.sources[s.type] ?? {}} onChange={(v, k) => edit((d) => (d.sources[s.type] = v), `src-${s.type}-${k}`)} idPrefix={`src-${s.type}`} />}
         </div>
       )}

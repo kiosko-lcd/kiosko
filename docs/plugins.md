@@ -41,7 +41,7 @@ export default definePlugin({
   description: { en: 'Coin prices.', es: 'Cotizaciones.' },
   sdk: '^0.2.0',                      // the plugin API it is written for
   permissions: { network: ['api.coingecko.com'] },
-  requires: [],                       // other plugins' sources/widgets it needs: ['agents/sessions']
+  requires: [],                       // other plugins' sources/widgets it needs (['agents/sessions']) and capabilities of Kiosko (['jobs'])
   optional: ['weather/current'],      // …and the ones it uses when they are there
   platforms: ['linux', 'darwin', 'win32'],
   languages: ['en', 'es'],            // the languages its texts come in
@@ -54,8 +54,9 @@ export default definePlugin({
 | Field | |
 |---|---|
 | `sdk` | The plugin API range it works with, as npm writes ranges. A Kiosko outside it doesn't load the plugin and says why. Put the same in package.json (`"kiosko": { "sdk": "^0.2.0" }`): that one is read **before** the plugin's code runs. |
-| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…). A promise, not yet a fence: plugins run with the user's rights. Keep it honest. |
-| `requires`, `optional` | Types of other plugins (`plugin/source`). The editor says what `requires` is missing and offers to install it. |
+| `permissions` | What it does on the machine, shown on the Plugins page and in the store before anyone installs it: `network` (hosts it contacts; `user` for the ones the user types, `lan` for the local network), `exec` (programs it runs), `files` (files or folders it reads besides its own `dataDir`/`cacheDir`), `devices` (`usb`, `audio`, `mpris`…), `sources` (other plugins' sources its own sources read, see *Sources that read other sources*: this one Kiosko does enforce). A promise, not yet a fence: plugins run with the user's rights. Keep it honest. |
+| `requires`, `optional` | Types of other plugins (`plugin/source`). The editor says what `requires` is missing and offers to install it. `requires` also takes **capabilities** of Kiosko, without a slash (`jobs`, `source-deps`): see *Capabilities*. |
+| `jobs` | Background jobs, off until the user turns each on: see *Background jobs*. |
 | `platforms` | Operating systems it works on (`linux`, `darwin`, `win32`); omitted, all. npm's `os` in package.json says the same before running. |
 | `languages` | The languages its texts come in, as BCP 47 tags, English first: `['en', 'es', 'zh-Hant', 'zh-Hans']`. Chinese by script: `zh-Hant` (Taiwan, Hong Kong) and `zh-Hans` (mainland China), never a bare `zh`. Every text then comes in all of them: the linter names the ones that don't, and the ones in a language it doesn't list. `kiosko plugins check` paints every widget in each. Put the same in package.json (`"kiosko": { "languages": [...] }`), so a catalogue knows without running it. Omitted, the ones its texts use. |
 | `templates` | Starting page layouts the editor offers under **New page** (see below). |
@@ -377,8 +378,7 @@ picker and the instance's `profile`; the widget declares nothing):
 export const deck = defineSource({
   id: 'deck',
   name: 'News deck',
-  profiles: true,                       // Kiosko 0.2.12+; older ones ignore it
-  // for a plugin that must still type-check against an older SDK: ...({ profiles: true } as {}),
+  profiles: true,                       // Kiosko 0.2.12+; older ones ignore it (see Capabilities)
   options: t.object({ feeds: t.list(feedItem) }),
   async read(ctx) {
     // ctx.profile: undefined for the default profile, else its id. Keep files apart with it.
@@ -400,6 +400,55 @@ Leave `profiles` off for sources that read something unique to the machine
 (a battery, a USB sensor, the local agents): there is nothing to configure
 twice. See [Data sources and profiles](data-sources.md) for what the user
 sees.
+
+### Sources that read other sources
+
+A source can be made from others instead of reading the same thing again:
+"leave now for the meeting" from the calendar and a travel time, "the
+washing machine is done and power is cheap" from two sensors. It lists them
+in `sources`, like a widget, and gets their latest data in `ctx.sources`:
+
+```js
+export const leave = defineSource({
+  id: 'leave',
+  name: 'When to leave',
+  sources: ['calendar/events', 'leave-now/travel'],   // Kiosko 0.2.17+ (capability `source-deps`)
+  intervalMs: 60_000,
+  async read({ sources, options, now }) {
+    const next = sources['calendar/events']?.find((m) => m.startsAt > now);
+    const trip = sources['leave-now/travel']?.minutes;
+    return next && trip !== undefined ? { title: next.title, leaveAt: next.startsAt - trip * 60_000 } : null;
+  },
+});
+```
+
+- **Kept alive while needed.** The sources it reads run while it runs, and
+  theirs in turn; when no widget (or rule, or background switch) needs it
+  any more, they stop too, unless something else reads them. A screen
+  paused because its panel is missing needs nothing, so neither the derived
+  source nor what it reads keeps running for it.
+- **Woken when they change.** Besides its own `intervalMs`, Kiosko reads it
+  again shortly (0.3 s) after one of them brings new data; several changes
+  close together make one read. Its first read waits a few seconds for them
+  to bring something; after that, one that has nothing yet (or is failing)
+  is `undefined` in `ctx.sources`: handle it. Use `read`: a `watch` gets
+  `ctx.sources` read live but is not woken.
+- **Profiles.** A derived profile reads each dependency's profile of the
+  same id, when that source has profiles and the user made one; otherwise
+  its default profile.
+- **Another plugin's data must be declared** in `permissions.sources`
+  (`['calendar/events']`, or `['calendar/*']` for all of that plugin's),
+  and is listed in the store as "Reads data of". Undeclared, Kiosko doesn't
+  start it for you nor hand it over, and says so in Activity. Your own
+  plugin's sources need nothing. List them in `requires` (or `optional`) too.
+- **No circles.** Sources that read each other, however far round, are not
+  started: the status says `reads sources that read it back (a → b → a)`. A
+  circle inside one plugin refuses the plugin when it loads.
+- It all runs on the main thread, as every source does: a screen painted in
+  a thread of its own gets the derived data like any other.
+
+The whole example, with a fake travel time and a job, is in
+[examples/leave-now](../examples/leave-now/index.js).
 
 ### Talking to APIs
 
@@ -637,6 +686,113 @@ assert.equal(a.source, 'IGN');
 assert.deepEqual(sourceAlerts(quakes, { data: { reports: [] } }), []);
 ```
 
+## Capabilities: asking instead of guessing
+
+Each Kiosko says what it can do for plugins as a list of **capabilities**:
+`SDK_CAPABILITIES`, also in `/api/state`. A plugin asks for what it needs
+instead of guessing from the version number:
+
+| Capability | What | Since |
+|---|---|---|
+| `capabilities` | this list, `hasCapability` and capabilities in `requires` | 0.2.17 |
+| `animation` | `animation` / `animationEnded` inside a tile | 0.2.0 |
+| `choices` | option values offered from a source (`choices`) | 0.2.6 |
+| `image-scaled` | `canvas.loadImageScaled` | 0.2.6 |
+| `alerts` | `alerts` of widgets and sources, with `source` and `detail` | 0.2.7 |
+| `background` | sources that run with no widget, for their alerts | 0.2.7 |
+| `interlude-input` | interludes played from the Play page (`input`) | 0.2.7 |
+| `key-choices` | `t.map({ keyChoices })` | 0.2.11 |
+| `profiles` | source profiles (`profiles: true`, `ctx.profile`) | 0.2.12 |
+| `presence` | screens paused while their panel is missing | 0.2.13 |
+| `empty` | `empty` passes the tile's turn; `hideWhenEmpty` | 0.2.15 |
+| `source-deps` | sources that read other sources (`sources`, `ctx.sources`) | 0.2.17 |
+| `jobs` | background jobs (`jobs`) | 0.2.17 |
+
+**Something it can't do without**: put it in `requires`, next to the types
+of other plugins (those have a slash, capabilities don't), and in
+package.json so it is checked before any code runs:
+
+```js
+requires: ['source-deps', 'calendar/events'],
+```
+```json
+"kiosko": { "sdk": "^0.2.0", "requires": ["source-deps"] }
+```
+
+A Kiosko without one of them doesn't load the plugin (never half of it)
+and says why on the Plugins page, in the user's language; the store says
+"Needs Kiosko 0.2.17 or later" instead of offering it, and the update check
+offers the newest version that runs here. Plugins without capabilities in
+`requires` load exactly as before.
+
+**Something it uses when it is there**: ask at run time, with `import * as`
+so an older Kiosko (without `hasCapability`) still loads the plugin:
+
+```js
+import * as sdk from '@kiosko/sdk';
+const can = (c) => !!sdk.hasCapability?.(c);
+
+export const deck = defineSource({ id: 'deck', name: 'News', profiles: can('profiles'), … });
+export default definePlugin({ …, jobs: can('jobs') ? [nightlySync] : [] });
+```
+
+This replaces the old trick of spreading a field the SDK in your
+`node_modules` doesn't know yet, `...({ profiles: true } as {})`: it still
+works (Kiosko reads the field, older ones ignore it), but it hides typos
+from TypeScript and says nothing about what the plugin needs. Install an
+SDK that has the field, and use `requires` or `hasCapability`.
+
+Kiosko 0.2.16 and older don't know capabilities: they list one in
+`requires` as a missing plugin type and load the plugin anyway. When that
+matters, raise `sdk` too (`">=0.2.17"`).
+
+## Background jobs
+
+A job is work a plugin does on a schedule even if no widget shows it:
+keeping a copy of a calendar for offline days, pruning a cache, keeping a
+week of history for a chart. That is the opposite of Kiosko's rule that
+nothing runs while nobody looks, so jobs follow three rules:
+
+- **Opt-in**: every job is off until the user turns it on, in Settings →
+  Plugins, on the plugin's card. A plugin can't turn its own on.
+- **Visible**: the card shows each job's schedule, its last run (when, and
+  how it went: its result line or its error) and its next run.
+- **Cheap**: at most once a minute, one run at a time, a timeout, and
+  failures retried later and later (1 min, 2, 4… up to 6 h; never sooner
+  than its period). A job should take seconds, not minutes.
+
+```js
+import { defineJob } from '@kiosko/sdk';
+
+export const prune = defineJob({
+  id: 'prune',
+  name: { en: 'Prune old photos', es: 'Borrar fotos viejas' },
+  description: { en: 'Every night, deletes cached photos older than a week.', es: 'Cada noche, borra las fotos de la caché de más de una semana.' },
+  at: ['03:30'],             // local times of every day; or everyMs: 3_600_000 (or both)
+  timeoutMs: 30_000,         // default 2 min
+  async run({ cacheDir, signal, now, lastSuccessAt }) {
+    const n = await pruneOlderThan(cacheDir, now - 7 * 86_400_000, { signal });
+    return { en: `${n} photos deleted`, es: `${n} fotos borradas` };   // optional: shown as its result
+  },
+});
+
+export default definePlugin({ …, requires: ['jobs'], jobs: [prune] });
+```
+
+`run` gets the plugin's `dataDir` and `cacheDir`, `signal` (aborted at the
+timeout, when the user turns it off or Kiosko stops: pass it on), and
+`lastSuccessAt`. It runs on the main thread's event loop, between frames:
+await what is slow (files, network) and never compute for long. If it
+ignores its signal past the timeout, the run counts as failed and the next
+one waits until it really ends: they never overlap. The first run comes
+30 s after the user turns it on (or after Kiosko starts), or when it is due
+by its last run, which Kiosko remembers across restarts. A disabled
+plugin's jobs don't run; in demo mode none do. Jobs get no `ctx.sources`:
+when a job needs data a source reads, read it in the job.
+
+Before writing a job, check that a source isn't enough: a source runs only
+while something shows it, which is what the user wants almost always.
+
 ## Screens in threads of their own
 
 Kiosko may paint each screen in a thread of its own (Settings → *Paint each
@@ -645,8 +801,9 @@ to spare for each, always or never; each screen can say otherwise in
 Screens), so a slow widget on one screen doesn't slow the others. What runs
 where:
 
-- **On the main thread**, as always: sources (`read`, `watch`), `fetch`,
-  `alerts`, `choices`, and the editor's previews and thumbnails.
+- **On the main thread**, as always: sources (`read`, `watch`, and those
+  derived from others), `fetch`, `alerts`, `choices`, background jobs, and
+  the editor's previews and thumbnails.
 - **In a screen's thread**: `render`, `visible`, `urgent`, `empty`, `idle`,
   `redraw`, `animation`, `animationEnded`, and interludes (`skip`,
   `prepare`, `draw`, `input`).
