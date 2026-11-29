@@ -29,6 +29,7 @@ function docsFor(id, root) {
     DOCS_REMOTE: has('remote-screens.md') ? `${at}docs/remote-screens/` : `${REPO}/blob/main/docs/remote-screens.md`,
     DOCS_BROWSER: has('browser-screens.md') ? `${at}docs/browser-screens/` : `${REPO}/blob/main/docs/browser-screens.md`,
     DOCS_REST: has('rest-webhook.md') ? `${at}docs/rest-webhook/` : `${REPO}/blob/main/docs/rest-webhook.md`,
+    DOCS_NEWS: has('whats-new.md') ? `${at}docs/whats-new/` : `${REPO}/blob/main/CHANGELOG.md`,
     DOCS_GUIDE: has('install.md') ? `${at}docs/install/` : `${REPO}#readme`,
   };
 }

@@ -59,6 +59,13 @@ jobs:
       contents: write # to attach the images to the release
       actions: write # to rebuild the site, whose web installer serves the newest full image
     steps:
+      # Only for the release's notes (CHANGELOG.md), if this job is the one that creates the release.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/release-notes.mjs
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
           name: kiosko-screen-firmware
@@ -67,7 +74,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Kiosko ${GITHUB_REF_NAME#v}" --generate-notes
+          # The release's notes are the version's section of CHANGELOG.md (GitHub's list of PRs if it has none).
+          if ! gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md; then notes=(--notes-file release-notes.md); else notes=(--generate-notes); fi
+            # The Windows installer workflow may create it at the same moment: then it already exists.
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Kiosko ${GITHUB_REF_NAME#v}" "${notes[@]}" || gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null
+          fi
           gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" out/* --clobber
       - name: Rebuild the site (its /flash/ installer takes the newest release's image)
         env:

@@ -69,5 +69,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Kiosko ${GITHUB_REF_NAME#v}" --generate-notes
+          # The release's notes are the version's section of CHANGELOG.md (GitHub's list of PRs if it has none).
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            if node scripts/release-notes.mjs "$GITHUB_REF_NAME" > release-notes.md; then notes=(--notes-file release-notes.md); else notes=(--generate-notes); fi
+            # The firmware workflow may create it at the same moment: then it already exists.
+            gh release create "$GITHUB_REF_NAME" --title "Kiosko ${GITHUB_REF_NAME#v}" "${notes[@]}" || gh release view "$GITHUB_REF_NAME" >/dev/null
+          fi
           gh release upload "$GITHUB_REF_NAME" dist/Kiosko-Setup-*-x64.exe dist/Kiosko-Setup-*-x64.exe.sha256 --clobber
