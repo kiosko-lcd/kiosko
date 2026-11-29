@@ -347,6 +347,8 @@ export function startServer(o: ServerOptions) {
       paths: { config: o.configPath, plugins: paths.plugins, home: paths.home },
       restartNeeded,
       official: OFFICIAL_PLUGINS,
+      /** Whether third-party plugins can run fenced in a process of their own here (core's isolation/). */
+      isolation: runtime.registry.isolator?.support ?? { available: false, node: process.version, flag: null, network: false, reason: 'not started with isolation' },
       demo: runtime.demoMode,
       sandbox: sandboxInfo,
       platform: process.platform,
@@ -752,6 +754,24 @@ export function startServer(o: ServerOptions) {
       return json(res, 200, state(req));
     }
 
+    // A third-party plugin in a process of its own, or not: saved, and its code loaded again the new way.
+    mm = /^\/api\/plugins\/([^/]+)\/isolate$/.exec(p);
+    if (mm && m === 'POST') {
+      const id = decodeURIComponent(mm[1]!);
+      const b = (await body(req)) as { isolate?: unknown };
+      if (typeof b.isolate !== 'boolean') return json(res, 400, { error: 'isolate: true or false', code: 'badRequest' });
+      if (officialIds.has(id) || runtime.registry.plugin(id)?.origin === 'builtin') return json(res, 409, { error: `${id} is Kiosko's own: it runs in Kiosko's process`, code: 'isolateOwn', params: { id } });
+      if (b.isolate && !runtime.registry.isolator?.support?.available) return json(res, 409, { error: runtime.registry.isolator?.support?.reason ?? 'this Kiosko does not isolate plugins', code: 'isolateUnavailable', params: { why: runtime.registry.isolator?.support?.reason ?? '' } });
+      const cfg = { ...runtime.config, plugins: { ...runtime.config.plugins, isolate: { ...(runtime.config.plugins.isolate ?? {}), [id]: b.isolate } } };
+      saveConfig(cfg, o.configPath);
+      rev++;
+      runtime.apply(cfg);
+      const problem = runtime.registry.plugin(id) ? await reloadPlugin(id, { registry: runtime.registry, runtime }) : null;
+      send('config', { rev, by: null });
+      if (problem) return json(res, 409, { error: problem, code: 'reloadFailed', params: { id, why: problem } });
+      return json(res, 200, state(req));
+    }
+
     mm = /^\/api\/plugins\/([^/]+)\/enabled$/.exec(p);
     if (mm && m === 'POST') {
       const id = decodeURIComponent(mm[1]!);
@@ -759,7 +779,7 @@ export function startServer(o: ServerOptions) {
       const disabled = new Set(runtime.config.plugins.disabled);
       if (b.enabled) disabled.delete(id);
       else disabled.add(id);
-      const cfg = { ...runtime.config, plugins: { disabled: [...disabled] } };
+      const cfg = { ...runtime.config, plugins: { ...runtime.config.plugins, disabled: [...disabled] } };
       saveConfig(cfg, o.configPath);
       rev++;
       runtime.apply(cfg);
