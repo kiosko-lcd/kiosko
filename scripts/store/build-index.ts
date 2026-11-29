@@ -14,7 +14,8 @@
  * (versions, dates, integrity, deprecations; with ETags in the cache); the
  * kiosko-manifest.json inside the tarball of its latest version (and the one
  * before, for what an update asks for on top), checked against its
- * integrity and read without unpacking or running anything; npm's download
+ * integrity and read without unpacking or running anything, with its code
+ * audited against its permissions (plugin-audit.ts); npm's download
  * counts; GitHub's stars and archived flag when GITHUB_TOKEN is there.
  *
  * Nothing about the person browsing is collected anywhere: this runs in CI.
@@ -24,7 +25,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { dirname, join, resolve } from 'node:path';
 import { SDK_VERSION } from '@kiosko/sdk';
 import {
-  PLUGIN_PACKAGE, buildIndex, checkIntegrity, entryFrom, githubRepo, manifestProblems, readTarGz, stableVersions, validateJson, withdrawnFile,
+  PLUGIN_PACKAGE, auditTarball, buildIndex, checkIntegrity, entryFrom, githubRepo, manifestProblems, readTarGz, stableVersions, validateJson, withdrawnFile,
   type JsonSchema, type Packument, type PluginManifest, type StorePlugin, type StorePluginFile, type WithdrawnEntry,
 } from '@kiosko/core';
 import { OFFICIAL_PLUGINS } from '../../packages/server/src/official.ts';
@@ -122,6 +123,8 @@ interface Unpacked {
   problem?: string;
   /** docs/* pictures (and WebM clips), by path inside the package (`docs/forecast.png`). */
   pictures: Map<string, Buffer>;
+  /** The tarball itself, checked against its integrity: what the audit reads. */
+  tarball?: Buffer;
 }
 
 /** A WebM clip (an interlude's `preview.video`): EBML with the `webm` doctype, told by its bytes, not its name. */
@@ -153,11 +156,11 @@ async function unpack(name: string, version: Record<string, any>): Promise<Unpac
   const pictures = new Map<string, Buffer>();
   for (const [p, b] of files) if (p !== 'package/kiosko-manifest.json' && b.length <= MAX_PICTURE && isPicture(b)) pictures.set(p.slice('package/'.length), b);
   const raw = files.get('package/kiosko-manifest.json');
-  if (!raw) return { manifest: null, pictures };
+  if (!raw) return { manifest: null, pictures, tarball: bytes };
   try {
-    return { manifest: JSON.parse(raw.toString('utf8')), pictures };
+    return { manifest: JSON.parse(raw.toString('utf8')), pictures, tarball: bytes };
   } catch (err) {
-    return { manifest: null, problem: `kiosko-manifest.json is not JSON: ${(err as Error).message}`, pictures };
+    return { manifest: null, problem: `kiosko-manifest.json is not JSON: ${(err as Error).message}`, pictures, tarball: bytes };
   }
 }
 
@@ -305,6 +308,15 @@ async function main(): Promise<void> {
       if (manifest) problems.push(...manifestProblems(manifest, { id, version: source === 'repository' ? manifest.version : latest, schema: manifestSchema }));
       // Official plugins' widgets are painted by the gallery, in every language; anything else comes from the package.
       const pictures = manifest ? copyPictures(id, latest, o ? { ...manifest, widgets: manifest.widgets.filter((w) => !shotsOfGallery[w.type]) } : manifest, now.pictures) : { shots: {}, posters: {}, videos: {} };
+      // Its code, read without running it, against what it declares (plugin-audit.ts): the store flags what it uses undeclared.
+      let audit: ReturnType<typeof auditTarball> | null = null;
+      if (now.tarball) {
+        try {
+          audit = auditTarball(now.tarball, manifest?.permissions ? { permissions: manifest.permissions } : {});
+        } catch (err) {
+          problems.push(`its code could not be audited: ${(err as Error).message}`);
+        }
+      }
       const repo = githubRepo(String((manifest?.repository ?? (p.versions![latest]!.repository as { url?: string } | undefined)?.url ?? '') as string).replace(/^git\+/, '').replace(/\.git$/, ''));
       const e = entryFrom({
         packument: p,
@@ -320,8 +332,10 @@ async function main(): Promise<void> {
         videos: pictures.videos,
         ...(pictures.cover ? { cover: pictures.cover } : {}),
         withdrawn: overrides.withdrawn,
+        audit,
       });
       if (e) entries.push(e);
+      if (audit?.undeclared.length) log(`${name}@${latest}: ✗ uses without declaring: ${audit.undeclared.join(', ')}`);
       log(`${name}@${latest}: ${manifest ? `manifest (${source})` : 'no manifest'}${problems.length ? `, ${problems.length} problem(s): ${problems.join('; ')}` : ''}`);
     } catch (err) {
       log(`${name}: ${(err as Error).message}`);

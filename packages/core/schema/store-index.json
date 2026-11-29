@@ -31,7 +31,8 @@
         "network": { "type": "array", "items": { "type": "string" } },
         "exec": { "type": "array", "items": { "type": "string" } },
         "files": { "type": "array", "items": { "type": "string" } },
-        "devices": { "type": "array", "items": { "type": "string" } }
+        "devices": { "type": "array", "items": { "type": "string" } },
+        "env": { "type": "array", "items": { "type": "string" } }
       },
       "additionalProperties": false
     },
@@ -159,9 +160,21 @@
             "problems": { "type": "array", "items": { "type": "string" } }
           }
         },
+        "audit": {
+          "type": "object",
+          "description": "Its latest release's code read without running it (plugin-audit.ts): what it uses, and what of that it doesn't declare",
+          "required": ["version", "uses", "undeclared"],
+          "properties": {
+            "version": { "type": "string" },
+            "uses": { "type": "array", "items": { "$ref": "#/$defs/auditKind" } },
+            "undeclared": { "type": "array", "items": { "$ref": "#/$defs/auditKind" } }
+          },
+          "additionalProperties": false
+        },
         "hidden": { "type": "boolean", "description": "Out of the store (an id that is another plugin's, or taken out by hand)" }
       }
     },
-    "https": { "type": "string", "pattern": "^https://" }
+    "https": { "type": "string", "pattern": "^https://" },
+    "auditKind": { "enum": ["network", "exec", "files", "dynamic-code", "env", "native"] }
   }
 }

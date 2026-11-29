@@ -222,6 +222,9 @@ html:not(.js) .ks-thumbs { display: none; }
 .ks-perms li.ks-none { color: var(--ks-faint); }
 .ks-perm-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--ks-panel-2); border: 1px solid var(--ks-line); color: var(--ks-accent-2); }
 .ks-perms b { display: block; font-size: 12.5px; color: var(--ks-faint); font-weight: 620; }
+.ks-audit { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 8px 0 !important; }
+.ks-audit.ok { color: var(--ks-ok-ink); }
+.ks-audit.warn { color: var(--ks-warn-ink, #b45309); }
 .ks-perm-none { display: flex; gap: 8px; align-items: flex-start; color: var(--ks-ok-ink); margin-bottom: 10px !important; }
 .ks-risky { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: rgba(251, 191, 36, 0.06); border: 1px solid rgba(251, 191, 36, 0.28); font-size: 13.5px; }
 .ks-risky summary { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; color: var(--ks-warn-ink); list-style: none; }
