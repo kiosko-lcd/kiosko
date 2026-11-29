@@ -535,6 +535,7 @@ export const zhHans: Dictionary = {
   'device.fileWriting': '正在写入 {path}',
   'device.usbAbsent': '没有插入副屏；正在等待',
   'device.fileError': '无法写入 {dir}：{error}',
+  'device.fileSystemDir': '无法写入 {dir}：它位于系统的 {fs} 文件系统（/proc、/sys）中，不是存放文件的文件夹。请选择其他文件夹。',
   'device.trccDown': 'trcc serve 在 {url} 无响应',
   'device.trccNoPanel': 'trcc serve 未检测到副屏',
   'device.trccPanel': '副屏 {key} {width}×{height}',

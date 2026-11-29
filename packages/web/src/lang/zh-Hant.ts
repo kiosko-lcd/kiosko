@@ -535,6 +535,7 @@ export const zhHant: Dictionary = {
   'device.fileWriting': '正在寫入 {path}',
   'device.usbAbsent': '沒有插上面板；正在等待',
   'device.fileError': '無法寫入 {dir}：{error}',
+  'device.fileSystemDir': '無法寫入 {dir}：它位於系統的 {fs} 檔案系統（/proc、/sys）中，不是存放檔案的資料夾。請選擇其他資料夾。',
   'device.trccDown': 'trcc serve 在 {url} 沒有回應',
   'device.trccNoPanel': 'trcc serve 找不到任何面板',
   'device.trccPanel': '面板 {key} {width}×{height}',

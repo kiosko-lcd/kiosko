@@ -533,6 +533,7 @@ export const en = {
   'device.fileWriting': 'Writing {path}',
   'device.usbAbsent': 'No panel plugged in; waiting for it',
   'device.fileError': 'Cannot write in {dir}: {error}',
+  'device.fileSystemDir': 'Cannot write in {dir}: it is in the system\'s {fs} filesystem (/proc, /sys), not a folder for files. Choose another folder.',
   'device.trccDown': 'trcc serve is not answering at {url}',
   'device.trccNoPanel': 'trcc serve sees no panel',
   'device.trccPanel': 'Panel {key} {width}×{height}',
