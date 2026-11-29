@@ -229,8 +229,9 @@ export class IsolatedPlugin implements Caller {
               settled = true;
               resolve(m.descriptor);
             }
-            // Watches of the process before: set up again.
-            for (const w of this.watches.values()) void this.call('watch', w).catch((err: Error) => this.log(`watch ${w.type} again: ${err.message}`));
+            // Its watches: those of the process before, and those asked for while it started.
+            // (When this process is replaced at once, as `start` does, the next one sets them up: no need to say.)
+            for (const w of this.watches.values()) void this.call('watch', w).catch((err: Error) => child === this.child && this.log(`watch ${w.type}: ${err.message}`));
             return;
           case 'failed':
             this.st.lastError = m.error;
@@ -311,9 +312,23 @@ export class IsolatedPlugin implements Caller {
 
   call<K extends Op>(op: K, args: Calls[K]['args'], o: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<Calls[K]['result']> {
     const child = this.child;
-    if (!child || !child.connected || this.st.state !== 'running') return Promise.reject(new Error(`${this.id} is ${this.st.state === 'restarting' ? 'being started again' : this.st.state}${this.st.lastError ? ` (${this.st.lastError})` : ''}`));
-    if (op === 'watch') this.watches.set((args as Calls['watch']['args']).watch, args as Calls['watch']['args']);
+    const down = !child || !child.connected || this.st.state !== 'running';
+    // Watches are kept here whatever the state of its process, so that each process, once ready, sets them all
+    // up (see 'ready'). One asked for while it starts (as at boot) or is started again is set up then, not lost.
+    const gone = this.st.state === 'closed' || this.st.state === 'failed';
+    if (op === 'watch' && !gone) this.watches.set((args as Calls['watch']['args']).watch, args as Calls['watch']['args']);
     if (op === 'unwatch') this.watches.delete((args as Calls['unwatch']['args']).watch);
+    if (op === 'watchSources') {
+      // What a watch reads of other sources now: what it is set up again with, too.
+      const a = args as Calls['watchSources']['args'];
+      const w = this.watches.get(a.watch);
+      if (w) this.watches.set(a.watch, { ...w, sources: a.sources });
+    }
+    if (down) {
+      // A watch kept for when it is ready, or one stopped with the process it was in: nothing more to do.
+      if (!gone && (op === 'watch' || op === 'unwatch')) return Promise.resolve(true as Calls[K]['result']);
+      return Promise.reject(new Error(`${this.id} is ${this.st.state === 'restarting' ? 'being started again' : this.st.state}${this.st.lastError ? ` (${this.st.lastError})` : ''}`));
+    }
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
       const timeoutMs = o.timeoutMs ?? 30_000;
