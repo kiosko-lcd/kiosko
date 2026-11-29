@@ -29,7 +29,26 @@ async function pluginAction(run: () => Promise<AppState | { state: AppState; pro
   }
 }
 
-const PERMISSION_ICONS: Record<keyof PluginInfo['permissions'], string> = { network: 'globe', exec: 'square-terminal', files: 'folder-open', devices: 'usb' };
+const PERMISSION_ICONS: Record<keyof PluginInfo['permissions'], string> = { network: 'globe', exec: 'square-terminal', files: 'folder-open', devices: 'usb', env: 'variable' };
+
+/**
+ * A third-party plugin's audit: its code read without running it, against
+ * what it declares. Green when nothing undeclared was found, amber with what
+ * it uses without saying so; the details in the tooltip.
+ */
+function AuditBadge({ p }: { p: PluginInfo }) {
+  const a = p.audit;
+  if (!a) return null;
+  const kinds = (list: string[]) => listOf(list.map((k) => tr(`audit.kind.${k}` as Parameters<typeof tr>[0])));
+  const bad = a.undeclared.length > 0;
+  const details = a.findings.filter((f) => f.level === 'warn').map((f) => `${tr(`audit.kind.${f.kind}` as Parameters<typeof tr>[0])}: ${f.items.slice(0, 4).join(', ')}`);
+  const title = sentences(tr('audit.help'), ...(bad ? details : []));
+  return (
+    <div class={`audit-badge ${bad ? 'warn' : 'ok'}`} title={title}>
+      <Icon name={bad ? 'shield-alert' : 'shield-check'} size={13} /> {bad ? t('audit.undeclared', { what: kinds(a.undeclared) }) : tr('audit.ok')}
+    </div>
+  );
+}
 
 /** What a plugin says it does on the machine, as chips: "Internet: api.github.com", "Runs: nvidia-smi". */
 function Permissions({ p }: { p: PluginInfo }) {
@@ -268,6 +287,7 @@ export default definePlugin({
               )}
             </div>
             <Permissions p={p} />
+            <AuditBadge p={p} />
             {p.requires.filter((r) => !r.ok).map((r) => (
               <div class="plugin-needs">
                 <Icon name="triangle-alert" size={13} /> {tr('plugins.needs')} <span class="mono">{r.type}</span>

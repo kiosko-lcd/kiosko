@@ -70,6 +70,18 @@ export interface PluginPermissions {
   exec?: string[];
   files?: string[];
   devices?: string[];
+  /** Environment variables it reads besides the system's own (Kiosko 0.2.17 and later). */
+  env?: string[];
+}
+
+/** What a capability the audit looks for is (see core's plugin-audit.ts). */
+export type AuditKind = 'network' | 'exec' | 'files' | 'dynamic-code' | 'env' | 'native';
+
+/** A third-party plugin's code, read without running it, against what it declares (server's plugin-audits.ts). */
+export interface PluginAudit {
+  undeclared: AuditKind[];
+  uses: AuditKind[];
+  findings: { kind: AuditKind; status: 'undeclared' | 'declared' | 'allowed' | 'note'; level: 'warn' | 'info'; confidence: 'high' | 'medium' | 'low'; message: string; items: string[] }[];
 }
 
 export interface TemplateTileInfo {
@@ -160,6 +172,8 @@ export interface PluginInfo {
   builtin: boolean;
   origin: string;
   enabled: boolean;
+  /** Third-party plugins only: what its code does against what it declares. Missing on Kiosko's own plugins and from older servers. */
+  audit?: PluginAudit;
   widgets: WidgetInfo[];
   /**
    * `options` include Kiosko's `intervalMs` and `timeoutMs` for polled sources, and `background` for those that may run with no widget.

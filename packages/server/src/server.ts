@@ -17,6 +17,7 @@ import { dirname, extname, join, normalize as normPath, resolve } from 'node:pat
 import { THEMES } from '@kiosko/sdk';
 import { CATEGORIES } from '@kiosko/sdk';
 import { OFFICIAL_PLUGINS } from './builtin.ts';
+import { PluginAudits } from './plugin-audits.ts';
 import { IntegrityError, installPlugin, reloadPlugin, removePlugin } from './plugins-manage.ts';
 import { StoreCatalog } from './store.ts';
 import { SDK_VERSION } from '@kiosko/sdk';
@@ -317,6 +318,16 @@ export function startServer(o: ServerOptions) {
     return first && first !== '*' ? first : resolveLocale(runtime.config);
   }
 
+  // The audit of third-party plugins, for the Plugins page (plugin-audits.ts).
+  const audits = new PluginAudits();
+  const officialIds = new Set(OFFICIAL_PLUGINS.map((x) => x.id));
+  const catalog = (req?: IncomingMessage) =>
+    runtime.registry.catalog(uiLocale(req)).map((p) => {
+      const folder = p.builtin || officialIds.has(p.id) || p.origin.startsWith('npm:') ? null : runtime.registry.originOf(p.id);
+      const audit = folder ? audits.of(folder) : null;
+      return { ...p, ...(audit ? { audit } : {}) };
+    });
+
   function state(req?: IncomingMessage) {
     const locale = resolveLocale(runtime.config);
     return {
@@ -324,7 +335,7 @@ export function startServer(o: ServerOptions) {
       rev,
       locale,
       config: runtime.config,
-      catalog: runtime.registry.catalog(uiLocale(req)),
+      catalog: catalog(req),
       refused: runtime.registry.refused,
       updates: updates && { checkedAt: updates.checkedAt, plugins: updates.plugins, kiosko: updates.kiosko ?? null },
       kioskoUpdate: kioskoUpdateState(),
