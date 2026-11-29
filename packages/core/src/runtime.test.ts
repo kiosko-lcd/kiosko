@@ -515,6 +515,9 @@ test('runtime: an unchanged page encodes and writes nothing, however often data 
         width: 160,
         height: 80,
         device: { driver: 'virtual' },
+        // The pixel shift moves the page every 8 minutes of the wall clock: a run across one of those
+        // (CI, 16:24:00 UTC twice) rightly paints a new frame. The page here must be the same throughout.
+        pixelShift: { enabled: false, amplitude: 2, periodMs: 8 * 60_000 },
         pages: [{ id: 'p', name: 'p', grid: { cols: 1, rows: 1, gap: 0, padding: 0 }, tiles: [{ id: 'tile', x: 0, y: 0, w: 1, h: 1, chrome: 'bare', rotateMs: 0, widgets: [{ id: 'a', type: 't/still', options: {} }, { id: 'b', type: 't/busy', options: {} }] }] }],
       },
     ],
