@@ -184,7 +184,7 @@ async function main(): Promise<void> {
       // The address it really listens on (--host/--port win over the config), for the first run's card on the panels.
       const shown = host === '0.0.0.0' || host === '::' || !host ? '127.0.0.1' : host;
       const editorAt = `http://${shown.includes(':') ? `[${shown}]` : shown}:${port}`;
-      const rt = new Runtime(reg, cfg, { demo: flag('--demo'), welcome: true, editorUrl: editorAt, textWidths: paths.cache('kiosko'), ...THREADS });
+      const rt = new Runtime(reg, cfg, { demo: flag('--demo'), welcome: true, editorUrl: editorAt, textWidths: paths.cache('kiosko'), jobsState: join(paths.home, 'jobs.json'), ...THREADS });
       if (flag('--demo')) console.log('demo mode: every widget shows sample data, nothing is read');
       rt.start();
       const expires = sbStart?.ttlMs ? Date.now() + sbStart.ttlMs : null;

@@ -29,7 +29,7 @@ export function normalize(raw: unknown): Config {
     sources: c.sources ?? {},
     // Only when there are any: a config without profiles stays as it was.
     ...(profiles ? { sourceProfiles: profiles } : {}),
-    plugins: { disabled: c.plugins?.disabled ?? [] },
+    plugins: { disabled: c.plugins?.disabled ?? [], ...jobSwitches(c.plugins?.jobs) },
     server: { ...DEFAULT_CONFIG.server, ...(c.server ?? {}) },
     ...(c.homeassistant && typeof c.homeassistant === 'object' ? { homeassistant: normalizeHa(c.homeassistant) } : {}),
     ...(c.networkScreens && typeof c.networkScreens === 'object' ? { networkScreens: normalizeNet(c.networkScreens) } : {}),
@@ -171,4 +171,11 @@ export function normalizeAlerts(raw: unknown): { alerts?: ScreenAlerts } {
   const quiet = q && typeof q === 'object' && HHMM.test(String(q.start)) && HHMM.test(String(q.end)) && q.start !== q.end ? { start: q.start, end: q.end } : undefined;
   if (minLevel === 'info' && !quiet) return {};
   return { alerts: { minLevel, ...(quiet ? { quiet } : {}) } };
+}
+
+/** The jobs turned on (`plugins.jobs`): only `true` is kept, and only when there is one. */
+function jobSwitches(raw: unknown): { jobs?: Record<string, boolean> } {
+  if (!raw || typeof raw !== 'object') return {};
+  const on = Object.entries(raw as Record<string, unknown>).filter(([k, v]) => v === true && k.includes('/'));
+  return on.length ? { jobs: Object.fromEntries(on.map(([k]) => [k, true])) } : {};
 }

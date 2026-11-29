@@ -754,10 +754,31 @@ export function startServer(o: ServerOptions) {
       const disabled = new Set(runtime.config.plugins.disabled);
       if (b.enabled) disabled.delete(id);
       else disabled.add(id);
-      const cfg = { ...runtime.config, plugins: { disabled: [...disabled] } };
+      const cfg = { ...runtime.config, plugins: { ...runtime.config.plugins, disabled: [...disabled] } };
       saveConfig(cfg, o.configPath);
       rev++;
       runtime.apply(cfg);
+      send('config', { rev, by: null });
+      return json(res, 200, state(req));
+    }
+
+    // A plugin's background job switched on or off by the user (they are all off until then: see core's jobs.ts).
+    mm = /^\/api\/plugins\/([^/]+)\/jobs\/([^/]+)\/enabled$/.exec(p);
+    if (mm && m === 'POST') {
+      const id = decodeURIComponent(mm[1]!);
+      const job = decodeURIComponent(mm[2]!);
+      const type = `${id}/${job}`;
+      if (!runtime.registry.plugin(id)?.def.jobs?.some((j) => j.id === job)) return json(res, 404, { error: `no job ${type}`, code: 'noJob', params: { type } });
+      const b = (await body(req)) as { enabled?: unknown };
+      const jobs = { ...(runtime.config.plugins.jobs ?? {}) };
+      if (b.enabled === true) jobs[type] = true;
+      else delete jobs[type];
+      const { jobs: _old, ...rest } = runtime.config.plugins;
+      const cfg = { ...runtime.config, plugins: { ...rest, ...(Object.keys(jobs).length ? { jobs } : {}) } };
+      saveConfig(cfg, o.configPath);
+      rev++;
+      runtime.apply(cfg);
+      runtime.log(type, b.enabled === true ? 'background job turned on' : 'background job turned off');
       send('config', { rev, by: null });
       return json(res, 200, state(req));
     }

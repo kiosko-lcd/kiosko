@@ -75,6 +75,7 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
   for (const p of plugins) for (const w of p.widgets ?? []) for (const s of w.sources ?? []) sourceUsers.set(s, [...(sourceUsers.get(s) ?? []), `${p.id}/${w.id}`]);
   for (const p of plugins) for (const i of p.interludes ?? []) for (const s of i.sources ?? []) sourceUsers.set(s, [...(sourceUsers.get(s) ?? []), `${p.id}/${i.id}`]);
 
+  const jobTypes = plugins.flatMap((p) => (p.jobs ?? []).map((j) => `${p.id}/${j.id}`));
   const widgets: S[] = plugins.flatMap((p) =>
     (p.widgets ?? []).map((w) => {
       const type = `${p.id}/${w.id}`;
@@ -243,7 +244,15 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
         type: 'object',
         additionalProperties: false,
         default: DEFAULT_CONFIG.plugins,
-        properties: { disabled: { type: 'array', items: { type: 'string' }, uniqueItems: true, default: [], description: `Ids of installed plugins that are switched off: ${plugins.map((p) => p.id).join(', ')}.` } },
+        properties: {
+          disabled: { type: 'array', items: { type: 'string' }, uniqueItems: true, default: [], description: `Ids of installed plugins that are switched off: ${plugins.map((p) => p.id).join(', ')}.` },
+          jobs: {
+            type: 'object',
+            description: `Background jobs of the plugins (plugin/job) turned on; every other one is off. They run even when no widget shows them.${jobTypes.length ? ` Here: ${jobTypes.join(', ')}.` : ''}`,
+            propertyNames: { pattern: TYPE_PATTERN },
+            additionalProperties: { type: 'boolean' },
+          },
+        },
       },
       screens: { type: 'array', items: { $ref: '#/$defs/screen' }, default: [], description: 'One per physical panel (or a virtual one, shown only in the editor).' },
       server: {

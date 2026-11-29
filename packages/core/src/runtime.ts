@@ -20,6 +20,7 @@ import { ContextEngine, matchingPages, needsApps, ruleSources, type ContextEnv, 
 import { parseSourceKey, resolveSourceKey, sourceKeysOf } from './config/profiles.ts';
 import { backgroundSources } from './config/sources.ts';
 import { FetchHost, SourceHub } from './data.ts';
+import { JobHost } from './jobs.ts';
 import { ledFor, openDevice, type Device, type DeviceStatus } from './devices.ts';
 import { ProcessWatch, systemProcesses, type ProcessLister } from './processes.ts';
 import { posixTz } from './remote/tz.ts';
@@ -107,6 +108,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   config: Config;
   readonly hub: SourceHub;
   readonly fetches: FetchHost;
+  /** The plugins' background jobs the user turned on (jobs.ts). None in demo mode. */
+  readonly jobs: JobHost;
   /** How long each widget takes to paint on the panels. */
   readonly paintTimes = new PaintTimes();
   private runners = new Map<string, Runner>();
@@ -170,7 +173,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   /** When this runtime was made: the boot animation plays only soon after. */
   readonly startedAt = Date.now();
   /** `processes`: who lists the running programs for `app` rules (tests pass a fake); null: nobody. Default: this system's (none in demo mode). */
-  constructor(registry: Registry, config: Config, o: { demo?: boolean; threadEntry?: URL; welcome?: boolean; editorUrl?: string; processes?: ProcessLister | null; appsEveryMs?: number; textWidths?: string | null } = {}) {
+  /** `jobsState`: the file where the jobs' last runs are kept across restarts (null: nowhere). */
+  constructor(registry: Registry, config: Config, o: { demo?: boolean; threadEntry?: URL; welcome?: boolean; editorUrl?: string; processes?: ProcessLister | null; appsEveryMs?: number; textWidths?: string | null; jobsState?: string | null } = {}) {
     super();
     this.registry = registry;
     this.demoMode = !!o.demo;
@@ -184,6 +188,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     this.config = config;
     this.hub = new SourceHub(registry, this.log, (type) => this.onData({ source: type }));
     this.fetches = new FetchHost(this.hub, this.log, (id) => this.onData({ instance: id }));
+    this.jobs = new JobHost(registry, this.log, { stateFile: o.jobsState ?? null });
     const lister = o.processes !== undefined ? o.processes : o.demo ? null : systemProcesses();
     this.apps = lister ? new ProcessWatch(lister, (m) => this.log('context', m), o.appsEveryMs) : null;
   }
@@ -285,6 +290,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     }
     this.hub.retain(sources, this.config);
     this.fetches.retain(instances);
+    // Jobs don't depend on what is shown: only on the user's switches (and the plugin being on).
+    if (!this.demoMode) this.jobs.retain(this.config);
   }
 
   /**
@@ -296,6 +303,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     for (const id of ids) {
       this.hub.forget(id);
       this.fetches.forget(id);
+      this.jobs.forget(id);
     }
     // A screen sent back from its thread because of a plugin may go again.
     const retry = this.threadless.size > 0;
@@ -396,6 +404,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
       const now = Date.now();
       this.hub.tick(this.config, now);
       this.fetches.tick(this.config, now);
+      this.jobs.tick(this.config, now);
       if (this.alertsDirty || now - this.alertsAskedAt >= ALERTS_EVERY_MS) this.askAlerts(now);
       this.refreshPresence();
       this.refreshAlerts(now);
@@ -414,6 +423,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     for (const r of this.runners.values()) r.close();
     this.hub.stop();
     this.fetches.stop();
+    this.jobs.stop();
   }
 
   lastFrame(screenId: string): FrameInfo | null {
@@ -706,6 +716,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
       mainLoad: this.mainLoad(),
       sources: this.hub.status(),
       fetches: this.fetches.status(),
+      /** Every job of the plugins that are on: whether the user turned it on, how it last went, when it runs next. */
+      jobs: this.jobs.status(this.config),
       /** Paint times of the widgets on the panels, slowest first. */
       paint: this.paintTimes.list(),
       problems: this.registry.problems,
