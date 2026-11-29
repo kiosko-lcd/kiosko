@@ -96,6 +96,9 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'hazards/alerts': { 'customFeeds[]': ['network', 'path'] },
   'network/connection': { targets: 'network', blockerUrl: 'network' },
   'runners/runners': { dockerHost: 'network', configToml: 'path', gitlabUrl: 'network', githubApi: 'network', metricsUrl: 'network' },
+  'ntfy/messages': { url: 'network' },
+  'share/ntfy': { url: 'network' },
+  'board/board': { githubHost: 'network', ghBin: 'exec', gitlabHost: 'network', glabBin: 'exec' },
 };
 
 test('the plugins mark every option that runs programs, contacts hosts or reads paths', () => {
