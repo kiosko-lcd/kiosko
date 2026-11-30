@@ -6,6 +6,7 @@ import { loc, tr } from '../i18n.ts';
 import { app, config, widgets } from '../store.ts';
 import { addWidgetSomewhere, dragging } from './Stage.tsx';
 import { DemoThumb } from '../demo/ui.tsx';
+import { themeChoice } from '@kiosko/core/theme-schedule';
 
 const CAT_ICON: Record<string, string> = {
   agents: 'bot',
@@ -28,7 +29,8 @@ export function Library() {
     const needle = q.trim().toLowerCase();
     return all.filter((w) => (cat === 'all' || w.category === cat) && (!needle || `${w.name} ${w.description} ${w.searchText ?? ''} ${w.tags.join(' ')} ${w.type} ${w.plugin.name}`.toLowerCase().includes(needle)));
   }, [q, cat, widgets.value]);
-  const look = { theme: config.value?.theme, locale: config.value?.locale };
+  // The theme the panels show now (the config's schedule's, if it has one).
+  const look = { theme: config.value ? themeChoice(config.value, null, false, Date.now()).id : undefined, locale: config.value?.locale };
   return (
     <aside class="library panel">
       <div class="panel-head">
