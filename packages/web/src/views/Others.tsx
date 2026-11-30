@@ -3,6 +3,7 @@ import { typed } from '../forms/ime.ts';
 import { useState } from 'preact/hooks';
 import { api, type AppState, type JobInfo, type JobStatusInfo, type JsonSchema, type PluginInfo } from '../api.ts';
 import { SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
+import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
 import { ProfileTabs } from '../editor/Profiles.tsx';
 import { Icon } from '../icons.tsx';
 import { localize, pickLocale } from '@kiosko/sdk/i18n';
@@ -533,6 +534,17 @@ export function Settings() {
               </button>
             ))}
           </div>
+          <ThemeSchedule
+            value={cfg.themeSchedule}
+            set={(fn, key) => edit((d) => {
+              const v = fn(d.themeSchedule);
+              if (v) d.themeSchedule = v;
+              else delete d.themeSchedule;
+            }, key)}
+            cfg={cfg}
+            themes={a.themes}
+            editKey="ts-config"
+          />
           <h3>
             <Icon name="sun-moon" size={16} /> {tr('settings.editorTheme')}
           </h3>

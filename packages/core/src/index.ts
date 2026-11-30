@@ -1,4 +1,5 @@
 export * from './config/model.ts';
+export * from './config/theme-schedule.ts';
 export * from './config/store.ts';
 export * from './config/schema.ts';
 export * from './config/sources.ts';

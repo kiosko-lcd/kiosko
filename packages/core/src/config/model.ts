@@ -14,6 +14,7 @@
 // The pure parts of the SDK only: the editor imports this file.
 import type { TimeFormat } from '@kiosko/sdk/format';
 import { DEFAULT_WORKDAY, isWorkingAt, type Workday } from '@kiosko/sdk/workday';
+import type { ThemePoint } from './theme-schedule.ts';
 import { rescale, suggestGrid, type Gravity, type GridSpec } from '../layout/grid.ts';
 
 export * from './profiles.ts';
@@ -274,8 +275,16 @@ export interface Screen {
    * The theme of this screen, by id. Missing: the config's, except on a
    * screen of few colours (e-ink, a black-and-white LCD), which gets the
    * high-contrast `ink` theme with its own grays or palette (`inkTheme`).
+   * Without `themeSchedule`, all day; with one, what is left when none of
+   * its points is valid.
    */
   theme?: string;
+  /**
+   * This screen's theme by time of day (see config/theme-schedule.ts): it
+   * goes before the screen's `theme`, the ink theme of a screen of few
+   * colours and the config's theme or schedule. Missing or empty: none.
+   */
+  themeSchedule?: ThemePoint[];
   /** How frames are dithered down to a screen of few colours; missing: as its device suggests (`ordered` if it doesn't). */
   dither?: 'ordered' | 'floyd-steinberg' | 'atkinson' | 'none';
   /**
@@ -343,6 +352,8 @@ export function inQuietHours(quiet: ScreenAlerts['quiet'], now: number): boolean
   return a < b ? t >= a && t < b : t >= a || t < b;
 }
 
+export type { ThemePoint } from './theme-schedule.ts';
+
 export type ReadingDistance = 'near' | 'normal' | 'far';
 /** Centimetres for each reading distance. */
 export const READING_CM: Record<ReadingDistance, number> = { near: 40, normal: 60, far: 90 };
@@ -373,7 +384,15 @@ export interface Config {
   locale: string;
   /** How clock times are written on the panels: `auto` follows the language. */
   timeFormat: TimeFormat;
+  /** The panels' colour theme, by id (`THEMES`): all day, or when `themeSchedule` has no valid point. */
   theme: string;
+  /**
+   * The theme by time of day: switch points (`HH:MM`, `sunrise±min`,
+   * `sunset±min`), each with the theme that starts then; the latest at or
+   * before now holds, across midnight (config/theme-schedule.ts). A screen's
+   * own `theme` or `themeSchedule` goes before it. Missing or empty: `theme`.
+   */
+  themeSchedule?: ThemePoint[];
   location?: { latitude: number; longitude: number; name?: string };
   /** Work schedule, for `when: work|off` and for plugins (`ctx.workday`). */
   workday: Workday;

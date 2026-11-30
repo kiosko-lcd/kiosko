@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { ALERT_THRESHOLDS, TEXT_SCALE, detectedPicture, screenAlerts, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen } from '@kiosko/core/model';
 import { api } from '../api.ts';
 import { DurationInput, SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
+import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
 import { Icon } from '../icons.tsx';
 import { clock, count, deviceText, errorText, labelled, listOf, remoteGuideUrl, t, tr } from '../i18n.ts';
 import { app, config, draftScreen, edit, go, lastFrame, notify, pageId, screenId, status } from '../store.ts';
@@ -331,6 +332,19 @@ function ScreenCard({ s }: { s: Screen }) {
             {(app.value?.themes ?? []).map((th) => <option value={th.id}>{th.name}</option>)}
           </select>
           <p class="muted small field-hint">{tr('screens.themeAutoHelp')}</p>
+          <ThemeSchedule
+            value={s.themeSchedule}
+            set={(fn, key) => set((x) => {
+              const v = fn(x.themeSchedule);
+              if (v) x.themeSchedule = v;
+              else delete x.themeSchedule;
+            }, key)}
+            cfg={config.value!}
+            screen={s}
+            limited={!!pluginDev?.capabilities?.color && pluginDev.capabilities.color.kind !== 'rgb'}
+            themes={app.value?.themes ?? []}
+            editKey={`ts-${s.id}`}
+          />
           {pluginDev?.capabilities?.color && pluginDev.capabilities.color.kind !== 'rgb' && (
             <>
               <label class="field-label">{tr('screens.dither')}</label>

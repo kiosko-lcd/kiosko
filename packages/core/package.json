@@ -20,6 +20,11 @@
       "types": "./dist/config/model.d.ts",
       "default": "./dist/config/model.js"
     },
+    "./theme-schedule": {
+      "source": "./src/config/theme-schedule.ts",
+      "types": "./dist/config/theme-schedule.d.ts",
+      "default": "./dist/config/theme-schedule.js"
+    },
     "./starter": {
       "source": "./src/config/starter.ts",
       "types": "./dist/config/starter.d.ts",
@@ -60,6 +65,7 @@
     "@loksly/lcd-canvas-kit": "0.2.18",
     "@loksly/trcc-client": "0.2.18",
     "@loksly/usb-ly": "0.2.18",
+    "@loksly/weather-astro": "0.2.18",
     "@napi-rs/canvas": "^1.0.10",
     "@kiosko/sdk": "0.2.18",
     "dejavu-fonts-ttf": "^2.37.3"
