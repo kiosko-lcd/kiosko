@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, platform, userInfo } from 'node:os';
-import { dirname, join, resolve, win32 } from 'node:path';
+import { dirname, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inSandbox, kioskoHome } from '@kiosko/core';
 
@@ -61,6 +61,8 @@ export function servicePlan(
   // Services don't read your shell profile: give them a PATH where plugins
   // find the CLIs they call (glab, ccusage, docker, trcc…) and node itself.
   const sep = os === 'win32' ? ';' : ':';
+  // Paths in the plan follow the target system, not the one running this (tests plan every OS anywhere).
+  const { dirname, join } = os === 'win32' ? win32 : posix;
   const path = [dirname(node), join(userHome, '.local', 'bin'), ...(os === 'darwin' ? ['/opt/homebrew/bin'] : []), '/usr/local/bin', '/usr/bin', '/bin'].join(sep);
   const env = { ...(os === 'win32' ? {} : { PATH: path }), ...(o.env ?? {}) };
   if (os === 'darwin') {
@@ -170,7 +172,7 @@ export function serviceOptions(o: {
     const realHome = o.realHome ?? userInfo().homedir;
     const os = o.os ?? platform();
     if (lang && !/^(C|POSIX)(\.|$)/.test(lang)) env.LANG = lang;
-    return { args: [], env, userHome: realHome, configHome: join(realHome, '.config'), ...(os === 'win32' ? { home: win32.join(realHome, 'AppData', 'Roaming', 'Kiosko') } : {}) };
+    return { args: [], env, userHome: realHome, configHome: (os === 'win32' ? win32 : posix).join(realHome, '.config'), ...(os === 'win32' ? { home: win32.join(realHome, 'AppData', 'Roaming', 'Kiosko') } : {}) };
   }
   const args = (['--port', '--host', '--config'] as const).flatMap((f) => (o.flags[f] ? [f, o.flags[f]!] : []));
   if (o.env.KIOSKO_HOME) env.KIOSKO_HOME = o.env.KIOSKO_HOME;
