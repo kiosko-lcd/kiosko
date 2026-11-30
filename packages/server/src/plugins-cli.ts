@@ -20,8 +20,17 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { auditPlugin, auditTarball, declaredLanguages, formatAudit, incompatibility, installSdkResolver, lintPlugin, loadConfig, packageMeta, paths, pluginManifest, type AuditReport, type Registry } from '@kiosko/core';
 import { SDK_VERSION, capabilitiesIn, localize, type PluginDefinition } from '@kiosko/sdk';
+import { currentSandbox, listSandboxes } from '@kiosko/core/sandbox';
+import { restartHint } from './service.ts';
 
 const npmName = (s: string) => (/^[a-z0-9][\w.-]*$/.test(s) && !s.startsWith('kiosko-plugin-') && !s.includes('/') ? `kiosko-plugin-${s}` : s);
+
+/** How to restart this Kiosko after adding plugins: the sandbox's (with its pid when it runs), else the service's on this OS. */
+function restartMessage(): string {
+  const sb = currentSandbox();
+  const pid = sb ? listSandboxes(sb.registry).find((e) => e.dir === sb.dir)?.pid : undefined;
+  return restartHint({ sandbox: sb ? { dir: sb.dir, ...(pid ? { pid } : {}) } : null });
+}
 
 function ensureFolder(): string {
   const dir = paths.plugins;
@@ -419,7 +428,7 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
       const dir = ensureFolder();
       // --ignore-scripts: a plugin is code that runs as you; its install shouldn't run anything else.
       npm(['install', '--no-audit', '--no-fund', '--ignore-scripts', ...names.map(npmName)], dir);
-      console.log('installed; restart Kiosko to load it (systemctl --user restart kiosko)');
+      console.log(`installed; ${restartMessage()}`);
       return;
     }
     case 'link': {
@@ -446,7 +455,7 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
         symlinkSync(src, target, process.platform === 'win32' ? 'junction' : 'dir');
         console.log(`${target} → ${src}`);
       }
-      console.log('restart Kiosko to load them (systemctl --user restart kiosko)');
+      console.log(restartMessage());
       return;
     }
     case 'remove':

@@ -19,6 +19,7 @@ import { errorMessage, type JobDefinition, type Localized } from '@kiosko/sdk';
 import type { Config } from './config/model.ts';
 import { deadline } from './data.ts';
 import { baseContext, resolveLocale, type LogFn } from './env.ts';
+import { logStamp } from './log-time.ts';
 import type { Registry } from './registry.ts';
 
 /** The shortest `everyMs`: a job asking for less runs once a minute. */
@@ -222,7 +223,7 @@ export class JobHost {
         } else {
           st.failures++;
           st.nextAt = retryAfter(st.def, at, st.failures);
-          this.log(st.type, `job failed${st.failures > 1 ? ` (${st.failures} times in a row)` : ''}: ${run.error}; next try ${new Date(st.nextAt).toISOString()}`);
+          this.log(st.type, `job failed${st.failures > 1 ? ` (${st.failures} times in a row)` : ''}: ${run.error}; next try ${logStamp(st.nextAt)}`);
         }
         this.save();
       };
