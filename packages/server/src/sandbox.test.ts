@@ -360,6 +360,38 @@ test('kiosko sandbox list and stop find and stop running sandboxes', async (t) =
   assert.match((await cli('list')).stdout, /no sandboxed Kiosko running/);
 });
 
+test('commands next to a running sandbox: plugins link takes its folder, not the --port given to it; doctor asks no mDNS', async (t) => {
+  const prod = production(t);
+  const registry = tmp(t, 'reg');
+  const sb = join(tmp(t, 'sb'), 'box');
+  const env = { ...prod.env, KIOSKO_SANDBOX_REGISTRY: registry };
+  const port = await freePort();
+  const k = kiosko(t, ['start', '--sandbox', sb, '--port', String(port)], env);
+  await k.waitFor(/SANDBOX — editor at/);
+  await until('listed', () => listSandboxes(registry).length === 1);
+  const plugin = tmp(t, 'plugin');
+  writeFileSync(join(plugin, 'package.json'), JSON.stringify({ name: 'kiosko-plugin-linked', version: '1.0.0', type: 'module', kiosko: { plugin: './index.js', id: 'linked' } }));
+  writeFileSync(join(plugin, 'index.js'), 'export default {};\n');
+  const cli = (...args: string[]) =>
+    new Promise<{ status: number | null; out: string }>((ok) => {
+      const c = spawn(process.execPath, ['--conditions=source', CLI, ...args], { env: { ...env, KIOSKO_SANDBOX: sb }, stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      c.stdout.on('data', (b: Buffer) => void (out += b.toString()));
+      c.stderr.on('data', (b: Buffer) => void (out += b.toString()));
+      c.once('close', (status) => ok({ status, out }));
+    });
+  // The sandbox's port is added to every command's arguments: it is not a second folder to link.
+  const link = await cli('plugins', 'link', plugin);
+  assert.equal(link.status, 0, link.out);
+  assert.doesNotMatch(link.out, /--port|no package\.json/);
+  assert.ok(existsSync(join(sb, 'kiosko', 'plugins', 'linked', 'package.json')));
+  const doctor = await cli('doctor');
+  assert.equal(doctor.status, 0, doctor.out);
+  assert.match(doctor.out, /remote {2}not asked: a sandbox sends no mDNS question/);
+  k.child.kill('SIGTERM');
+  await k.exited;
+});
+
 test('sandbox stop leaves alone a pid that no longer answers as that sandbox', async (t) => {
   const registry = tmp(t, 'reg');
   const entry: SandboxEntry = { pid: 4242, port: 37486, host: '127.0.0.1', dir: '/sb/a', started: 1, expires: null, version: '0', temporary: false };

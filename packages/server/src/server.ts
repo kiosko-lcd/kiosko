@@ -18,7 +18,7 @@ import { THEMES } from '@kiosko/sdk';
 import { CATEGORIES } from '@kiosko/sdk';
 import { OFFICIAL_PLUGINS } from './builtin.ts';
 import { PluginAudits } from './plugin-audits.ts';
-import { IntegrityError, installPlugin, reloadPlugin, removePlugin } from './plugins-manage.ts';
+import { IntegrityError, PlatformError, installPlugin, packageName, reloadPlugin, removePlugin } from './plugins-manage.ts';
 import { StoreCatalog } from './store.ts';
 import { SDK_CAPABILITIES, SDK_VERSION } from '@kiosko/sdk';
 import { installableRelease, releaseProblem, type StorePlugin } from '@kiosko/core';
@@ -655,6 +655,8 @@ export function startServer(o: ServerOptions) {
         send('config', { rev, by: null });
         return json(res, 200, { ok: true, output: r.output, ids: r.ids, problem: r.problem ?? null, rolledBack: !!r.rolledBack, addedPermissions: r.addedPermissions ?? null, restartNeeded, state: state(req) });
       } catch (err) {
+        // A plugin for other systems (npm's EBADPLATFORM): said as the store says it, not as npm's log.
+        if (err instanceof PlatformError) return json(res, 409, { error: err.message, code: 'cantInstall', params: { id: packageName(name).replace(/^(@[^/]+\/)?kiosko-plugin-/, '') } });
         return json(res, /valid npm/.test(String(err)) ? 400 : 500, { error: err instanceof Error ? err.message : String(err) });
       }
     }
