@@ -14,6 +14,7 @@ export * from './compositor.ts';
 export * from './animation.ts';
 export * from './runtime.ts';
 export * from './jobs.ts';
+export * from './log-time.ts';
 export * from './alerts.ts';
 export * from './alert-paint.ts';
 export * from './registry.ts';

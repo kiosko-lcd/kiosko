@@ -14,6 +14,7 @@ import { availableParallelism } from 'node:os';
 import { localize, themeById, validate, type AlertLevel, type PadEvent, type Theme } from '@kiosko/sdk';
 import { AlertBoard, type ActiveAlert, type PluginAlert } from './alerts.ts';
 import { MAX_CONCURRENT } from './animation.ts';
+import { logClock } from './log-time.ts';
 import { composePage, composeWidget, type ComposeResult, tileState } from './compositor.ts';
 import { ThemeClock, themeChoice } from './config/theme-schedule.ts';
 import { isWorking, widgetsOf, type Config, type Page, type Screen, type WidgetInstance, whenMatches } from './config/model.ts';
@@ -201,7 +202,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     this.logs.push(e);
     if (this.logs.length > 500) this.logs.splice(0, this.logs.length - 500);
     this.emit('log', e);
-    if (process.env.KIOSKO_QUIET !== '1' && (level !== 'debug' || process.env.KIOSKO_DEBUG === '1')) console.log(`[${new Date(e.at).toISOString().slice(11, 19)}] ${scope}: ${message}`);
+    if (process.env.KIOSKO_QUIET !== '1' && (level !== 'debug' || process.env.KIOSKO_DEBUG === '1')) console.log(`[${logClock(e.at)}] ${scope}: ${message}`);
   };
 
   /** The config's theme at `now`: its `themeSchedule`, else its `theme` (a screen may have its own, see `screenThemeAt`). */
