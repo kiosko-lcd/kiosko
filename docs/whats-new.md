@@ -10,6 +10,16 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.19: the theme follows the time of day
+
+- **The theme can change with the time of day**: in **Settings**, below the
+  panel themes, turn on **Change with the time of day** and add changes at a
+  clock time or at sunrise or sunset (± minutes). For example, Graphite at
+  sunrise and Midnight at sunset. Each screen can have its own.
+- **Plugin updates**: homeassistant 0.4.0 counts visits (a litter box, a
+  door) and warns when a day is unusual; the new **disks** plugin shows
+  disk health, temperature and days without a crash, without root (Linux).
+
 ## 0.2.18: fixes, three more official plugins
 
 - **ntfy, share and board are official plugins** now, offered on the

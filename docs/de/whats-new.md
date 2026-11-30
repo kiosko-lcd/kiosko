@@ -13,6 +13,18 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.19: Das Design folgt der Tageszeit
+
+- **Das Design kann mit der Tageszeit wechseln**: in den **Einstellungen**,
+  unter den Designs, **Je nach Tageszeit wechseln** einschalten und Wechsel
+  zu einer Uhrzeit oder bei Sonnenauf- oder -untergang (± Minuten)
+  hinzufügen. Zum Beispiel Graphite bei Sonnenaufgang und Midnight bei
+  Sonnenuntergang. Jeder Bildschirm kann eigene haben.
+- **Plugin-Updates**: homeassistant 0.4.0 zählt Besuche (ein Katzenklo, eine
+  Tür) und warnt, wenn ein Tag ungewöhnlich ist; das neue Plugin **disks**
+  zeigt Zustand, Temperatur und Tage ohne Absturz der Laufwerke, ohne root
+  (Linux).
+
 ## 0.2.18: Korrekturen, drei weitere offizielle Plugins
 
 - **ntfy, share und board sind jetzt offizielle Plugins**, auf der Seite

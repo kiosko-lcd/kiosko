@@ -15,6 +15,39 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.19] - 2026-11-30
+
+### Added
+
+- **The theme can change with the time of day.** In **Settings**, below the
+  panel themes, **Change with the time of day** takes a list of changes: at
+  a clock time, or at sunrise or sunset with an offset in minutes
+  (`sunset+30`), each to a theme. The latest change before now holds, across
+  midnight; the theme picked above is the one used when no row is valid.
+  Each screen can have its own list, and a screen with a fixed theme or a
+  screen of few colours (e-ink) is left alone. The switch shows on the
+  minute, without a restart, repainting every widget, including the ones
+  that never redraw. Sunrise and sunset use your location in Settings
+  (07:00 and 20:00 without one, and the editor says so). In the config file
+  it is `themeSchedule`; see
+  [The theme by time of day](docs/config-schema.md).
+
+### Fixed
+
+- After a theme change, a widget of an isolated plugin that never redraws
+  no longer keeps the old theme's colours.
+
+### Plugin releases
+
+- **homeassistant 0.4.0**: a **Visits** widget counts how often a motion
+  sensor or an event fires (a cat's litter box, a door): today's count big,
+  the last one, the average of the last days, and a warning when today is
+  far from what is usual by this time of day.
+- **disks 0.1.0** (new): disk health without root: temperature against the
+  drive's limits, wear, errors and spare per disk; days without a crash from
+  the system journal, with the PCIe link and power-saving settings of each
+  NVMe drive; and alerts when something gets worse. Linux only.
+
 ## [0.2.18] - 2026-11-30
 
 ### Added
@@ -380,6 +413,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.19]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.18...v0.2.19
 [0.2.18]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.17...v0.2.18
 [0.2.17]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.15...v0.2.16
