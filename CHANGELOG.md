@@ -15,6 +15,41 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.20] - 2026-11-30
+
+Tried on a real Mac (Apple Silicon, macOS 26) with a Thermalright USB
+panel: it installs from npm, isolated plugins are fenced, and the panel
+shows Kiosko's pages, the right way up. These are the fixes that came out
+of it.
+
+### Fixed
+
+- **Log times are local.** The log printed times in UTC (`[15:13:00]`
+  while the panels said 16:13); they are now in the computer's time zone.
+- **The service on macOS uses `launchctl bootstrap`** instead of the
+  deprecated `launchctl load -w`, and `kiosko service print` run inside a
+  sandbox prints the real service, without the sandbox's port or folders.
+- **The restart hint fits the system.** After `kiosko plugins link`, Kiosko
+  said to run `systemctl --user restart kiosko` everywhere; it now gives the
+  command for macOS, Linux, Windows or the sandbox you are in.
+- **`kiosko plugins link`, `add` and `remove` work next to a running
+  sandbox.** They took the `--port` a sandbox adds for a plugin name.
+- **`kiosko doctor` in a sandbox no longer looks for screens on the local
+  network,** which a sandbox never does.
+- **Installing a plugin made for another system says so** ("kiosko-plugin-disks
+  works on linux, not darwin") instead of failing with npm's raw log.
+
+### Plugin releases
+
+- **system 0.2.4**: on macOS, memory in use is measured as Activity
+  Monitor does (from `vm_stat`); it showed about 95 % used on a Mac with
+  most of its memory free.
+- **switchbot 0.2.0**: a macOS reader, through a small CoreBluetooth helper
+  the plugin builds on first use (needs the Command Line Tools, and asks
+  for Bluetooth permission as "Kiosko SwitchBot"). Devices keep the names
+  you gave them on Linux, since their address travels in what they
+  broadcast. Not yet tried with real devices from a Mac.
+
 ## [0.2.19] - 2026-11-30
 
 ### Added
@@ -413,6 +448,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.20]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.19...v0.2.20
 [0.2.19]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.18...v0.2.19
 [0.2.18]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.17...v0.2.18
 [0.2.17]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.16...v0.2.17

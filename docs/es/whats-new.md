@@ -12,6 +12,16 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.20: probado en un Mac
+
+- **Kiosko en macOS, probado de verdad** en un Mac con Apple Silicon y un
+  panel USB. Arreglos que salieron: el servicio usa `launchctl bootstrap`,
+  el registro va en hora local y los avisos de reinicio son los de cada
+  sistema.
+- **Plugins actualizados**: system 0.2.4 mide la memoria en macOS como el
+  Monitor de Actividad; switchbot 0.2.0 también lee los sensores SwitchBot
+  en macOS.
+
 ## 0.2.19: el tema sigue la hora del día
 
 - **El tema puede cambiar con la hora del día**: en **Ajustes**, debajo de
