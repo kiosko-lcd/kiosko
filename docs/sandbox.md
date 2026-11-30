@@ -65,7 +65,9 @@ temp folder (`kiosko-sandboxes-<uid>/<pid>.json`).
   would save into it). `--sandbox-config <file>` copies the file into the
   sandbox at start and works on the copy; the file is only read.
 - **Updates and services**: "Update Kiosko" is off, no daily question to npm,
-  and `kiosko service install|uninstall` refuses.
+  and `kiosko service install|uninstall` refuses. `kiosko service print` shows
+  the real Kiosko's service, with none of the sandbox's `--port`, `--config`
+  or folders in it.
 
 Commands that talk to "the running Kiosko" (`kiosko editor`, `kiosko plugins
 dev`, `kiosko config import --apply`) talk to the sandbox running in that

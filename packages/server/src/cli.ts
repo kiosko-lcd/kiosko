@@ -29,7 +29,7 @@ import { remoteCommand } from './remote-cli.ts';
 import { writePreview } from './preview.ts';
 import { buildGallery } from './gallery.ts';
 import { importAimonitor } from './import-aimonitor.ts';
-import { runService, servicePlan } from './service.ts';
+import { runService, serviceOptions, servicePlan } from './service.ts';
 import { realDiscover, startServer } from './server.ts';
 import { agentTraces, starterConfig, starterPanels } from './starter.ts';
 import { SandboxRefusal, sandboxBanner, sandboxCommand, sandboxConfig, sandboxListen, sandboxTtl } from './sandbox-cli.ts';
@@ -393,13 +393,10 @@ async function main(): Promise<void> {
       return;
     }
     case 'service': {
-      const pass = ['--port', '--host', '--config'].flatMap((f) => (opt(f) ? [f, opt(f)!] : []));
-      const env: Record<string, string> = process.env.KIOSKO_HOME ? { KIOSKO_HOME: process.env.KIOSKO_HOME } : {};
-      // A service starts without the session's language (launchd sets no LANG): Kiosko would speak
-      // English. Pass on the one this shell has, or the system's.
-      const lang = process.env.LC_ALL || process.env.LANG || `${systemLocale().replace(/-/g, '_')}.UTF-8`;
-      if (lang && !/^(C|POSIX)(\.|$)/.test(lang)) env.LANG = lang;
-      runService(argv[1] ?? 'print', servicePlan({ args: pass, env }));
+      // In a sandbox only `print` gets here, and it prints the real Kiosko's service: never the sandbox's port, config or folders.
+      if (sandbox) console.error('# sandbox: this is the real Kiosko\'s service, without the sandbox\'s --port, --config or folders; kiosko service install refuses here');
+      const so = serviceOptions({ sandbox: !!sandbox, flags: { '--port': opt('--port'), '--host': opt('--host'), '--config': opt('--config') }, env: process.env, systemLocale: systemLocale() });
+      runService(argv[1] ?? 'print', servicePlan(so));
       return;
     }
     case 'gallery': {
