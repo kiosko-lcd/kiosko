@@ -25,7 +25,7 @@ so VS Code and other editors validate and complete the file on their own.
 What it describes:
 
 - the structure: `screens` → `pages` → `tiles` → `widgets`, plus `devices`,
-  `grid`, `interludes`, `sources`, `plugins`, `theme`, `locale`,
+  `grid`, `interludes`, `sources`, `plugins`, `theme`, `themeSchedule`, `locale`,
   `timeFormat`, `location`, `workday` and `server`, with defaults and
   descriptions;
 - one branch per widget type (`"type": "core/clock"`), whose `options` come
@@ -49,6 +49,9 @@ Settings every widget or source shares, whatever its plugin:
 | top level | `timeFormat` | `"auto"` (the language's habit), `"24h"` or `"12h"`: how every widget writes clock times |
 | top level | `threads` | `"auto"` (default), `"always"` or `"never"`: paint each screen in a thread of its own (auto: with two or more screens on and a core to spare for each; never: all on the main thread, as before) |
 | top level | `setup` | `"pending"` as the first run writes it (the panels say how to open the editor), then `"done"` or `"skipped"`: the editor's first-run setup has been gone through (or skipped) and is not offered on its own again; Settings → Setup runs it any time. Missing: offered while the config is still the first run's |
+| top level | `theme` | the panels' colour theme: `midnight` (default), `graphite`, `aurora`, `phosphor`, `paper` or `ink` |
+| top level | `themeSchedule` | the theme by time of day: `[{ "at": "sunrise", "theme": "paper" }, { "at": "sunset+30", "theme": "midnight" }]` (see [The theme by time of day](#the-theme-by-time-of-day)) |
+| a screen | `theme`, `themeSchedule` | this screen's own theme, or theme by time of day; they go before the top-level ones |
 | top level | `bootAnimation` | `false` turns off the short animation of the Kiosko mark on every panel at start (on by default) |
 | a screen | `thread` | `"always"` or `"never"`: this screen in a thread of its own or on the main thread, whatever `threads` says |
 | `workday` | `days`, `start`, `end` | working days (0 = Sunday) and hours, for `"when": "work"`/`"off"` and for plugins |
@@ -65,6 +68,50 @@ Settings every widget or source shares, whatever its plugin:
 | `sourceProfiles["plugin/source"][id]` | `name`, `options` | more named configurations of a source that has profiles (`profiles: true`), each read on its own; `options` are as in `sources["plugin/source"]`. A widget reads one with its `profile` (see [Data sources and profiles](data-sources.md)) |
 | list widgets' `options` | `rows`, `layout` | rows to show (0 = as many as fit, up to 30; what doesn't fit is "+N more") and, where the widget has two, `"auto"`, `"one-line"` or `"detailed"` |
 | some widgets' `options` | `projects`, `repos`… | patterns: `[]` = all, `"web"` (by full name or last part), `"acme/*"`, `"!*-old"` to leave out |
+
+### The theme by time of day
+
+`themeSchedule` changes the panels' theme through the day: a light one by
+day and Midnight at night, say. Each point switches to its `theme` at its
+`at`, and the latest point at or before now holds. The list wraps across
+midnight: before the first point of a day, the last one of the day before
+still holds. The order of the list doesn't matter, only the times.
+
+```json
+"themeSchedule": [
+  { "at": "sunrise-15", "theme": "paper" },
+  { "at": "sunset+30", "theme": "midnight" }
+]
+```
+
+`at` is a local time, `"HH:MM"` (24 h), or `"sunrise"` or `"sunset"`, with
+an optional offset in minutes up to 720 (`"sunset+30"`, `"sunrise-15"`).
+Sunrise and sunset are worked out for the `location` in Settings, day by
+day. With no location, sunrise is taken as 07:00 and sunset as 20:00 (the
+editor and `kiosko config validate` say so); the same happens on a day when
+the sun doesn't rise or set, near the poles. A point with an `at` or a
+theme Kiosko doesn't know is an error for `validate` and is skipped on the
+panels; a schedule with no valid point, or an empty one, is as if there
+were none.
+
+Which theme a screen shows, the first that applies:
+
+1. the screen's own `themeSchedule`;
+2. the screen's own `theme`;
+3. on a screen of few colours (e-ink, black and white), the high-contrast
+   `ink` theme;
+4. the top-level `themeSchedule`;
+5. the top-level `theme`.
+
+So `theme` stays what it was: the theme all day without a schedule, and the
+one used when a schedule has no valid point. The switch shows at its minute,
+with no restart, everywhere the theme is used: the frames, alerts,
+interludes, isolated plugins and the editor's previews and thumbnails. Each
+schedule is worked out once per switch point, not on every frame.
+
+In the editor, both are under **Change with the time of day**: in
+**Settings**, below the panel themes, and on each screen, below its theme.
+They show the theme now and the next change.
 
 `kiosko config schema` prints the same schema with the plugins installed on
 your machine, third-party ones included. If you use plugins of your own,
