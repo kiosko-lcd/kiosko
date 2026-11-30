@@ -26,6 +26,7 @@ import { localize, THEMES, TIME_FORMATS, toJsonSchema, type Field, type Localize
 import { CONFIG_SCHEMA_ID, CONFIG_VERSION, DEFAULT_CONFIG, PUSH_NAME_PATTERN, ZOOM } from './model.ts';
 import { PROFILE_ID_PATTERN, acceptsProfiles } from './profiles.ts';
 import { sourceOptionsField } from './sources.ts';
+import { SUN_FALLBACK, THEME_AT_PATTERN } from './theme-schedule.ts';
 
 type S = Record<string, unknown>;
 
@@ -54,6 +55,8 @@ const HIDE_WHEN_EMPTY = {
   'x-ui': { label: { en: 'Pass its turn when empty', es: 'Ceder el turno si está vacío', de: 'Runde abgeben, wenn leer', 'zh-Hant': '沒有內容時讓出輪播', 'zh-Hans': '没有内容时让出轮播' } },
 };
 const TIME_PATTERN = '^([01][0-9]|2[0-3]):[0-5][0-9]$';
+const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const SUN_FALLBACK_TEXT = { sunrise: hhmm(SUN_FALLBACK.sunrise), sunset: hhmm(SUN_FALLBACK.sunset) };
 
 function options(f: Field | undefined, what: string): S {
   if (!f) return { type: 'object', description: `This ${what} has no options.`, default: {} };
@@ -234,7 +237,8 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
         description: 'How widgets write clock times: "24h" (14:05), "12h" (2:05 PM), or "auto", the habit of the language (24 h in Spanish and British English, 12 h in US English).',
         'x-ui': { label: { en: 'Time format', es: 'Formato de hora', de: 'Zeitformat', 'zh-Hant': '時間格式', 'zh-Hans': '时间格式' }, labels: { auto: { en: 'As the language', es: 'Según el idioma', de: 'Wie die Sprache', 'zh-Hant': '依照語言', 'zh-Hans': '跟随语言' }, '24h': { en: '24 hours', es: '24 horas', de: '24 Stunden', 'zh-Hant': '24 小時制', 'zh-Hans': '24 小时制' }, '12h': { en: '12 hours', es: '12 horas', de: '12 Stunden', 'zh-Hant': '12 小時制', 'zh-Hans': '12 小时制' } } },
       },
-      theme: { enum: THEMES.map((t) => t.id), default: DEFAULT_CONFIG.theme, description: `Colour theme: ${THEMES.map((t) => `${t.id} (${t.name})`).join(', ')}.` },
+      theme: { enum: THEMES.map((t) => t.id), default: DEFAULT_CONFIG.theme, description: `Colour theme: ${THEMES.map((t) => `${t.id} (${t.name})`).join(', ')}. With "themeSchedule", the one used when no point of it is valid.` },
+      themeSchedule: { $ref: '#/$defs/themeSchedule', description: 'The colour theme by time of day: each point switches to its theme at its time, and the latest point at or before now holds (across midnight: before the first point of the day, the last one of the day before). A screen\'s own "theme" or "themeSchedule" goes before it. Missing or empty: "theme" all day.' },
       location: { $ref: '#/$defs/location' },
       workday: {
         type: 'object',
@@ -360,6 +364,25 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
       id: { type: 'string', pattern: ID_PATTERN, 'x-pattern-hint': 'an id of letters, digits, ".", "_" or "-" (no spaces, at most 80)', description: 'Stable id, unique among its siblings (widget ids: unique in the whole config). Generated when missing.' },
       profile: { type: 'string', pattern: PROFILE_ID_PATTERN, 'x-pattern-hint': 'a profile id: lowercase letters, digits, "-" or "_" (at most 40)' },
       time: { type: 'string', pattern: TIME_PATTERN, 'x-pattern-hint': 'a time as HH:MM (24 h)' },
+      themeSchedule: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['at', 'theme'],
+          properties: {
+            at: {
+              type: 'string',
+              pattern: THEME_AT_PATTERN,
+              'x-pattern-hint': 'a time as HH:MM (24 h), or "sunrise" or "sunset" with an optional offset in minutes up to 720, e.g. "sunset+30", "sunrise-15"',
+              examples: ['07:30', 'sunrise', 'sunset+30', 'sunrise-15'],
+              description: `When the theme switches: local time HH:MM, or "sunrise"/"sunset" with an optional offset in minutes, for the config's "location" (none: sunrise ${SUN_FALLBACK_TEXT.sunrise}, sunset ${SUN_FALLBACK_TEXT.sunset}).`,
+            },
+            theme: { enum: THEMES.map((t) => t.id), description: 'The theme from then on.' },
+          },
+        },
+        examples: [[{ at: 'sunrise', theme: 'paper' }, { at: 'sunset+30', theme: 'midnight' }]],
+      },
       when: { enum: ['always', 'work', 'off'], default: 'always', description: 'When it shows: always, only in work hours, or only outside them (see "workday").' },
       zoom: {
         type: 'number',
@@ -630,7 +653,8 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
           jpegQuality: { type: 'integer', minimum: 0, maximum: 100, default: 90, description: 'JPEG quality of the frames; 0 = PNG.' },
           maxBytes: { type: 'integer', minimum: 0, maximum: 20_000_000, default: 480_000, description: 'Largest frame to send, in bytes: a bigger one is re-encoded at a lower JPEG quality until it fits. LY panels (Trofeo Vision…) drop frames over ~500 KB. 0 = no limit.' },
           maxFps: { type: 'integer', minimum: 1, maximum: 30, default: 12, description: 'Frames per second ceiling for animations.' },
-          theme: { enum: THEMES.map((t) => t.id), description: 'This screen\'s colour theme. Missing: the config\'s "theme", except on a screen of few colours (e-ink, black and white), which gets the high-contrast "ink" theme with its own grays or palette.' },
+          theme: { enum: THEMES.map((t) => t.id), description: 'This screen\'s colour theme. Missing: the config\'s "theme" (or "themeSchedule"), except on a screen of few colours (e-ink, black and white), which gets the high-contrast "ink" theme with its own grays or palette. With the screen\'s "themeSchedule", the one used when no point of it is valid.' },
+          themeSchedule: { $ref: '#/$defs/themeSchedule', description: 'This screen\'s colour theme by time of day, as the config\'s "themeSchedule". It goes before the screen\'s "theme", the ink theme of a screen of few colours, and the config\'s theme and schedule.' },
           dither: { enum: ['ordered', 'floyd-steinberg', 'atkinson', 'none'], description: 'How frames are brought down to a screen of few colours (e-ink): "ordered" (an even pattern that stays put from one frame to the next, best for pages), "floyd-steinberg" or "atkinson" (error diffusion, finer for photos), "none". Missing: as its device suggests, else ordered. Full-colour screens ignore it.' },
           readingDistance: { enum: ['near', 'normal', 'far'], default: 'normal', description: 'How far the readers sit (40, 60, 90 cm): with the pixel size it sets the smallest Chinese, Japanese or Korean text painted.' },
           textScale: { type: 'number', minimum: 0.75, maximum: 2, default: 1, description: "Every widget's text size times this." },

@@ -7,7 +7,7 @@ import { TIME_FORMATS } from '@kiosko/sdk/format';
 import { DEFAULT_WORKDAY } from '@kiosko/sdk/workday';
 import { suggestGrid } from '../layout/grid.ts';
 import { isProfileId, normalizeProfiles } from './profiles.ts';
-import { ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, type Config, type NetworkScreens, type Screen, type ScreenAlerts, COMPARE_OPS, type ContextTiming, type ShowWhenRule } from './model.ts';
+import { ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, type Config, type NetworkScreens, type Screen, type ScreenAlerts, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
 
 /**
  * Fills gaps of a config written by hand or by an older version. Never throws.
@@ -15,7 +15,7 @@ import { ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DE
  * `configSchema` (schema.ts): change both together.
  */
 export function normalize(raw: unknown): Config {
-  const { $schema, threads, setup, bootAnimation, sourceProfiles, ...c } = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<Config>;
+  const { $schema, threads, setup, bootAnimation, sourceProfiles, themeSchedule, ...c } = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<Config>;
   const screens = Array.isArray(c.screens) ? c.screens.map(normalizeScreen) : [];
   const profiles = normalizeProfiles(sourceProfiles);
   return {
@@ -34,6 +34,7 @@ export function normalize(raw: unknown): Config {
     ...(c.homeassistant && typeof c.homeassistant === 'object' ? { homeassistant: normalizeHa(c.homeassistant) } : {}),
     ...(c.networkScreens && typeof c.networkScreens === 'object' ? { networkScreens: normalizeNet(c.networkScreens) } : {}),
     ...(c.push && typeof c.push === 'object' ? { push: normalizePush(c.push) } : {}),
+    ...normalizeThemeSchedule(themeSchedule),
     ...(THREADS_MODES.includes(threads as never) ? { threads: threads! } : {}),
     ...(SETUP_STATES.includes(setup as never) ? { setup: setup! } : {}),
     // On unless switched off: only `false` is written.
@@ -109,6 +110,7 @@ function normalizeScreen(s: Partial<Screen>, i: number): Screen {
     maxBytes: Math.max(0, Math.round(s.maxBytes ?? DEFAULT_MAX_BYTES)),
     maxFps: s.maxFps ?? 12,
     ...(typeof s.theme === 'string' && s.theme.trim() ? { theme: s.theme.trim() } : {}),
+    ...normalizeThemeSchedule(s.themeSchedule),
     ...(s.dither === 'ordered' || s.dither === 'floyd-steinberg' || s.dither === 'atkinson' || s.dither === 'none' ? { dither: s.dither } : {}),
     ...(s.readingDistance === 'near' || s.readingDistance === 'far' ? { readingDistance: s.readingDistance } : {}),
     ...(typeof s.textScale === 'number' && Number.isFinite(s.textScale) && s.textScale !== 1 ? { textScale: Math.min(TEXT_SCALE.max, Math.max(TEXT_SCALE.min, s.textScale)) } : {}),
@@ -120,6 +122,18 @@ function normalizeScreen(s: Partial<Screen>, i: number): Screen {
 }
 
 const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
+/**
+ * A theme schedule (theme-schedule.ts) as written, trimmed: entries that
+ * aren't `{ at, theme }` strings are left out, a list left empty goes. A point
+ * with an `at` or a theme Kiosko doesn't know stays (the editor shows it to be
+ * fixed, `kiosko config check` names it) and is skipped when painting.
+ */
+export function normalizeThemeSchedule(raw: unknown): { themeSchedule?: ThemePoint[] } {
+  if (!Array.isArray(raw)) return {};
+  const list = raw.flatMap((p) => (p && typeof p === 'object' && typeof p.at === 'string' && typeof p.theme === 'string' ? [{ at: p.at.trim(), theme: p.theme.trim() }] : []));
+  return list.length ? { themeSchedule: list } : {};
+}
 
 /**
  * A page's context rules (see context.ts): rules with nothing to check, and

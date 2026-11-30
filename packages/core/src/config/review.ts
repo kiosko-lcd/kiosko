@@ -368,6 +368,11 @@ export function planImport(incoming: unknown, current: Config, plugins: readonly
   const { config: merged, ...secrets } = mergeSecrets(incoming, current, schema);
   const raw: Obj = isObj(merged) ? { ...merged } : {};
   const carried: string[] = [];
+  // The schedule goes with the theme: a file that sets a theme of its own means it all day.
+  if (raw.theme === undefined && raw.themeSchedule === undefined && current.themeSchedule !== undefined) {
+    raw.themeSchedule = clone(current.themeSchedule);
+    carried.push('themeSchedule');
+  }
   for (const k of CARRIED) {
     if (raw[k] === undefined && current[k] !== undefined) {
       raw[k] = clone(current[k]);

@@ -9,7 +9,7 @@
  * screen-thread.ts, and the server's, which brings Kiosko's built-in ones).
  */
 import { parentPort, workerData } from 'node:worker_threads';
-import { PAD_KEYS, themeById, type PluginDefinition, type Theme } from '@kiosko/sdk';
+import { PAD_KEYS, type PluginDefinition } from '@kiosko/sdk';
 import { isWorking, sourceKeysOf, widgetsOf, type Config, type Screen } from '../config/model.ts';
 import type { Device, DeviceStatus } from '../devices.ts';
 import type { LogFn } from '../env.ts';
@@ -127,9 +127,6 @@ class Host implements RunnerHost {
   }
 
   log: LogFn = (scope, message, level) => this.post({ t: 'log', scope, message, ...(level ? { level } : {}) });
-  theme(): Theme {
-    return themeById(this.config.theme);
-  }
   working(now: number): boolean {
     return isWorking(this.config.workday, now);
   }

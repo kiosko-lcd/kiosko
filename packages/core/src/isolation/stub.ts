@@ -173,6 +173,7 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
     });
     let demo: unknown;
     let demoMade = false;
+    let look = '';
     const stateKey = (st: { options: unknown; data: unknown; sources: Record<string, unknown>; working: boolean }) => `${JSON.stringify(st.options)}|${idOf(st.data)}|${sourcesKey(st.sources)}|${st.working}`;
     type St = { options: any; data: unknown; sources: Record<string, unknown>; now: number; working: boolean; workday: import('@kiosko/sdk').Workday; location?: import('@kiosko/sdk').Location | undefined };
     const stateOf = (st: St): StateAnswer | undefined =>
@@ -202,7 +203,9 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
       idle: wd.hooks.idle ? (st) => stateOf(st)?.idle ?? false : undefined,
       alerts: wd.hooks.alerts ? (st) => (stateOf(st)?.alerts ?? []) as Alert[] : undefined,
       // While its picture for this state hasn't come, painted again soon.
-      redraw: (st) => (painted.has(stateKey(st)) ? realRedraw(st) : { everyMs: WAITING_REDRAW_MS }),
+      // `look`: the theme and language of the last paint. A state painted in another theme (a switch by the
+      // time of day) waits for its picture again, so even a widget that never redraws gets the new one.
+      redraw: (st) => (painted.has(`${stateKey(st)}|${look}`) ? realRedraw(st) : { everyMs: WAITING_REDRAW_MS }),
       demo: wd.hooks.demo
         ? () => {
             if (!demoMade) {
@@ -221,11 +224,12 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
         const scale = Math.hypot(t.a, t.b) || 1;
         const pw = Math.max(1, Math.round(ctx.box.w * scale));
         const ph = Math.max(1, Math.round(ctx.box.h * scale));
-        const state = stateKey(ctx);
+        look = `${ctx.theme.id}|${ctx.locale}`;
+        const state = `${stateKey(ctx)}|${look}`;
         const step = stepOf(realRedraw(ctx));
         const slot = step ? Math.floor(ctx.now / step) : 0;
         const size = `${pw}x${ph}@${scale.toFixed(3)}`;
-        const key = `${state}|${size}|${slot}|${ctx.theme.id}|${ctx.locale}|${ctx.preview}`;
+        const key = `${state}|${size}|${slot}|${ctx.preview}`;
         const at = `${JSON.stringify(ctx.options)}|${size}|${ctx.preview}`;
         const hit = pictures.get(key);
         const pic = hit?.canvas ?? lastAt.get(at);

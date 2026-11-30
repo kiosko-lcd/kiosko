@@ -371,6 +371,18 @@ async function roundTrips(def: PluginDefinition & { isolated: true }) {
     return g.getImageData(20, 15, 1, 1).data[1] === 255;
   }, 5000, 'painted');
   assert.equal(g.getImageData(2, 2, 1, 1).data[3], 0, 'only inside its box');
+  // A widget that never redraws, once painted, says so; after a switch of theme (by the time of day) it waits
+  // for its picture in the new one, so a still widget gets it too.
+  const green = { ...st, options: { color: '#00ff00' } };
+  const redraw = (s: typeof green) => (typeof tile.redraw === 'function' ? tile.redraw(s) : tile.redraw);
+  assert.equal(redraw(green), 'never');
+  const paper = themeById('paper');
+  tile.render(g as never, { ...rctx, ...green, theme: paper, fonts: paper.fonts } as never);
+  assert.deepEqual(redraw(green), { everyMs: 250 }, 'waiting for the picture in the new theme');
+  await until(() => {
+    tile.render(g as never, { ...rctx, ...green, theme: paper, fonts: paper.fonts } as never);
+    return redraw(green) === 'never';
+  }, 5000, 'painted in the new theme');
   // An error while painting is the widget's error, as in Kiosko's process.
   let threw: unknown = null;
   await until(() => {

@@ -16,7 +16,8 @@ import { legibleCjkPx, paintTurn, type Config, type Page, type Screen } from './
 import { choosePage, type ContextPick } from './context.ts';
 import type { TurnMemos } from './layout/stack.ts';
 import { builtinDefinition, encodeFor, type Device } from './devices.ts';
-import { BUILTIN_OUTPUT, outputFor, screenTheme, type OutputSpec } from './device-plugins.ts';
+import { BUILTIN_OUTPUT, outputFor, screenThemeAt, type OutputSpec } from './device-plugins.ts';
+import { ThemeClock } from './config/theme-schedule.ts';
 import { encodePng, pack, quantize, unpackToRgba, unwrapFrame, wrapFrame, type WireFrame } from './frame-adapt.ts';
 import { CANVAS, baseContext, kit, resolveLocale, type LogFn } from './env.ts';
 import { offersSetup } from './config/starter.ts';
@@ -46,6 +47,8 @@ export interface FrameInfo {
 
 /** How often each screen looks whether it has something to paint. */
 export const TICK_MS = 250;
+/** After a theme switch, the page is painted once more this soon: the tiles of isolated plugins get their new picture from their process. */
+export const THEME_SETTLE_MS = 300;
 /** An interlude being played ends after this long without a button pressed. */
 export const PLAY_IDLE_MS = 60_000;
 
@@ -188,7 +191,6 @@ export interface RunnerHost {
   readonly startedAt: number;
   log: LogFn;
   rnd: () => number;
-  theme(): Theme;
   working(now: number): boolean;
   /** Data of a widget instance's own fetch. */
   dataOf(instanceId: string): unknown;
@@ -313,6 +315,9 @@ export class ScreenRunner implements Runner {
   private cardSlot = -1;
   private cardUntil = 0;
   private cardKey: string | null = null;
+  private readonly themeClock = new ThemeClock();
+  /** The theme of the last page frame, to tell a switch (see `paint`). */
+  private paintedTheme: string | null = null;
 
   screen: Screen;
   /** What its frames must be for its device (see `outputOf`). */
@@ -421,11 +426,17 @@ export class ScreenRunner implements Runner {
   }
 
   /**
-   * This screen's theme: its own `theme`; else, on a screen of few colours,
-   * the ink theme with its grays or palette; else the config's.
+   * This screen's theme at `now`: its own schedule or `theme`; else, on a
+   * screen of few colours, the ink theme with its grays or palette; else the
+   * config's schedule or theme (see config/theme-schedule.ts).
    */
-  theme(): Theme {
-    return screenTheme(this.screen, this.spec, this.rt.theme());
+  theme(now = Date.now()): Theme {
+    return this.themeNow(now).theme;
+  }
+
+  /** The theme and when it may change by the clock: worked out once per switch point (`ThemeClock`), not per frame. */
+  private themeNow(now: number): { theme: Theme; until: number | null } {
+    return screenThemeAt(this.rt.config, this.screen, this.spec, now, this.themeClock);
   }
 
   /** Forgets every painted tile: the next frame is painted from scratch (a plugin's code changed). */
@@ -543,7 +554,11 @@ export class ScreenRunner implements Runner {
 
   private async paint(page: Page | null, now: number): Promise<void> {
     const { screen } = this;
-    const theme = this.theme();
+    const { theme, until } = this.themeNow(now);
+    // A new theme (by the clock or an edit): every tile is painted again (the tile cache is keyed by theme, an entry
+    // per tile, replaced), and once more shortly, for the tiles of isolated plugins, painted in their process.
+    const switched = this.paintedTheme !== null && this.paintedTheme !== theme.id;
+    this.paintedTheme = theme.id;
     const t0 = performance.now();
     let result: ComposeResult | null = null;
     let canvas: Canvas;
@@ -571,7 +586,8 @@ export class ScreenRunner implements Runner {
       });
       canvas = result.canvas;
       this.animatable = result.animatable;
-      this.nextAt = Math.min(result.nextAt, now + 60_000);
+      // The next theme switch too, so it shows at its minute.
+      this.nextAt = Math.min(result.nextAt, now + 60_000, until ?? Infinity, switched ? now + THEME_SETTLE_MS : Infinity);
       // How long each widget took (the ones painted now, not those from the cache).
       for (const t of result.tiles) {
         if (t.renderMs === undefined || !t.shown) continue;
@@ -584,7 +600,7 @@ export class ScreenRunner implements Runner {
       canvas = into;
       canvas.getContext('2d').reset();
       this.animatable = [];
-      this.nextAt = now + 60_000;
+      this.nextAt = Math.min(now + 60_000, until ?? Infinity);
     }
     const sleeping = this.off || !!(screen.sleepWhenIdle && result?.idle);
     // The same picture the panel already has (every tile from the cache, or
@@ -630,7 +646,8 @@ export class ScreenRunner implements Runner {
     const cfg = this.rt.config;
     const sinceText = createFormatters({ locale: resolveLocale(cfg), timeFormat: cfg.timeFormat, now }).time(a.since);
     const minPx = legibleCjkPx(screen);
-    const key = JSON.stringify([a.id, a.level, a.title, a.text, a.source, a.detail, a.icon, shown.more, intensity, shift, sinceText, minPx, screen.width, screen.height, screen.rotate]);
+    const theme = this.theme(now);
+    const key = JSON.stringify([a.id, a.level, a.title, a.text, a.source, a.detail, a.icon, shown.more, intensity, shift, sinceText, minPx, screen.width, screen.height, screen.rotate, theme.id]);
     if (key === this.alertKey) return;
     this.alertKey = key;
     const t0 = performance.now();
@@ -638,7 +655,7 @@ export class ScreenRunner implements Runner {
     setFontLocale(resolveLocale(cfg));
     kit.setMinCjkPx(minPx);
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
-    paintAlert(canvas.getContext('2d'), screen.width, screen.height, shown, { intensity, fonts: this.theme().fonts, minPx, sinceText, shift });
+    paintAlert(canvas.getContext('2d'), screen.width, screen.height, shown, { intensity, fonts: theme.fonts, minPx, sinceText, shift });
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const turned = rotateCanvas(canvas, this.turn());
     const out = await this.fit(turned, kind, screen.jpegQuality || 85, screen, performance.now() - t0);
@@ -773,7 +790,7 @@ export class ScreenRunner implements Runner {
     const listeners = new Set<(e: PadEvent) => void>();
     let lastPress = Date.now();
     const input = playing ? { on: (l: (e: PadEvent) => void) => (listeners.add(l), () => void listeners.delete(l)) } : undefined;
-    const player = await def.prepare({ ...baseContext(this.rt.config, plugin!, this.rt.log, now), options, width: this.screen.width, height: this.screen.height, seed, theme: this.theme(), canvas: CANVAS, sources, ...(input ? { input } : {}) });
+    const player = await def.prepare({ ...baseContext(this.rt.config, plugin!, this.rt.log, now), options, width: this.screen.width, height: this.screen.height, seed, theme: this.theme(now), canvas: CANVAS, sources, ...(input ? { input } : {}) });
     if (!player || !(player.frames > 0)) return false;
     const fps = Math.max(1, Math.min(def.fps, this.fps()));
     const frames = playing ? player.frames : Math.min(player.frames, Math.round(due.maxSeconds * fps));

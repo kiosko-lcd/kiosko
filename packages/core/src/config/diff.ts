@@ -92,7 +92,7 @@ const slotText = (s: InterludeSlot) => `interlude ${s.type} every ${Math.round(s
 
 export function diffConfigs(before: Config, after: Config): DiffLine[] {
   const out: DiffLine[] = [];
-  for (const k of ['locale', 'timeFormat', 'theme', 'location', 'workday', 'plugins', 'server'] as const) {
+  for (const k of ['locale', 'timeFormat', 'theme', 'themeSchedule', 'location', 'workday', 'plugins', 'server'] as const) {
     if (!same(before[k], after[k])) out.push({ depth: 0, op: '~', kind: 'setting', text: `${k}: ${short(before[k])} → ${short(after[k])}` });
   }
   for (const k of [...new Set([...Object.keys(before.sources), ...Object.keys(after.sources)])].sort()) {
@@ -124,7 +124,7 @@ export function diffConfigs(before: Config, after: Config): DiffLine[] {
     if (b.name !== a.name) what.push(`renamed from ${q(b.name)}`);
     if (b.width !== a.width || b.height !== a.height) what.push(`size ${b.width}×${b.height} → ${a.width}×${a.height}`);
     if (!same(b.device, a.device)) what.push(`device ${deviceText(b.device)} → ${deviceText(a.device)}`);
-    for (const k of ['enabled', 'rotate', 'pinnedPage', 'pixelShift', 'sleepWhenIdle', 'jpegQuality', 'maxFps', 'alerts'] as const) if (!same(b[k], a[k])) what.push(`${k} ${short(b[k])} → ${short(a[k])}`);
+    for (const k of ['enabled', 'rotate', 'pinnedPage', 'pixelShift', 'sleepWhenIdle', 'jpegQuality', 'maxFps', 'theme', 'themeSchedule', 'alerts'] as const) if (!same(b[k], a[k])) what.push(`${k} ${short(b[k])} → ${short(a[k])}`);
     const sub: DiffLine[] = [];
     diffPages(b, a, 1, sub);
     const xs = match(b.interludes, a.interludes, (x) => x.type);

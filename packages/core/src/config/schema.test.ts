@@ -20,8 +20,8 @@ const branch = (union: S, tag: string) => union.oneOf.find((b: S) => (b.properti
 // The keys of each type, checked by the compiler: adding a field to model.ts
 // without listing it here fails `npm run check`; the test below then fails
 // until the schema describes it too.
-const CONFIG_KEYS = { $schema: 1, version: 1, locale: 1, timeFormat: 1, theme: 1, location: 1, workday: 1, sources: 1, plugins: 1, screens: 1, server: 1, homeassistant: 1, networkScreens: 1, push: 1, threads: 1, setup: 1, bootAnimation: 1, sourceProfiles: 1 } satisfies Record<keyof Config, 1>;
-const SCREEN_KEYS = { id: 1, name: 1, enabled: 1, width: 1, height: 1, rotate: 1, device: 1, pages: 1, pinnedPage: 1, interludes: 1, pixelShift: 1, sleepWhenIdle: 1, jpegQuality: 1, maxBytes: 1, maxFps: 1, readingDistance: 1, textScale: 1, diagonalIn: 1, alerts: 1, thread: 1, context: 1, theme: 1, dither: 1 } satisfies Record<keyof Screen, 1>;
+const CONFIG_KEYS = { $schema: 1, version: 1, locale: 1, timeFormat: 1, theme: 1, themeSchedule: 1, location: 1, workday: 1, sources: 1, plugins: 1, screens: 1, server: 1, homeassistant: 1, networkScreens: 1, push: 1, threads: 1, setup: 1, bootAnimation: 1, sourceProfiles: 1 } satisfies Record<keyof Config, 1>;
+const SCREEN_KEYS = { id: 1, name: 1, enabled: 1, width: 1, height: 1, rotate: 1, device: 1, pages: 1, pinnedPage: 1, interludes: 1, pixelShift: 1, sleepWhenIdle: 1, jpegQuality: 1, maxBytes: 1, maxFps: 1, readingDistance: 1, textScale: 1, diagonalIn: 1, alerts: 1, thread: 1, context: 1, theme: 1, themeSchedule: 1, dither: 1 } satisfies Record<keyof Screen, 1>;
 const PAGE_KEYS = { id: 1, name: 1, enabled: 1, durationMs: 1, when: 1, grid: 1, gravity: 1, background: 1, tiles: 1, showWhen: 1, inRotation: 1 } satisfies Record<keyof Page, 1>;
 const TILE_KEYS = { id: 1, x: 1, y: 1, w: 1, h: 1, locked: 1, widgets: 1, rotateMs: 1, chrome: 1 } satisfies Record<keyof Tile, 1>;
 const WIDGET_KEYS = { id: 1, type: 1, title: 1, options: 1, intervalMs: 1, when: 1, disabled: 1, zoom: 1, takeOver: 1, hideWhenEmpty: 1, profile: 1 } satisfies Record<keyof WidgetInstance, 1>;
@@ -35,6 +35,7 @@ const FULL: Config = {
   locale: 'en',
   timeFormat: '12h',
   theme: 'paper',
+  themeSchedule: [{ at: 'sunrise-15', theme: 'paper' }, { at: '20:30', theme: 'midnight' }],
   location: { latitude: 40.4, longitude: -3.7, name: 'Madrid' },
   workday: { days: [1, 2, 3, 4], start: '08:00', end: '15:30', hours: 7, holidays: ['2026-12-25'], byDay: { '4': { end: '14:00', hours: 6 } } },
   sources: { 'demo/remote': { host: 'example.org', intervalMs: 120_000, timeoutMs: 20_000 }, 'demo/warnings': { background: true } },
@@ -85,6 +86,8 @@ const FULL: Config = {
       maxBytes: 300_000,
       maxFps: 10,
       alerts: { minLevel: 'warn', quiet: { start: '22:30', end: '07:00' } },
+      theme: 'graphite',
+      themeSchedule: [{ at: 'sunset+30', theme: 'aurora' }, { at: '07:00', theme: 'graphite' }],
       thread: 'always',
     },
   ],
@@ -313,4 +316,31 @@ test('the minimum size of a zoomed widget grows with its zoom', () => {
   const at = (zoom: number) => validateConfig({ screens: [{ width: 1920, height: 462, pages: [{ grid: { cols: 24, rows: 6, gap: 10, padding: 10 }, tiles: [{ x: 0, y: 0, w: 3, h: 2, widgets: [{ type: 'demo/clock', zoom }] }] }] }] }, plugins).warnings;
   assert.deepEqual(at(1), []);
   assert.match(at(1.5)[0]!.message, /needs at least 300×150 px at zoom 1\.5/);
+});
+
+test('theme schedules: "at" and theme ids are checked with readable errors; the sun with no location and repeated times are warnings', () => {
+  const ok = validateConfig({ location: { latitude: 40.4, longitude: -3.7 }, themeSchedule: [{ at: 'sunrise-15', theme: 'paper' }, { at: '20:30', theme: 'midnight' }], screens: [{ id: 's', pages: [], themeSchedule: [{ at: 'sunset+30', theme: 'aurora' }] }] }, plugins);
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.warnings.filter((w) => w.path.includes('themeSchedule')), []);
+  const bad = validateConfig({ themeSchedule: [{ at: '7:30', theme: 'paper' }, { at: 'sunset+900', theme: 'midnight' }, { at: '22:00', theme: 'midnite' }, { at: '23:00' }] }, plugins);
+  const by = Object.fromEntries(bad.errors.map((e) => [e.path, e.message]));
+  assert.match(by['themeSchedule[0].at']!, /a time as HH:MM \(24 h\), or "sunrise" or "sunset" with an optional offset in minutes/);
+  assert.match(by['themeSchedule[1].at']!, /"sunset\+30"/);
+  assert.match(by['themeSchedule[2].theme']!, /^must be one of "midnight", "graphite", .*; got the text "midnite"/);
+  assert.equal(by['themeSchedule[3].theme'], 'is required but missing');
+  const screen = validateConfig({ screens: [{ id: 's', pages: [], themeSchedule: [{ at: 'dusk', theme: 'paper' }] }] }, plugins);
+  assert.equal(screen.errors[0]!.path, 'screens[0].themeSchedule[0].at');
+  const warn = validateConfig({ themeSchedule: [{ at: 'sunset', theme: 'midnight' }, { at: '08:00', theme: 'paper' }, { at: '08:00', theme: 'graphite' }] }, plugins);
+  assert.deepEqual(warn.errors, []);
+  const w = Object.fromEntries(warn.warnings.map((x) => [x.path, x.message]));
+  assert.match(w['themeSchedule']!, /no "location", so sunrise is taken as 07:00 and sunset as 20:00/);
+  assert.match(w['themeSchedule[2].at']!, /repeats "08:00" of themeSchedule\[1\]/);
+});
+
+test('normalize: theme schedules keep their points as written, trimmed; an empty or broken one goes', () => {
+  const c = normalize({ themeSchedule: [{ at: ' sunset ', theme: 'midnight' }, 'x', { at: 9 }], screens: [{ themeSchedule: [] }, { themeSchedule: [{ at: '07:00', theme: 'paper' }] }] });
+  assert.deepEqual(c.themeSchedule, [{ at: 'sunset', theme: 'midnight' }]);
+  assert.equal('themeSchedule' in c.screens[0]!, false);
+  assert.deepEqual(c.screens[1]!.themeSchedule, [{ at: '07:00', theme: 'paper' }]);
+  assert.equal('themeSchedule' in normalize({}), false);
 });

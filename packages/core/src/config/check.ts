@@ -16,6 +16,7 @@ import { normalize } from './normalize.ts';
 import { configSchema, declaredDevices, TYPE_PATTERN } from './schema.ts';
 import { acceptsProfiles, profilesOf } from './profiles.ts';
 import { sourceOptionsField } from './sources.ts';
+import { formatAt, parseAt, SUN_FALLBACK, usesSun } from './theme-schedule.ts';
 
 export interface ConfigReport {
   errors: JsonIssue[];
@@ -74,6 +75,11 @@ export function checkConfig(raw: unknown, plugins: readonly PluginDefinition[]):
   const pluginIds = plugins.map((p) => p.id);
   const disabled = new Set(Array.isArray(cfg.plugins.disabled) ? cfg.plugins.disabled : []);
   const widgetIds = new Map<string, PathSeg[]>();
+
+  // Theme schedules, on the file as written (normalize drops entries that aren't objects).
+  const scheduleOf = (owner: unknown): unknown => (isObj(owner) ? owner.themeSchedule : undefined);
+  themeScheduleWarnings(scheduleOf(raw), ['themeSchedule'], !!cfg.location, warnings);
+  if (Array.isArray(raw.screens)) raw.screens.forEach((s, si) => themeScheduleWarnings(scheduleOf(s), ['screens', si, 'themeSchedule'], !!cfg.location, warnings));
 
   if (!Array.isArray(cfg.screens)) return { errors, warnings };
   repeated(cfg.screens, ['screens'], 'screen', errors);
@@ -184,6 +190,23 @@ export function checkConfig(raw: unknown, plugins: readonly PluginDefinition[]):
     if (!jobTypes.includes(type) && pluginIds.includes(type.split('/')[0]!)) warnings.push(issue(['plugins', 'jobs', type], `its plugin has no job ${JSON.stringify(type.split('/')[1])}, so this does nothing${near(type, jobTypes)}`));
   }
   return { errors, warnings };
+}
+
+const hhmm = (min: number) => formatAt({ kind: 'time', minutes: min });
+
+/** What the schema can't say about a theme schedule: the sun with no location, two points at once. */
+function themeScheduleWarnings(list: unknown, path: PathSeg[], located: boolean, out: JsonIssue[]): void {
+  if (!Array.isArray(list)) return;
+  if (!located && usesSun(list)) out.push(issue(path, `follows sunrise or sunset but the config has no "location", so sunrise is taken as ${hhmm(SUN_FALLBACK.sunrise)} and sunset as ${hhmm(SUN_FALLBACK.sunset)}; set "location" (the editor's Settings) for the real times`));
+  const seen = new Map<string, number>();
+  list.forEach((p, i) => {
+    const at = isObj(p) ? parseAt(p.at) : null;
+    if (!at) return;
+    const key = formatAt(at);
+    const first = seen.get(key);
+    if (first !== undefined) out.push(issue([...path, i, 'at'], `repeats ${JSON.stringify(key)} of ${formatPath([...path, first])}: of two points at the same time the later one in the list wins, so the other never shows`));
+    else seen.set(key, i);
+  });
 }
 
 /** Schema errors, then what only `normalize` reveals. `schema` defaults to the one of `plugins`. */

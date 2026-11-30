@@ -10,7 +10,7 @@
  * whose device shows only grays, black and white or a palette gets it by
  * itself (`inkTheme`), with its grays and colours snapped to the device's.
  */
-import type { ColorMode } from './device.ts';
+import type { ColorMode } from './color-mode.ts';
 
 export interface ThemeColors {
   /** Panel background. Kept near black: it's the backlight that wears out. */

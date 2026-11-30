@@ -15,6 +15,7 @@ import { localize, themeById, validate, type AlertLevel, type PadEvent, type The
 import { AlertBoard, type ActiveAlert, type PluginAlert } from './alerts.ts';
 import { MAX_CONCURRENT } from './animation.ts';
 import { composePage, composeWidget, type ComposeResult, tileState } from './compositor.ts';
+import { ThemeClock, themeChoice } from './config/theme-schedule.ts';
 import { isWorking, widgetsOf, type Config, type Page, type Screen, type WidgetInstance, whenMatches } from './config/model.ts';
 import { ContextEngine, matchingPages, needsApps, ruleSources, type ContextEnv, type ContextPick, type ContextReason } from './context.ts';
 import { parseSourceKey, resolveSourceKey, sourceKeysOf } from './config/profiles.ts';
@@ -203,9 +204,13 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     if (process.env.KIOSKO_QUIET !== '1' && (level !== 'debug' || process.env.KIOSKO_DEBUG === '1')) console.log(`[${new Date(e.at).toISOString().slice(11, 19)}] ${scope}: ${message}`);
   };
 
-  theme(): Theme {
-    return themeById(this.config.theme);
+  /** The config's theme at `now`: its `themeSchedule`, else its `theme` (a screen may have its own, see `screenThemeAt`). */
+  theme(now = Date.now()): Theme {
+    return themeById(themeChoice(this.config, null, false, now, this.themeClock).id);
   }
+
+  /** Remembers each theme schedule's answer until its next switch point (see config/theme-schedule.ts). */
+  readonly themeClock = new ThemeClock();
 
   working(now: number): boolean {
     return isWorking(this.config.workday, now);
@@ -756,7 +761,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
       screen,
       page,
       // As the screen shows it: an e-ink screen's preview in its ink theme.
-      theme: screenTheme(screen, outputFor(screen, (d) => this.registry.device(d) ?? builtinDefinition(d)), this.theme()),
+      theme: screenTheme(this.config, screen, outputFor(screen, (d) => this.registry.device(d) ?? builtinDefinition(d)), o.now ?? Date.now(), this.themeClock),
       registry: this.registry,
       now: o.now ?? Date.now(),
       working: this.working(o.now ?? Date.now()),
@@ -777,7 +782,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
    */
   thumbnail(type: string, width: number, height: number, options: Record<string, unknown> = {}, title?: string, look: ThumbnailLook = {}): Buffer {
     const cfg = withLook(this.config, look);
-    return composeWidget({ cfg, registry: this.registry, theme: themeById(cfg.theme), type, width, height, options, ...(title ? { title } : {}) }).canvas.toBuffer('image/png');
+    // The look asked for, else the config's theme now (its schedule's, if it has one).
+    return composeWidget({ cfg, registry: this.registry, theme: look.theme ? themeById(look.theme) : this.theme(), type, width, height, options, ...(title ? { title } : {}) }).canvas.toBuffer('image/png');
   }
 }
 

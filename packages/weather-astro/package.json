@@ -23,6 +23,11 @@
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./sun": {
+      "source": "./src/sun.ts",
+      "types": "./dist/sun.d.ts",
+      "default": "./dist/sun.js"
     }
   },
   "files": [
