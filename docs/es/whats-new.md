@@ -12,6 +12,17 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.19: el tema sigue la hora del día
+
+- **El tema puede cambiar con la hora del día**: en **Ajustes**, debajo de
+  los temas, activa **Cambiar según la hora del día** y añade cambios a una
+  hora o al amanecer o al anochecer (± minutos). Por ejemplo, Graphite al
+  amanecer y Midnight al anochecer. Cada pantalla puede tener los suyos.
+- **Plugins actualizados**: homeassistant 0.4.0 cuenta visitas (un arenero,
+  una puerta) y avisa cuando un día sale de lo normal; el nuevo plugin
+  **disks** muestra la salud de los discos, su temperatura y los días sin
+  cuelgues, sin root (Linux).
+
 ## 0.2.18: arreglos y tres plugins oficiales más
 
 - **ntfy, share y board ya son plugins oficiales**: aparecen en la página
