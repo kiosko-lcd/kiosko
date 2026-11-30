@@ -374,7 +374,8 @@ jobs:
 }
 
 export async function pluginsCommand(argv: string[], registry: () => Promise<Registry>): Promise<void> {
-  const [sub = 'list', ...names] = argv;
+  const [sub = 'list', ...rest] = argv;
+  let names = rest;
   switch (sub) {
     case 'check': {
       const { errors, warnings } = await check(positional(names)[0] ?? '.', names);
@@ -412,6 +413,8 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
     }
     case 'add':
     case 'install': {
+      // Flags are not packages: a sandbox adds `--port <its port>` to every command (cli.ts).
+      names = positional(names);
       if (!names.length) throw new Error('usage: kiosko plugins add <id|npm package>…');
       const dir = ensureFolder();
       // --ignore-scripts: a plugin is code that runs as you; its install shouldn't run anything else.
@@ -420,6 +423,7 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
       return;
     }
     case 'link': {
+      names = positional(names);
       if (!names.length) throw new Error('usage: kiosko plugins link <folder>…');
       const dir = ensureFolder();
       for (const n of names) {
@@ -447,6 +451,7 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
     }
     case 'remove':
     case 'uninstall': {
+      names = positional(names);
       const dir = ensureFolder();
       for (const n of names) {
         const id = n.replace(/^kiosko-plugin-/, '');

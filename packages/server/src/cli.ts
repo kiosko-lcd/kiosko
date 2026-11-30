@@ -369,8 +369,11 @@ async function main(): Promise<void> {
       if (!usb.ok) console.log(`usb     not available: ${usb.error}`);
       else if (!usb.panels.length) console.log('usb     no LY panel (0416:5408/5409) plugged in');
       for (const p of usb.panels) console.log(`usb     LY panel ${p.pid.toString(16)} at ${p.location}, serial ${p.serial ?? '(unreadable)'}${p.error ? `  ✗ ${p.error}` : ''}`);
-      const remote = await discoverRemote(2000);
-      if (!remote.length) console.log('remote  no Kiosko remote screen answered on this network (mDNS)');
+      // A sandbox asks nothing on the network unless allowed (docs/sandbox.md), the doctor included.
+      const askRemote = !sandbox || sandbox.allow.has('remote');
+      const remote = askRemote ? await discoverRemote(2000) : [];
+      if (!askRemote) console.log('remote  not asked: a sandbox sends no mDNS question (--sandbox-allow-remote)');
+      else if (!remote.length) console.log('remote  no Kiosko remote screen answered on this network (mDNS)');
       for (const r of remote) {
         const used = cfg.screens.find((s) => s.device.driver === 'remote' && s.device.uid === r.uid);
         console.log(`remote  ${r.id} (${r.model} ${r.width}×${r.height}, fw ${r.fw}, uid ${r.uid}) at ${r.address}, ${r.paired ? 'paired' : 'not paired'}${used ? `, screen "${used.name}"` : ''}`);

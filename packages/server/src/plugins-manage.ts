@@ -27,6 +27,19 @@ function ensureFolder(dir: string): void {
 
 export type Npm = (args: string[], cwd: string) => Promise<string>;
 
+/** The package is for other systems (npm's EBADPLATFORM: its package.json's `os` or `cpu`). */
+export class PlatformError extends Error {
+  override name = 'PlatformError';
+}
+
+/** npm's EBADPLATFORM as one line: "kiosko-plugin-disks works on linux, not darwin". Undefined for any other failure. */
+export function platformProblem(name: string, npmError: string, platform: string = process.platform): string | undefined {
+  if (!/EBADPLATFORM/.test(npmError)) return undefined;
+  const os = /Valid os:\s*(.+)/.exec(npmError)?.[1]?.trim();
+  if (os) return `${name} works on ${os.split(/[\s,]+/).filter(Boolean).join(', ')}, not ${platform}`;
+  return `${name} does not run on this system (${platform}/${process.arch})`;
+}
+
 /** What npm installed is not the tarball the store named. */
 export class IntegrityError extends Error {
   override name = 'IntegrityError';
@@ -85,7 +98,10 @@ export async function installPlugin(spec: string, o: ManageOptions & { expectInt
   const readPkg = () => (existsSync(join(folder, 'package.json')) ? (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as Record<string, any>) : null);
   const beforePkg = readPkg();
   const beforeId = beforePkg ? packageMeta(beforePkg).id : undefined;
-  const output = await npm(['install', '--no-audit', '--no-fund', '--ignore-scripts', '--save-exact', spec], dir);
+  const output = await npm(['install', '--no-audit', '--no-fund', '--ignore-scripts', '--save-exact', spec], dir).catch((err: unknown) => {
+    const why = platformProblem(packageName(spec), err instanceof Error ? err.message : String(err));
+    throw why ? new PlatformError(why) : err;
+  });
   // From the store: what npm installed must be the very tarball the catalogue names (a tampered
   // registry or catalogue), checked before any of its code is loaded. Otherwise it goes again.
   if (o.expectIntegrity) {

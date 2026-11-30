@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { Registry } from '@kiosko/core';
 import { definePlugin } from '@kiosko/sdk';
-import { NPM_NAME, installPlugin, packageName, reloadPlugin, removePlugin, type Npm } from './plugins-manage.ts';
+import { NPM_NAME, PlatformError, installPlugin, packageName, platformProblem, reloadPlugin, removePlugin, type Npm } from './plugins-manage.ts';
 
 const code = (id: string, version: string) => `import { definePlugin } from '@kiosko/sdk';\nexport default definePlugin({ id: '${id}', name: '${id}', version: '${version}', widgets: [{ id: 'w', name: 'W', render() {} }] });\n`;
 
@@ -253,5 +253,34 @@ test('install from the store: the exact release, and nothing of it loaded when i
     assert.ok(!existsSync(join(dir, 'node_modules', 'kiosko-plugin-new')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('install: a plugin for other systems says which, not npm\'s EBADPLATFORM log, and nothing is loaded', async () => {
+  const npmLog = [
+    'npm error code EBADPLATFORM',
+    'npm error notsup Unsupported platform for kiosko-plugin-disks@0.1.0: wanted {"os":"linux"} (current: {"os":"darwin"})',
+    'npm error notsup Valid os:  linux',
+    'npm error notsup Actual os: darwin',
+    'npm notice New minor version of npm available!',
+  ].join('\n');
+  assert.equal(platformProblem('kiosko-plugin-disks', npmLog, 'darwin'), 'kiosko-plugin-disks works on linux, not darwin');
+  assert.equal(platformProblem('kiosko-plugin-x', 'npm error code EBADPLATFORM\nnpm error notsup Valid cpu: x64', 'linux'), `kiosko-plugin-x does not run on this system (linux/${process.arch})`);
+  assert.equal(platformProblem('kiosko-plugin-x', 'npm error code E404'), undefined);
+  const s = setup();
+  try {
+    const registry = new Registry();
+    const npm: Npm = async () => {
+      throw new Error(npmLog);
+    };
+    await assert.rejects(installPlugin('kiosko-plugin-disks', { registry, runtime: s.runtime, dir: s.dir, npm }), (err: unknown) => err instanceof PlatformError && /^kiosko-plugin-disks works on linux, not /.test(err.message));
+    assert.equal(registry.plugin('disks'), undefined);
+    // Any other npm failure is passed on as it was.
+    const e404: Npm = async () => {
+      throw new Error('npm error code E404');
+    };
+    await assert.rejects(installPlugin('kiosko-plugin-nope', { registry, runtime: s.runtime, dir: s.dir, npm: e404 }), (err: unknown) => !(err instanceof PlatformError) && /E404/.test(String(err)));
+  } finally {
+    s.done();
   }
 });
