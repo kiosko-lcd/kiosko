@@ -1507,6 +1507,8 @@ Lo que cambia en el camino:
       hoy siguen igual.
     - *Orden*: núcleo y editor sin hardware (T0), visor (T1), widgets (T2),
       firmware (T3), dispositivos de plugins (T4).
+    - *Lectores de tinta* (Kindle, Kobo): posibles, sin prioridad; merecen un
+      estudio aparte de opciones (§2.5 del estudio).
 
 ### Decisiones abiertas para ti
 

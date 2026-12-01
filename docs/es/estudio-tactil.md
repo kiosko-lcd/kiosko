@@ -216,8 +216,8 @@ Lo que decide si una placa vale para Kiosko:
 
 Descartadas: el NSPanel con ESP32 (su pantalla es una Nextion con
 microcontrolador propio por UART: no recibe imágenes), el Inkplate 6PLUS
-(retirado), el Inkplate 6 MOTION (sin táctil) y los Kindle (jailbreak, y sin
-WebSocket comprobado).
+(retirado) y el Inkplate 6 MOTION (sin táctil). Los lectores de tinta
+(Kindle, Kobo) quedan como posibilidad para un estudio aparte (§2.5).
 
 ### 2.4 Lista corta para el estudio
 
@@ -239,6 +239,64 @@ WebSocket comprobado).
    del monitor táctil en el PC y en una Pi con el mismo aparato.
 
 Para la fase T1 bastan la 2 y un ratón; para la T3, la 1 y después la 3.
+
+### 2.5 Lectores de tinta (Kindle, Kobo): posibles, para un estudio aparte
+
+**Sin prioridad en esta iteración**: no entran en las fases T0–T4 ni en la
+lista corta. Se apuntan porque mucha gente tiene un Kindle viejo en un cajón,
+y la tinta es buena para un panel que cambia poco (agenda, tiempo, resumen):
+sin brillo, legible con luz de día y casi sin consumo. Merecen un estudio
+propio de opciones antes de decidir nada.
+
+Lo que se sabe a 2026-12-01:
+
+- **Táctil:** lo tienen el Kindle Touch, todos los Paperwhite, Voyage, Oasis
+  y los Kindle básicos desde 2014; el Kindle 4 «NT» solo tiene botones.
+- **Sin jailbreak, como navegador.** Desde el firmware 5.16.4 (octubre de
+  2023) el Kindle trae un navegador basado en Chromium. No consta su versión
+  ni si tiene WebSocket, que el visor necesita (§2.2). Aunque cargara, se
+  duerme a los pocos minutos y cada fotograma sería un refresco completo con
+  parpadeo. Se puede probar en cinco minutos con uno a mano, pero no es un
+  camino en el que confiar.
+- **Con jailbreak, como pantalla que pide su imagen.** Es lo que hacen
+  proyectos como kindle-dash y la guía de TRMNL para Kindle: el Kindle
+  despierta, descarga un PNG en grises, lo pinta (`eips` o FBInk) y vuelve a
+  dormir.
+  - Hay jailbreak para casi todos los firmwares: Véra (agosto de 2026, hasta
+    5.19.6), Nosebleed, WinterBreak y AdBreak para otros rangos; no para los
+    Kindle Scribe de 3.ª generación.
+  - Para Kobo existe un cliente equivalente (trmnl-kobo), sin jailbreak.
+- **Encaje en Kiosko:** el SDK ya tiene lo necesario para la imagen. Un
+  dispositivo de plugin con `mode: "pull"`, `wakeAt` y `paintNow`, más la
+  reducción a grises con tramado y el tema de tinta (`device.ts`, punto 68).
+  O, más amplio, el endpoint compatible con TRMNL del punto 62: con los
+  clientes que ya mantienen otros (el de TRMNL para Kindle, su plugin de
+  KOReader, trmnl-kobo) valdrían Kindle, Kobo y TRMNL a la vez.
+- **El táctil es lo difícil:**
+  - dormido no siente el dedo: para tocarlo tiene que estar despierto y
+    enchufado;
+  - los clientes de TRMNL no mandan toques: haría falta uno propio. El
+    candidato más claro es un plugin de KOReader, que ya resuelve el refresco
+    de la tinta y el táctil en Kindle, Kobo y otros lectores, y que mandaría
+    los toques a `ctx.input` (§4.4);
+  - un cambio tarda 1–2 s en verse: vale para «página siguiente» o «ver la
+    semana», no para botones rápidos, y la marca local (§3.7) es aquí
+    imprescindible.
+- **Riesgos:** el jailbreak depende de fallos que Amazon cierra; cada
+  actualización puede romperlo, y hay que desactivarlas. Cada modelo tiene
+  su resolución y sus límites (el Kindle 4 no tiene `rtcwake`).
+
+Lo que tendría que responder ese estudio:
+
+1. Qué camino: el navegador (probarlo), el endpoint compatible con TRMNL,
+   un cliente propio (KOReader) o una combinación.
+2. Qué modelos y qué lectores además del Kindle (Kobo, PocketBook,
+   reMarkable).
+3. Batería o enchufe: dormir entre imágenes o estar despierto para el
+   táctil.
+4. Cómo se instala sin ser desarrollador, y si Kiosko debe guiar un
+   jailbreak o solo enlazar a quien lo mantiene.
+5. Cómo encaja con el modo de pintar para tinta del punto 62.
 
 ---
 
@@ -1061,7 +1119,10 @@ Cada fase se puede probar y publicar sola.
   - que la API de pantalla completa funcione sin contexto seguro en todos
     los navegadores de §2.2 (el visor ya la usa: en los probados, sí);
   - la versión de Fully Kiosk para Fire OS (solo vista en foros);
-  - los precios de AliExpress y de segunda mano entre particulares.
+  - los precios de AliExpress y de segunda mano entre particulares;
+  - lectores de tinta (§2.5): la versión de Chromium y el WebSocket del
+    navegador nuevo del Kindle, y los rangos de firmware de cada jailbreak
+    (salen de webs de noticias y foros, no de Amazon).
 
 ---
 
@@ -1168,6 +1229,16 @@ ESP32:
 - ESP32-P4 (JPEG por hardware):
   https://docs.espressif.com/projects/esp-idf/en/stable/esp32p4/api-reference/peripherals/jpeg.html ,
   https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-4.3.htm
+- Lectores de tinta (§2.5):
+  - navegador nuevo del Kindle:
+    https://liliputing.com/amazons-kindle-web-browser-is-actually-usable-now/ ,
+    https://blog.the-ebook-reader.com/2023/11/07/new-improved-web-browser-now-available-on-some-kindles/
+  - jailbreaks: https://kindlemodding.org/jailbreaking/WinterBreak/ ,
+    https://blog.the-ebook-reader.com/2026/08/11/new-vera-jailbreak-released-for-latest-kindles-with-current-software/
+  - Kindle como panel: https://github.com/pascalw/kindle-dash ,
+    https://trmnl.com/guides/turn-your-amazon-kindle-into-a-trmnl ,
+    https://trmnl.com/byod/kindle-10th-gen (plugin de KOReader)
+  - Kobo: https://github.com/usetrmnl/trmnl-kobo
 - Descartadas: NSPanel (Nextion por UART)
   https://esphome.io/components/display/nextion/ ; Inkplate 6 MOTION
   https://docs.soldered.com/inkplate/6motion/overview/
