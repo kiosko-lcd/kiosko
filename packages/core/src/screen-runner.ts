@@ -16,7 +16,7 @@ import { legibleCjkPx, paintTurn, type Config, type Page, type Screen } from './
 import { choosePage, type ContextPick } from './context.ts';
 import type { TurnMemos } from './layout/stack.ts';
 import { builtinDefinition, encodeFor, type Device } from './devices.ts';
-import { planParts, type FramePart, type FrameUpdate } from './frame-parts.ts';
+import { planParts, type FramePart, type FrameUpdate, type PartsPlan, type Rect } from './frame-parts.ts';
 import { BUILTIN_OUTPUT, outputFor, screenThemeAt, type OutputSpec } from './device-plugins.ts';
 import { ThemeClock } from './config/theme-schedule.ts';
 import { encodePng, pack, quantize, unpackToRgba, unwrapFrame, wrapFrame, type WireFrame } from './frame-adapt.ts';
@@ -285,6 +285,13 @@ export class ScreenRunner implements Runner {
   /** Bytes of parts since the last whole frame, and that frame's. */
   private partsSince = 0;
   private partsWhole = 0;
+  /**
+   * After an animation sent in parts: the area it changed. The next frame
+   * sends it again in one piece, which covers every part of the animation,
+   * so the driver forgets them (frame-log.ts) instead of keeping them until
+   * it asks for a whole frame.
+   */
+  private partsCover: Rect | null = null;
   lastInfo: FrameInfo | null = null;
   dirty = true;
   private nextAt = 0;
@@ -367,6 +374,7 @@ export class ScreenRunner implements Runner {
   /** The next frame goes whole, painted from the start: the screen came back, or lost what it had. */
   requestFull(): void {
     this.partsPrev = null;
+    this.partsCover = null;
     this.last = null;
     this.lastLook = null;
     this.alertKey = null;
@@ -408,8 +416,16 @@ export class ScreenRunner implements Runner {
     const { width, height } = c;
     const pixels = c.getContext('2d').getImageData(0, 0, width, height).data;
     const readMs = performance.now() - t0;
-    const plan = planParts(this.partsPrev, pixels, width, height);
+    let plan: PartsPlan | null = planParts(this.partsPrev, pixels, width, height);
     this.partsPrev = { pixels, width, height };
+    // Right after an animation: its whole area again, with whatever else changed outside it.
+    const cover = o.budget !== false ? this.partsCover : null;
+    if (cover) {
+      this.partsCover = null;
+      const inside = (r: Rect) => r.x >= cover.x && r.y >= cover.y && r.x + r.w <= cover.x + cover.w && r.y + r.h <= cover.y + cover.h;
+      if (!plan) plan = { full: false, rects: [cover] };
+      else if (!plan.full) plan = { full: cover.w * cover.h > width * height * 0.5, rects: [cover, ...plan.rects.filter((r) => !inside(r))] };
+    }
     if (!plan) return null;
     // The frames of an animation don't count against the budget: they are on their way out, and a whole one among them would be just a bigger part.
     const whole = plan.full || (o.budget !== false && this.partsSince > this.partsWhole * PARTS_PER_WHOLE);
@@ -1150,6 +1166,18 @@ export class ScreenRunner implements Runner {
     const holdAt = hold ? Math.max(0, Math.min(updates.length - 1, hold.index - 1)) : -1;
     const ahead = !!this.device.timeline?.();
     this.rt.log(`screen:${this.screen.name}`, `animating ${what}: ${updates.length} frames at ${fps} fps in parts${ahead ? ', on the screen\'s clock' : ''} (painted in ${Date.now() - paintStart} ms)`, 'debug');
+    // What the animation changed, all of it: sent again in one piece with the next frame (see `partsCover`).
+    let cover: Rect | null = null;
+    for (const u of updates)
+      for (const p of u?.parts ?? []) {
+        if (!cover) cover = { x: p.x, y: p.y, w: p.w, h: p.h };
+        else {
+          const x = Math.min(cover.x, p.x);
+          const y = Math.min(cover.y, p.y);
+          cover = { x, y, w: Math.max(cover.x + cover.w, p.x + p.w) - x, h: Math.max(cover.y + cover.h, p.y + p.h) - y };
+        }
+      }
+    this.partsCover = cover;
     const cut = () => {
       this.requestFull();
       return false;

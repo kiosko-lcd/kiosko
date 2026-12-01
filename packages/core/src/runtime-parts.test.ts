@@ -4,6 +4,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { definePlugin, defineWidget } from '@kiosko/sdk';
 import { normalize } from './config/store.ts';
 import type { Device, DeviceOwner, DeviceStatus } from './devices.ts';
+import { FrameLog } from './frame-log.ts';
 import { isFull, type FrameUpdate } from './frame-parts.ts';
 import { Registry } from './registry.ts';
 import { Runtime } from './runtime.ts';
@@ -272,4 +273,28 @@ test('parts: after an animation, the next change is a part, not a whole frame (i
   const after = p.updates.slice(last + 1);
   assert.ok(after.length >= 2);
   assert.ok(after.every((u) => !isFull(u)), `parts, not a whole frame again (${after.map((u) => (isFull(u) ? 'whole' : 'part')).join(', ')})`);
+});
+
+test('parts: after an animation, one piece covers all it changed, so the driver can forget its parts', async (t) => {
+  const { rt } = animated(true);
+  rt.start();
+  t.after(() => rt.stop());
+  const p = rt.panel;
+  await until(() => p.updates.filter((u) => u.at !== undefined).length >= 4 && rt.status().screens[0]!.animation === null, 8000, 'the animation played');
+  await until(() => p.updates.map((u) => u.at !== undefined).lastIndexOf(true) < p.updates.length - 1, 4000, 'the frame after it');
+  const last = p.updates.map((u) => u.at !== undefined).lastIndexOf(true);
+  const anim = p.updates.filter((u) => u.at !== undefined).flatMap((u) => u.parts);
+  const next = p.updates[last + 1]!;
+  const covers = (c: { x: number; y: number; w: number; h: number }, r: { x: number; y: number; w: number; h: number }) => r.x >= c.x && r.y >= c.y && r.x + r.w <= c.x + c.w && r.y + r.h <= c.y + c.h;
+  assert.ok(!isFull(next), 'a part, not the whole frame');
+  assert.ok(anim.every((r) => next.parts.some((c) => covers(c, r))), 'every part of the animation is under a part of the next frame');
+  // The driver's log forgets them.
+  const log = new FrameLog();
+  const now = Date.now();
+  for (const u of p.updates) {
+    log.push(u.at !== undefined ? { ...u, at: now - 1 } : u, now);
+    const b = log.next({ now, aheadMs: 60_000 });
+    if (b) log.acked(b, true);
+  }
+  assert.ok(log.size <= 3, `what is kept stays small (${log.size} entries)`);
 });
