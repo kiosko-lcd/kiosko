@@ -101,6 +101,9 @@ The screen rejects messages over its `max` (98 304 bytes on the C6), and over
 | 1B | OTA_END | K→S | `{}` |
 | 1C | OTA_DONE | S→K | `{"ok":true}` or `{"ok":false,"err"}`; on success it restarts into the new image |
 | 1D | LOGS | both | K→S `{}`; S→K `{"text"}` (the last ~6 KB of its log; from 0.1.2, then the time in each power mode) |
+| 1E | INPUT | S→K | reserved for touch screens ([docs/es/estudio-tactil.md](es/estudio-tactil.md)); not used yet |
+| 1F | PATCH | K→S | parts of a frame in steps, each shown at its time ([Frames in parts](#frames-in-parts)); only to a screen that says `"patch":1` |
+| 20 | TIME | both | K→S `{"k":id}`; S→K `{"k":id,"d":its clock, ms}` ([A shared clock](#a-shared-clock)) |
 
 ERROR codes: `proto`, `notPaired`, `badKey`, `busy` (pairing or update in
 progress), `pairingClosed`, `tooManyTries`, `badCode`.
@@ -179,6 +182,87 @@ not on by default here: turning them on is irreversible on the chip
 - A frame bigger than the screen's `max` is not sent, and the editor says
   so. Screens added by pairing get `maxBytes` under it, so Kiosko lowers the
   JPEG quality first.
+
+## Frames in parts
+
+A screen whose `INFO` and `STATE` say `"patch":1` is not sent whole frames
+but what changed: a clock ticking on a 1920×462 page is a 144×64 piece of
+~2.5 KB instead of a ~66 KB frame, and the screen decodes only that. Kiosko
+speaks it since 0.2.22; screens that don't say `patch` get `FRAME`s as
+before, and a screen that says it gets nothing new from an older Kiosko.
+(The firmware in this repository doesn't say it yet; browser screens do.)
+
+What changed is found by comparing the pixels of each frame with the last
+one, in cells of 16×16 px (a JPEG's 4:2:0 block), grouped into a few
+rectangles on that grid ([frame-parts.ts](../packages/core/src/frame-parts.ts)).
+More than half of the picture changed (a new page, the anti burn-in shift),
+or more than 24 pieces: the whole frame, as one part.
+
+`PATCH` (binary, big-endian, [patch.ts](../packages/core/src/remote/patch.ts)):
+
+```
+u32  n            the message's number, ACKed like a FRAME's
+u16  width        the whole picture's size: every part lies inside it
+u16  height
+u8   flags        bit 0 RESET: forget the steps still waiting to be shown
+u8   steps        1..255
+per step:
+  u32 atHi, atLo  when to show it, on the screen's own clock (ms); 0: as soon as ready
+  u8  parts       0..255
+  per part:
+    u16 x, y, w, h
+    u32 len, then len bytes: a baseline JPEG (PNG too, for browsers)
+```
+
+The screen keeps the picture and draws parts over it:
+
+- **Steps are shown in order, each whole**: all its parts at once, not
+  before its `at`, not before the step before it. A step never shows over a
+  newer one.
+- **RESET** comes with a whole frame (the first after a connection, an
+  alert over an animation sent ahead): the steps still queued are dropped.
+- The **ACK** comes when the message is decoded and queued, not when its
+  last step is shown, so batches of an animation can go ahead.
+  `"ok":false` (a part it can't decode, parts for a picture it doesn't have):
+  Kiosko sends everything again after a RESET. A screen that lost its
+  picture (it drew over it, it was hidden) asks with `STATE resend:true`.
+
+What Kiosko keeps ([frame-log.ts](../packages/core/src/frame-log.ts)): every
+part given to the screen, newest last, minus those covered later. So:
+
+- **The newest wins**, part by part: a part covered by a newer one before
+  it went out is not sent, unless its own time is still to come (a frame of
+  an animation sent ahead is meant to be seen). One message is in flight at
+  a time, within the screen's `max`; steps due more than 2 s ahead wait.
+- **A screen that comes back** (a new session, a reload) gets the picture
+  rebuilt from what was kept, at once, after a RESET: the last whole frame
+  and the parts since, minus those covered. When the parts kept add up to a
+  few whole frames, Kiosko paints a whole one again, so this stays small.
+
+## A shared clock
+
+`at` is on the **screen's** clock (its own: an ESP32's time since boot, a
+browser's `performance.now()`), so a screen needs no time of day. Kiosko
+asks it for the time (`TIME {"k"}`; the screen answers at once with
+`{"k","d"}`), three times in the first second and every 15 s after, and
+keeps the exchange with the shortest round trip of the last two minutes: the
+screen's clock is Kiosko's plus `d − (asked + rtt/2)`, to within half that
+round trip ([clock.ts](../packages/core/src/remote/clock.ts)). On a LAN that
+is a few milliseconds.
+
+Every screen is so on **Kiosko's clock** (the system's, ms since the
+epoch), and Kiosko turns each step's moment into each screen's clock. What
+it gives:
+
+- **Animations on time.** An animation inside a tile goes ahead of time,
+  every frame with the moment it is shown (250 ms after it was painted):
+  the screen plays them on time whatever the network does, and screens that
+  start one at the same moment play it together. Cut short (an alert, new
+  data), the next frame is whole, with RESET.
+- **Room for the network.** With hundreds of screens the network is the
+  limit: a change sent a little before its moment, to each screen when its
+  link allows, is shown everywhere at that moment. Kiosko on two NTP-synced
+  machines share the timeline too.
 
 ## Brightness and temperature
 
@@ -259,7 +343,8 @@ The screen is not always there: unplugged, off the Wi-Fi, rebooting.
   2. Kiosko pushes its settings: **Kiosko's screen config is the truth** for
      the rotation, the language of the screen's own pages, and its time zone
      as a POSIX TZ string.
-  3. Kiosko sends the **current frame at once**.
+  3. Kiosko sends the **current frame at once** (in parts: the picture
+     rebuilt from what it kept, after a RESET).
 - If the screen's rotation changed while it was away, Kiosko's own wins.
   Without Kiosko, the screen keeps the last one it was given.
 - When the screen draws over Kiosko's frame (a pairing window, a BOOT hint),

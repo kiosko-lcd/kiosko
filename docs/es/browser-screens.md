@@ -186,4 +186,9 @@ De qué no protege:
 Los mensajes están en
 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts):
 los del protocolo de pantallas remotas ([remote-screen.md](../remote-screen.md))
-sobre un WebSocket, con el navegador conectando y hablando primero.
+sobre un WebSocket, con el navegador conectando y hablando primero. El visor
+recibe los fotogramas por partes, cada una mostrada en su momento según un
+reloj compartido con Kiosko
+([Frames in parts](../remote-screen.md#frames-in-parts)): a la tableta solo le
+llega lo que cambia (un reloj que avanza son unos pocos KB, no la imagen
+entera), y al recargar vuelve a ver la imagen al instante.

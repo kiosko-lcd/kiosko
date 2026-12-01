@@ -98,4 +98,4 @@
 - **平板休眠时画面停止**：参见[保持屏幕常亮](#保持屏幕常亮)。平板唤醒后会自动恢复。
 - **正常工作后又回到代码界面**：屏幕已被撤销或在 Kiosko 中被删除，或者浏览器的存储被清除了。重新配对即可。
 
-消息定义在 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts) 中：即远程屏幕协议（[remote-screen.md](../remote-screen.md)）的消息，承载在 WebSocket 上，由浏览器发起连接并先发言。
+消息定义在 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts) 中：即远程屏幕协议（[remote-screen.md](../remote-screen.md)）的消息，承载在 WebSocket 上，由浏览器发起连接并先发言。查看页按部分接收画面，每部分按与 Kiosko 共享的时钟在预定时刻显示（[Frames in parts](../remote-screen.md#frames-in-parts)）：平板只收到变化的部分（走动的时钟只有几 KB，而不是整幅画面），刷新后画面立即恢复。
