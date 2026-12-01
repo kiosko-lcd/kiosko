@@ -1,6 +1,8 @@
 // The protocol server (TCP 7428, docs/remote-screen.md): pairing by SPAKE2 on a
 // code shown on the glass, then one authenticated, sealed session at a time
-// with a Kiosko that sends frames (latest wins: it waits for each ACK).
+// with a Kiosko that sends frames, or parts of them (PATCH), one at a time:
+// it waits for each ACK.
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -163,6 +165,8 @@ static cJSON *describe(bool full)
     cJSON_AddNumberToObject(j, "rot", display_rotation());
     cJSON_AddStringToObject(j, "fw", esp_app_get_description()->version);
     cJSON_AddNumberToObject(j, "max", CONFIG_KS_RX_MAX - 64);
+    // 0.1.5: frames in parts (PATCH) and the screen's clock (TIME).
+    cJSON_AddNumberToObject(j, "patch", 1);
     if (full) {
         cJSON_AddNumberToObject(j, "last", info.last_frame);
         cJSON_AddNumberToObject(j, "up", (double)(esp_timer_get_time() / 1000000));
@@ -283,6 +287,12 @@ typedef struct {
     uint32_t ota_size, ota_off;
     uint8_t ota_want[32];
     bool ota_on;
+    // While a PATCH waits for a step's time (wait_until): a small message read meanwhile, and
+    // `later`, its size (type and payload) when it has to wait for the PATCH to be done.
+    // `blocked`: a big one comes next; it stays in the socket until then.
+    uint8_t small[SMALL_MAX];
+    size_t later;
+    bool blocked;
 } sess_t;
 
 // Seals in place: `b` holds the type and the payload (`len` bytes), with room for the tag after.
@@ -413,34 +423,155 @@ static uint32_t parse_rgb(const char *s)
     return s && !ks_hex_decode(s, b, 3) ? (uint32_t)b[0] << 16 | b[1] << 8 | b[2] : 0;
 }
 
+// A frame, or a step of a PATCH, reached the glass: its numbers for STATE and status.json.
+// Called with app_gfx_lock held (app_frames_started).
+static void frame_shown(uint32_t num, uint32_t dec, int64_t rx_us)
+{
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&mux);
+    if (info.last_frame_us) {
+        float dt = (now - info.last_frame_us) / 1e6f;
+        float f = dt > 0 ? 1.0f / dt : 0;
+        info.fps = info.fps ? info.fps * 0.8f + f * 0.2f : f;
+    }
+    info.frames++;
+    info.last_frame = num;
+    info.last_frame_us = now;
+    info.last_dec_ms = dec;
+    info.last_rx_ms = rx_us / 1000;
+    taskEXIT_CRITICAL(&mux);
+    app_frames_started();
+    static bool noted;
+    if (!noted) { noted = true; app_heap_note("first frame"); }
+}
+
+static int dispatch(sess_t *ss, uint8_t type, uint8_t *p, size_t n, int64_t rx_us);
+
+// The next message while a PATCH waits (wait_until). 0: handled, kept for later, or left in
+// the socket; <0 ends the session.
+static int serve_small(sess_t *ss)
+{
+    uint8_t hdr[4];
+    int got = recv(ss->fd, hdr, 4, MSG_PEEK | MSG_DONTWAIT);
+    if (got == 0) return -1;
+    if (got < 0) return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
+    if (got < 4) { vTaskDelay(1); return 0; } // the rest of its length is on its way
+    uint32_t L = (uint32_t)hdr[0] << 24 | hdr[1] << 16 | hdr[2] << 8 | hdr[3];
+    if (L < 1 + KS_TAG_LEN || L > CONFIG_KS_RX_MAX) { ESP_LOGW(TAG, "bad length %lu", (unsigned long)L); return -1; }
+    if (L > sizeof(ss->small)) { ss->blocked = true; return 0; }
+    set_timeout(ss->fd, 5000);
+    if (read_full(ss->fd, hdr, 4) || read_full(ss->fd, ss->small, L)) return -1;
+    if (ks_open(&ss->s.rx, hdr, ss->small, L)) { ESP_LOGW(TAG, "a message did not authenticate: closing"); return -1; }
+    info.last_seen_us = esp_timer_get_time();
+    size_t m = L - KS_TAG_LEN;
+    switch (ss->small[0]) {
+    case KS_TIME: case KS_PING: case KS_PONG: case KS_SET: case KS_LED:
+        return dispatch(ss, ss->small[0], ss->small + 1, m - 1, 0);
+    default:
+        ss->later = m;
+        return 0;
+    }
+}
+
+// Waits until `until_us` (esp_timer) for a PATCH's next step, the chip free to sleep. Kiosko
+// keeps one message in flight, so what it sends meanwhile is small: TIME, PING, SET and LED
+// are handled at once (a clock answered late is no use to Kiosko); anything else waits for the
+// PATCH to be done (it may need `big`), and so does what comes after it.
+static int wait_until(sess_t *ss, int64_t until_us)
+{
+    const int64_t tick_us = portTICK_PERIOD_MS * 1000;
+    for (;;) {
+        int64_t left = until_us - esp_timer_get_time();
+        if (left <= 0) return 0;
+        int s = 0;
+        power_busy_end();
+        if (left < tick_us) vTaskDelay(1);
+        else if (ss->later || ss->blocked) vTaskDelay(pdMS_TO_TICKS(left / 1000));
+        else {
+            fd_set rf;
+            FD_ZERO(&rf);
+            FD_SET(ss->fd, &rf);
+            struct timeval tv = { .tv_sec = left / 1000000, .tv_usec = left % 1000000 };
+            s = select(ss->fd + 1, &rf, NULL, NULL, &tv);
+        }
+        power_busy_begin();
+        if (s < 0 || (s > 0 && serve_small(ss) < 0)) return -1;
+    }
+}
+
+// A PATCH (docs/remote-screen.md, "Frames in parts"): its steps in order, each not before its
+// time, every part decoded straight to the panel where it goes. There is no room for a second
+// message, nor for decoded pixels (no PSRAM): the steps wait in the receive buffer, and the
+// ACK goes once the last one is shown. Kiosko keeps one message in flight either way.
+static int on_patch(sess_t *ss, const uint8_t *p, size_t n, int64_t rx_us)
+{
+    if (n < 4) return -1;
+    int64_t came_ms = esp_timer_get_time() / 1000;
+    uint32_t num = (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3], dec = 0;
+    const char *err = NULL;
+    ks_patch_t pt;
+    if (ks_patch_open(&pt, p, n)) err = "patch";
+    else if (ss->ota_on) err = "busy";
+    // Parts only make sense over the picture they were cut from: at this rotation's size,
+    // and over Kiosko's picture (a RESET rebuilds it).
+    else if (pt.width != display_width() || pt.height != display_height()) err = "size";
+    else if (!pt.reset && !display_has_picture() && !app_own_page()) err = "picture";
+    for (int s = 0; !err && s < pt.steps; s++) {
+        uint64_t at;
+        uint8_t parts;
+        if (ks_patch_step(&pt, &at, &parts)) { err = "patch"; break; }
+        if (app_own_page()) {
+            // Taken, not drawn: the screen asks for the picture again when its page goes.
+            app_frames_hidden();
+            break;
+        }
+        if (wait_until(ss, ks_patch_due(at, esp_timer_get_time() / 1000, came_ms) * 1000) < 0) return -1;
+        // The whole step at once, with nothing of the screen's own drawn in between.
+        uint32_t step_dec = 0;
+        xSemaphoreTakeRecursive(app_gfx_lock, portMAX_DELAY);
+        bool hidden = app_own_page();
+        if (!hidden) {
+            if (s == 0 && pt.reset) display_rebuild_picture();
+            if (pt.width != display_width() || pt.height != display_height()) err = "size"; // a SET turned it meanwhile
+            else if (!display_has_picture()) err = "picture";
+        }
+        for (int k = 0; !err && !hidden && k < parts; k++) {
+            ks_part_t part;
+            uint32_t d = 0;
+            if (ks_patch_part(&pt, &part)) err = "patch";
+            else if (display_part(part.data, part.len, part.x, part.y, part.w, part.h, &d) != ESP_OK) err = "decode";
+            step_dec += d;
+        }
+        if (!err && !hidden && parts) frame_shown(num, step_dec, rx_us);
+        xSemaphoreGiveRecursive(app_gfx_lock);
+        dec += step_dec;
+        if (hidden) { app_frames_hidden(); break; }
+        if (!err && parts) power_frame_seen();
+    }
+    ss->blocked = false;
+    char a[128];
+    snprintf(a, sizeof(a), "{\"n\":%lu,\"ok\":%s,\"rx\":%lu,\"dec\":%lu%s%s%s}", (unsigned long)num, err ? "false" : "true",
+             (unsigned long)(rx_us / 1000), (unsigned long)dec, err ? ",\"err\":\"" : "", err ? err : "", err ? "\"" : "");
+    if (err) ESP_LOGW(TAG, "patch %lu not shown: %s", (unsigned long)num, err);
+    return send_sealed(ss, KS_ACK, (uint8_t *)a, strlen(a));
+}
+
 // One message of the session; <0 ends it.
 static int dispatch(sess_t *ss, uint8_t type, uint8_t *p, size_t n, int64_t rx_us)
 {
+    if (type == KS_PATCH) return on_patch(ss, p, n, rx_us);
     if (type == KS_FRAME) {
         if (n < 5) return -1;
         power_frame_seen();
         uint32_t num = (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
         uint32_t dec = 0;
-        esp_err_t r = ss->ota_on ? ESP_ERR_INVALID_STATE : display_jpeg(p + 4, n - 4, &dec);
-        int64_t now = esp_timer_get_time();
-        taskENTER_CRITICAL(&mux);
-        if (r == ESP_OK) {
-            if (info.last_frame_us) {
-                float dt = (now - info.last_frame_us) / 1e6f;
-                float f = dt > 0 ? 1.0f / dt : 0;
-                info.fps = info.fps ? info.fps * 0.8f + f * 0.2f : f;
-            }
-            info.frames++;
-            info.last_frame = num;
-            info.last_frame_us = now;
-            info.last_dec_ms = dec;
-            info.last_rx_ms = rx_us / 1000;
-        }
-        taskEXIT_CRITICAL(&mux);
-        if (r == ESP_OK) {
-            app_frames_started();
-            static bool noted;
-            if (!noted) { noted = true; app_heap_note("first frame"); }
+        esp_err_t r = ESP_ERR_INVALID_STATE;
+        if (!ss->ota_on) {
+            xSemaphoreTakeRecursive(app_gfx_lock, portMAX_DELAY);
+            // Not over a page of the screen's own: taken, and asked for again when it goes.
+            if (app_own_page()) { r = ESP_OK; app_frames_hidden(); }
+            else if ((r = display_jpeg(p + 4, n - 4, &dec)) == ESP_OK) frame_shown(num, dec, rx_us);
+            xSemaphoreGiveRecursive(app_gfx_lock);
         }
         char a[112];
         snprintf(a, sizeof(a), "{\"n\":%lu,\"ok\":%s,\"rx\":%lu,\"dec\":%lu%s}", (unsigned long)num, r == ESP_OK ? "true" : "false",
@@ -467,6 +598,14 @@ static int dispatch(sess_t *ss, uint8_t type, uint8_t *p, size_t n, int64_t rx_u
         break;
     case KS_PONG:
         break;
+    case KS_TIME: {
+        // Kiosko asks for this screen's clock, the one PATCH steps' times are on: ms since boot.
+        cJSON *o = cJSON_CreateObject(), *k = cJSON_DetachItemFromObject(j, "k");
+        if (k) cJSON_AddItemToObject(o, "k", k);
+        cJSON_AddNumberToObject(o, "d", (double)(esp_timer_get_time() / 1000));
+        r = send_json_sealed(ss, KS_TIME, o);
+        break;
+    }
     case KS_SET:
         r = on_set(ss, j);
         break;
@@ -555,6 +694,7 @@ static void run_session(sess_t *ss)
     info.dim = -1;
     taskEXIT_CRITICAL(&mux);
     ui_kick();
+    want_resend = false; // a new session gets the picture anyway
     ESP_LOGI(TAG, "Kiosko connected");
     app_heap_note("session up");
     if (send_json_sealed(ss, KS_STATE, describe(true))) goto out;
@@ -596,6 +736,13 @@ static void run_session(sess_t *ss)
         if (ks_open(&ss->s.rx, hdr, big, L)) { ESP_LOGW(TAG, "a message did not authenticate: closing"); goto msg_done; }
         info.last_seen_us = esp_timer_get_time();
         r = dispatch(ss, big[0], big + 1, L - KS_TAG_LEN - 1, rx);
+        // What came while a PATCH waited and had to wait for it: now, from `big`.
+        while (r >= 0 && ss->later) {
+            size_t m = ss->later;
+            ss->later = 0;
+            memcpy(big, ss->small, m);
+            r = dispatch(ss, big[0], big + 1, m - 1, 0);
+        }
     msg_done:
         power_busy_end();
         if (r < 0) break;
