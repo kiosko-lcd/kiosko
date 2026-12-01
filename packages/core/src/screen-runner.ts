@@ -10,7 +10,7 @@ import { pixelShift } from '@loksly/lcd-canvas-kit';
 import type { Canvas } from '@napi-rs/canvas';
 import { alertIntensity, alertStepMs, paintAlert } from './alert-paint.ts';
 import type { ShownAlert } from './alerts.ts';
-import { AnimationScheduler, type PlayablePlan } from './animation.ts';
+import { AnimationScheduler, type DueAnimation } from './animation.ts';
 import { composePage, rotateCanvas, type Animatable, type ComposeResult, type TileCache, type TileSize } from './compositor.ts';
 import { legibleCjkPx, paintTurn, type Config, type Page, type Screen } from './config/model.ts';
 import { choosePage, type ContextPick } from './context.ts';
@@ -153,6 +153,18 @@ function encode(c: Canvas, kind: 'png' | 'jpeg', quality: number, raster?: { ms:
  * the first one is there in time.
  */
 export const TIMELINE_LEAD_MS = 250;
+
+/** For the log: when a synchronized animation starts, from now. */
+const inSync = (at: number | undefined) => (at === undefined ? '' : `, in sync: starts in ${at - Date.now()} ms`);
+
+/** Waits until `at` (Kiosko's clock), looking at `abort` every 100 ms at most. False when it aborted. */
+async function waitUntil(at: number, abort: () => boolean): Promise<boolean> {
+  while (Date.now() < at) {
+    if (abort()) return false;
+    await new Promise((r) => setTimeout(r, Math.min(100, at - Date.now())));
+  }
+  return true;
+}
 
 /** Lowest JPEG quality `encodeFit` goes down to. */
 const MIN_FIT_QUALITY = 20;
@@ -1037,11 +1049,18 @@ export class ScreenRunner implements Runner {
    * advances at its own, so they start together and the longest decides when
    * it is over. The ones that finish earlier stay at rest. With only one it
    * is just that animation's own frames.
+   *
+   * A synchronized one (`at`, see animation.ts) starts at that moment, the
+   * same on every screen: its frames carry it on a screen whose clock is
+   * known, and the others wait for it before the first frame. With several,
+   * the latest moment.
    */
-  private async playAnimations(items: { animatable: Animatable; play: PlayablePlan }[], now: number): Promise<boolean> {
+  private async playAnimations(items: DueAnimation[], now: number): Promise<boolean> {
     const page = this.page;
     if (!page) return false;
     const { screen } = this;
+    const ats = items.flatMap((x) => (x.at === undefined ? [] : [x.at]));
+    const at = ats.length ? Math.max(...ats) : undefined;
     const fps = Math.max(...items.map((x) => x.play.fps));
     const seconds = Math.max(...items.map((x) => (x.play.frames - 1) / x.play.fps));
     const frames = Math.round(seconds * fps) + 1;
@@ -1057,7 +1076,9 @@ export class ScreenRunner implements Runner {
     // can't be cut short, a data change during it doesn't leak in.
     const memoData = new Map<string, unknown>();
     const memoSources = new Map<string, Record<string, unknown>>();
-    const working = this.rt.working(now);
+    // A synchronized one as at its moment: the same frames on every screen, with the clock they are shown at.
+    const when = at ?? now;
+    const working = this.rt.working(when);
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const sent: { out: Promise<Buffer>; snap: boolean }[] = [];
     // A screen that takes parts is given what changed from frame to frame, compared in order as they are painted.
@@ -1083,7 +1104,7 @@ export class ScreenRunner implements Runner {
         page,
         theme: this.theme(),
         registry: this.rt.registry,
-        now,
+        now: when,
         working,
         dataOf: (inst) => {
           if (!memoData.has(inst.id)) memoData.set(inst.id, this.rt.dataOf(inst.id));
@@ -1111,11 +1132,13 @@ export class ScreenRunner implements Runner {
       await new Promise((r) => setImmediate(r));
     }
     const what = items.map((x) => `${x.animatable.type} ${x.play.plan.id}`).join(' + ');
-    if (parts) return this.playAnimationParts(await Promise.all(updates), fps, hold, abort, what, t0);
+    if (parts) return this.playAnimationParts(await Promise.all(updates), fps, hold, abort, what, t0, at);
     const outs = await Promise.all(sent.map((x) => x.out));
-    this.rt.log(`screen:${screen.name}`, `animating ${what}: ${sent.length} frames at ${fps} fps (painted in ${Date.now() - t0} ms)`, 'debug');
+    this.rt.log(`screen:${screen.name}`, `animating ${what}: ${sent.length} frames at ${fps} fps (painted in ${Date.now() - t0} ms)${inSync(at)}`, 'debug');
     const holdAt = hold ? Math.max(0, Math.min(sent.length - 1, hold.index - 1)) : -1;
-    let start = Date.now();
+    // A synchronized one waits for its moment; late, the frames gone by are skipped like any late frame.
+    if (at !== undefined && !(await waitUntil(at, abort))) return false;
+    let start = at ?? Date.now();
     for (let k = 0; k < sent.length; k++) {
       if (abort()) return false;
       // Late: skip the frame rather than let the delay pile up.
@@ -1151,11 +1174,11 @@ export class ScreenRunner implements Runner {
    * next frame goes whole, so the screen drops the frames it still had
    * queued.
    */
-  private async playAnimationParts(updates: (FrameUpdate | null)[], fps: number, hold: { index: number; ms: number } | undefined, abort: () => boolean, what: string, paintStart: number): Promise<boolean> {
+  private async playAnimationParts(updates: (FrameUpdate | null)[], fps: number, hold: { index: number; ms: number } | undefined, abort: () => boolean, what: string, paintStart: number, at?: number): Promise<boolean> {
     const step = 1000 / fps;
     const holdAt = hold ? Math.max(0, Math.min(updates.length - 1, hold.index - 1)) : -1;
     const ahead = !!this.device.timeline?.();
-    this.rt.log(`screen:${this.screen.name}`, `animating ${what}: ${updates.length} frames at ${fps} fps in parts${ahead ? ', on the screen\'s clock' : ''} (painted in ${Date.now() - paintStart} ms)`, 'debug');
+    this.rt.log(`screen:${this.screen.name}`, `animating ${what}: ${updates.length} frames at ${fps} fps in parts${ahead ? ', on the screen\'s clock' : ''} (painted in ${Date.now() - paintStart} ms)${inSync(at)}`, 'debug');
     // What the animation changed, all of it: sent again in one piece with the next frame (see `partsCover`).
     let cover: Rect | null = null;
     for (const u of updates)
@@ -1174,7 +1197,7 @@ export class ScreenRunner implements Runner {
     };
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     if (ahead) {
-      const start = Date.now() + TIMELINE_LEAD_MS;
+      const start = at ?? Date.now() + TIMELINE_LEAD_MS;
       let shift = 0;
       for (let k = 0; k < updates.length; k++) {
         if (abort()) return cut();
@@ -1189,7 +1212,8 @@ export class ScreenRunner implements Runner {
       }
       return true;
     }
-    let start = Date.now();
+    if (at !== undefined && !(await waitUntil(at, abort))) return cut();
+    let start = at ?? Date.now();
     for (let k = 0; k < updates.length; k++) {
       if (abort()) return cut();
       const u = updates[k];

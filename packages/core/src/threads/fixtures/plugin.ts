@@ -83,6 +83,22 @@ export default definePlugin({
         g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);
       },
     }),
+    // Animates together with every screen that shows it; how many frames, `rnd` says. Green while it moves.
+    defineWidget({
+      id: 'sync',
+      name: 'Sync',
+      chrome: 'bare',
+      animationSync: true,
+      animationGap: { minMs: 0, maxMs: 0 },
+      animation: ({ trigger, rnd }) => (trigger === 'idle' ? { id: 'sync', frames: 5 + Math.floor(rnd() * 4), fps: 10 } : null),
+      render: (g, ctx) => {
+        g.fillStyle = '#000000';
+        g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);
+        if (!ctx.anim) return;
+        g.fillStyle = '#00ff00';
+        g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w * ctx.anim.t, ctx.box.h);
+      },
+    }),
     defineWidget({
       id: 'classy',
       name: 'Classy',

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { definePlugin, defineWidget } from '@kiosko/sdk';
+import { SYNC_LEAD_MS, slotAfter, syncKey } from './animation.ts';
+import type { Screen } from './config/model.ts';
 import { normalize } from './config/store.ts';
 import type { Device, DeviceOwner, DeviceStatus } from './devices.ts';
 import { FrameLog } from './frame-log.ts';
@@ -37,11 +39,15 @@ class PartsPanel implements Device {
   timeline(): boolean {
     return this.takes && this.clock;
   }
+  /** When each update or frame came. */
+  sentAt: number[] = [];
   async update(u: FrameUpdate): Promise<void> {
     this.updates.push(u);
+    this.sentAt.push(Date.now());
   }
   async send(frame: Buffer): Promise<void> {
     this.frames.push(frame);
+    this.sentAt.push(Date.now());
   }
   close(): void {}
 }
@@ -218,6 +224,213 @@ test('parts: without the screen\'s clock, the frames go one by one, none skipped
   assert.ok(p.updates.every((u) => u.at === undefined));
   const span = sentAt[4]! - sentAt[1]!;
   assert.ok(span >= 250, `paced at its fps (${span} ms for 3 steps)`);
+});
+
+// ---------- synchronized animations (animationSync) ----------
+
+const NO_GAP = { minMs: 0, maxMs: 0 };
+/** `tt/sync` (no options): its slots are 1.5 s apart, the shortest. */
+const SYNC_KEY = syncKey('tt/sync', {});
+
+/** A panel per screen, all taking parts or not (`takes`), with a clock or not (`clock`). */
+class PanelsRuntime extends Runtime {
+  mode = { takes: true, clock: true };
+  panels = new Map<string, PartsPanel>();
+  panel(id: string): PartsPanel {
+    let p = this.panels.get(id);
+    if (!p) {
+      p = new PartsPanel();
+      p.takes = this.mode.takes;
+      p.clock = this.mode.clock;
+      this.panels.set(id, p);
+    }
+    return p;
+  }
+  override openDevice(screen: Screen): Device {
+    return this.panel(screen.id);
+  }
+}
+
+/** A 160×80 screen showing `type` alone; each has its own instance. */
+const syncScreen = (id: string, type: string) => ({
+  id,
+  name: id,
+  width: 160,
+  height: 80,
+  maxFps: 30,
+  pixelShift: { enabled: false },
+  device: { driver: 'virtual' },
+  pages: [{ id: 'p', name: 'p', grid: { cols: 1, rows: 1, gap: 0, padding: 0 }, tiles: [{ id: 'tile', x: 0, y: 0, w: 1, h: 1, chrome: 'bare', widgets: [{ id: `w-${id}`, type, options: {} }] }] }],
+});
+
+/** Two screens showing the synchronized `tt/sync`. */
+function twoScreens(threads: 'never' | 'always', mode: { takes: boolean; clock: boolean }): PanelsRuntime {
+  const reg = new Registry();
+  reg.add(plugin, 'test', MODULE);
+  const rt = new PanelsRuntime(reg, normalize({ threads, screens: [syncScreen('s1', 'tt/sync'), syncScreen('s2', 'tt/sync')] }));
+  rt.mode = mode;
+  return rt;
+}
+
+/** The animations a panel was sent ahead: the moments of each one's frames (10 fps: 100 ms apart). */
+function runs(p: PartsPanel): number[][] {
+  const out: number[][] = [];
+  for (const u of p.updates) {
+    if (u.at === undefined) continue;
+    const run = out.at(-1);
+    if (run && u.at - run.at(-1)! === 100) run.push(u.at);
+    else out.push([u.at]);
+  }
+  return out;
+}
+
+/** The animations both panels played, by their first moment; the last one of each left out (it may still be coming). */
+function together(a: PartsPanel, b: PartsPanel): [number[], number[]][] {
+  const ra = runs(a).slice(0, -1), rb = runs(b).slice(0, -1);
+  return ra.flatMap((x) => {
+    const y = rb.find((r) => r[0] === x[0]);
+    return y ? [[x, y] as [number[], number[]]] : [];
+  });
+}
+
+/** Whether a whole frame of `tt/sync` shows it moving (green on its left edge). */
+async function moving(frame: Buffer): Promise<boolean> {
+  const img = await loadImage(frame);
+  const c = createCanvas(img.width, img.height);
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const [r, gr] = g.getImageData(2, 40, 1, 1).data;
+  return gr! > 150 && r! < 100;
+}
+
+/** When a panel of whole frames was sent the first moving frame of each animation, by the slot it belongs to. */
+async function starts(p: PartsPanel): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  let was = false;
+  for (let i = 0; i < p.frames.length; i++) {
+    const now = await moving(p.frames[i]!);
+    // Sent at or after its moment, and slots are 1.5 s apart: the one in the 1.5 s before.
+    if (now && !was) out.set(slotAfter(SYNC_KEY, NO_GAP, p.sentAt[i]! - SYNC_LEAD_MS).at, p.sentAt[i]!);
+    was = now;
+  }
+  return out;
+}
+
+for (const threads of ['never', 'always'] as const) {
+  test(`sync (${threads}): two screens showing a synchronized widget play the same animation, frame by frame at the same moments, from its slot`, async (t) => {
+    const rt = twoScreens(threads, { takes: true, clock: true });
+    rt.start();
+    t.after(() => rt.stop());
+    const a = rt.panel('s1'), b = rt.panel('s2');
+    await until(() => together(a, b).length >= 2, 15_000, 'two animations on both screens');
+    for (const [x, y] of together(a, b)) {
+      assert.deepEqual(x, y, 'the same frames (rnd picked as many), at the same moments');
+      assert.equal(slotAfter(SYNC_KEY, NO_GAP, x[0]! - 1).at, x[0], 'from a slot of the widget');
+    }
+  });
+
+  test(`sync (${threads}): on screens that take whole frames, the first moving frame goes at the slot on both`, async (t) => {
+    const rt = twoScreens(threads, { takes: false, clock: false });
+    rt.start();
+    t.after(() => rt.stop());
+    const a = rt.panel('s1'), b = rt.panel('s2');
+    let common: number[] = [];
+    await until(
+      async () => {
+        const [sa, sb] = await Promise.all([starts(a), starts(b)]);
+        common = [...sa.keys()].filter((k) => sb.has(k));
+        if (common.length < 2) return false;
+        for (const slot of common) {
+          for (const [name, at] of [['s1', sa.get(slot)!], ['s2', sb.get(slot)!]] as const) {
+            assert.ok(at >= slot && at - slot < 400, `${name} starts at the slot (${at - slot} ms after it)`);
+          }
+        }
+        return true;
+      },
+      15_000,
+      'two animations on both screens',
+    );
+    assert.ok(a.updates.length === 0 && b.updates.length === 0, 'whole frames, no parts');
+  });
+}
+
+/** A plugin whose `s/sync` writes down what it is asked (when it starts, its first two random numbers) and the `now` of the frames it paints moving. */
+function asking(asked: { now: number; at: number; r: number[] }[], sync: boolean, painted: number[] = []) {
+  return definePlugin({
+    id: 's',
+    name: 'S',
+    version: '1',
+    widgets: [
+      defineWidget({
+        id: 'sync',
+        name: 'Sync',
+        chrome: 'bare',
+        animationSync: sync,
+        animationGap: NO_GAP,
+        animation: ({ trigger, now, rnd }) => {
+          if (trigger !== 'idle') return null;
+          const r = [rnd(), rnd()];
+          asked.push({ now, at: Date.now(), r });
+          return { id: 'sync', frames: 5 + Math.floor(r[0]! * 4), fps: 10 };
+        },
+        render: (g, ctx) => {
+          if (ctx.anim) painted.push(ctx.now);
+          g.fillStyle = '#000000';
+          g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);
+          g.fillStyle = '#00ff00';
+          g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w * (ctx.anim?.t ?? 0), ctx.box.h);
+        },
+      }),
+    ],
+  });
+}
+
+/** One Kiosko of its own (a Runtime, its own clock ticks) with one screen on a panel with a clock. */
+function kiosko(asked: { now: number; at: number; r: number[] }[], sync: boolean, rnd: number, painted: number[] = []): PanelsRuntime {
+  const reg = new Registry();
+  reg.add(asking(asked, sync, painted));
+  const rt = new PanelsRuntime(reg, normalize({ threads: 'never', screens: [syncScreen('s', 's/sync')] }));
+  rt.rnd = () => rnd;
+  return rt;
+}
+
+test('sync: two Kiosko started apart, with their own random numbers, ask the same at the same moments and play the same, painted as at that moment', async (t) => {
+  const asked1: { now: number; at: number; r: number[] }[] = [], asked2: typeof asked1 = [];
+  const painted: number[] = [];
+  const k1 = kiosko(asked1, true, 0.1, painted), k2 = kiosko(asked2, true, 0.9, painted);
+  k1.start();
+  t.after(() => k1.stop());
+  await sleep(630);
+  k2.start();
+  t.after(() => k2.stop());
+  const both = () => asked1.filter((x) => asked2.some((y) => y.now === x.now));
+  await until(() => both().length >= 2 && together(k1.panel('s'), k2.panel('s')).length >= 1, 15_000, 'the same slots asked on both');
+  for (const x of both()) {
+    const y = asked2.find((z) => z.now === x.now)!;
+    assert.deepEqual(x.r, y.r, 'the same numbers');
+    assert.ok(x.now > x.at && y.now > y.at, 'now is when it starts, still to come');
+    assert.equal(slotAfter(syncKey('s/sync', {}), NO_GAP, x.now - 1).at, x.now);
+  }
+  for (const [x, y] of together(k1.panel('s'), k2.panel('s'))) assert.deepEqual(x, y);
+  const slots = new Set([...asked1, ...asked2].map((x) => x.now));
+  assert.ok(painted.length > 0 && painted.every((n) => slots.has(n)), 'every moving frame painted with its slot as now');
+});
+
+test('sync: off, each Kiosko on its own as before: its own numbers, now when asked, frames from when they are painted', async (t) => {
+  const asked1: { now: number; at: number; r: number[] }[] = [], asked2: typeof asked1 = [];
+  const k1 = kiosko(asked1, false, 0.1), k2 = kiosko(asked2, false, 0.9);
+  k1.start();
+  t.after(() => k1.stop());
+  k2.start();
+  t.after(() => k2.stop());
+  await until(() => asked1.length >= 1 && asked2.length >= 1 && runs(k1.panel('s')).length >= 1, 8000, 'an animation on each');
+  assert.deepEqual(asked1[0]!.r, [0.1, 0.1]);
+  assert.deepEqual(asked2[0]!.r, [0.9, 0.9]);
+  for (const x of [...asked1, ...asked2]) assert.ok(x.now <= x.at, 'now is the page\'s, not to come');
+  const p = k1.panel('s');
+  const first = p.updates.findIndex((u) => u.at !== undefined);
+  const lead = p.updates[first]!.at! - p.sentAt[first]!;
+  assert.ok(lead >= 200 && lead < 400, `the first frame a little after it was sent (${lead} ms), as before`);
 });
 
 test('parts: after an animation, the next change is a part, not a whole frame', async (t) => {

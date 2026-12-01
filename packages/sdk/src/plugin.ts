@@ -262,7 +262,11 @@ export interface AnimationContext<O, D> extends StateContext<O, D> {
   trigger: 'idle' | 'data';
   /** What the widget had before the change, for `trigger: 'data'`: its own data and its sources. */
   prev?: { data: D | undefined; sources: Record<string, unknown> };
-  /** Random numbers in [0, 1). Use these and not `Math.random`, so tests can seed them. */
+  /**
+   * Random numbers in [0, 1). Use these and not `Math.random`, so tests can
+   * seed them. With `animationSync`, the same numbers on every screen for
+   * the same moment.
+   */
   rnd: () => number;
 }
 
@@ -398,6 +402,20 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
   animationGap?: { minMs: number; maxMs: number };
   /** Minimum time from the end of an animation to the next one asked because of a data change. Default 0. */
   animationCooldownMs?: number;
+  /**
+   * The same animation at the same moment on every screen that shows this
+   * widget with the same options: they are asked at the same moments, with
+   * the same `rnd`, and play the answer from the same instant on Kiosko's
+   * clock. Kiosko on other machines too, when their clocks are synced
+   * (NTP). `animationGap` still says how far apart the `idle` questions
+   * are. `ctx.now` is the moment the animation starts, in `animation` and
+   * in `render` for its frames. A `data` one starts on a half-second grid,
+   * so screens that see the change in the same half second start it
+   * together. Decide from `rnd`, `now`, the options and the data alone:
+   * then the same data gives the same gesture. Kiosko 0.2.22 and later
+   * (capability `animation-sync`); older ones ignore it.
+   */
+  animationSync?: boolean;
   /** Also a function, when the cadence depends on the options or the data (a carousel every `rotateMs`). */
   redraw?: Redraw | ((ctx: StateContext<Infer<OF>, D>) => Redraw);
   /** Shouldn't be shown at all right now (nothing playing, no rain): out of its cell's rotation, even alone in it. For "nothing to list" prefer `empty`, which the user can overrule. */

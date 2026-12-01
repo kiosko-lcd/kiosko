@@ -13,6 +13,7 @@ import { legibleCjkPx, whenMatches, zoomOf, type Config, type Page, type Screen,
 import { CANVAS, baseContext, kit, resolveLocale, type LogFn } from './env.ts';
 import { registerFonts, setFontLocale } from './fonts.ts';
 import type { Registry } from './registry.ts';
+import { syncKey } from './animation.ts';
 
 export interface ComposeInput {
   cfg: Config;
@@ -81,10 +82,13 @@ export interface Animatable {
   instanceId: string;
   type: string;
   def: Pick<WidgetDefinition<any, any>, 'animationGap' | 'animationCooldownMs'>;
+  /** Its animations are synchronized (`animationSync`): the key of its type and options (see animation.ts `syncKey`). */
+  sync?: number;
   /** What the widget painted with, by reference (replaced, never mutated), to tell when it changed. */
   data: unknown;
   sources: Record<string, unknown>;
-  ask: (trigger: 'idle' | 'data', rnd: () => number, prev?: { data: unknown; sources: Record<string, unknown> }) => AnimationPlan | null;
+  /** `now`: when it starts, for a synchronized widget; it is then its `ctx.now`. */
+  ask: (trigger: 'idle' | 'data', rnd: () => number, prev?: { data: unknown; sources: Record<string, unknown> }, now?: number) => AnimationPlan | null;
   /** Tells the widget an animation of its has ended (see `WidgetDefinition.animationEnded`). */
   ended: (plan: AnimationPlan, completed: boolean) => void;
 }
@@ -334,13 +338,14 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
       instanceId: r.inst.id,
       type: r.inst.type,
       def: r.def,
+      ...(r.def.animationSync ? { sync: syncKey(r.inst.type, r.options) } : {}),
       data: r.data,
       sources: r.sources,
       ended: (plan, completed) => {
         const [plugin] = r.inst.type.split('/');
         safe(() => r.def.animationEnded?.({ ...baseContext(input.cfg, plugin!, input.log ?? (() => undefined), input.now), options: r.options, plan, completed, data: r.data }), undefined);
       },
-      ask: (trigger, rnd, prev) => safe(() => animation({ ...state, box: tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale).box, trigger, rnd, ...(prev !== undefined ? { prev } : {}) }), null),
+      ask: (trigger, rnd, prev, at) => safe(() => animation({ ...state, ...(at !== undefined ? { now: at } : {}), box: tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale).box, trigger, rnd, ...(prev !== undefined ? { prev } : {}) }), null),
     });
   }
 

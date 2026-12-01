@@ -1339,6 +1339,13 @@ Lo que cambia en el camino:
       anunciar `patch` (docs/remote-screen.md, «Frames in parts»).
       Después: pintar por adelantado los cambios que se saben (el minuto, el
       turno de una pila) para mostrarlos a la vez en todas las pantallas.
+      Animaciones de tesela a la vez: *hecho* (2026-12-01,
+      `feat/anim-sync`): con `animationSync`, todas las pantallas que
+      muestran el widget con las mismas opciones le preguntan en los mismos
+      instantes (salen del tipo, las opciones y el reloj), con el mismo
+      `rnd`, y empiezan juntas; también Kiosko distintos con NTP. Las de
+      `data` (un paseo) solo caen en la misma rejilla de medio segundo. Los
+      gatos lo usan desde 0.2.5.
     - *Modo cable*: el mismo protocolo por USB serie, sin Wi-Fi, para redes
       sin mDNS (VLAN, redes de invitados) o sin red.
     - *Dos Kiosko para una placa*: decidir quién la tiene (propiedad,

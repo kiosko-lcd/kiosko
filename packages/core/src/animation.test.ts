@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AnimationPlan } from '@kiosko/sdk';
-import { AnimationScheduler, DEFAULT_GAP, MAX_FRAMES, checkPlan } from './animation.ts';
+import { AnimationScheduler, DEFAULT_GAP, MAX_FRAMES, SYNC_DATA_LEAD_MS, SYNC_GRID_MS, SYNC_LATE_MS, SYNC_LEAD_MS, checkPlan, gridAfter, slotAfter, slotAt, syncKey, syncRnd, type Slot } from './animation.ts';
 import type { Animatable } from './compositor.ts';
 
 const plan = (over: Partial<AnimationPlan> = {}): AnimationPlan => ({ id: 'wag', frames: 10, fps: 12, ...over });
@@ -169,4 +169,146 @@ test('a data change that has to wait its turn is not lost, and it keeps the stat
   assert.notEqual(second[0]!.animatable.instanceId, first[0]!.animatable.instanceId);
   assert.deepEqual(asked.map((x) => x.trigger), ['data', 'data']);
   assert.deepEqual((asked[1]!.prev!.data as { n: number }).n, 1, 'what it had before the change, not the same data');
+});
+
+// ---------- synchronized animations (animationSync) ----------
+
+const GAP = { minMs: 15_000, maxMs: 40_000 };
+/** A moment of today's epoch: what the slots are counted from. */
+const T = Date.parse('2026-12-01T21:00:00Z');
+
+test('sync: the key is the type and the options, whatever their order', () => {
+  assert.equal(syncKey('cats/room', { room: 'estudio', projects: ['a', 'b'] }), syncKey('cats/room', { projects: ['a', 'b'], room: 'estudio' }));
+  assert.notEqual(syncKey('cats/room', { room: 'estudio' }), syncKey('cats/room', { room: 'cocina' }));
+  assert.notEqual(syncKey('cats/room', { room: 'estudio' }), syncKey('cats/other', { room: 'estudio' }));
+  assert.notEqual(syncKey('cats/room', { projects: ['a', 'b'] }), syncKey('cats/room', { projects: ['b', 'a'] }), 'a list keeps its order');
+});
+
+test('sync: slots are uneven, within the gap, the middle of it on average, and the same from wherever they are looked for', () => {
+  const key = syncKey('cats/room', { room: 'estudio' });
+  let t = T;
+  const slots: Slot[] = [];
+  for (let i = 0; i < 400; i++) {
+    const s = slotAfter(key, GAP, t);
+    assert.ok(s.at > t);
+    slots.push(s);
+    t = s.at;
+  }
+  const gaps = slots.slice(1).map((s, i) => s.at - slots[i]!.at);
+  for (const g of gaps) assert.ok(g >= GAP.minMs && g <= GAP.maxMs, `a gap of ${g} ms`);
+  const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  assert.ok(Math.abs(mean - 27_500) < 1500, `on average the middle of the gap (${Math.round(mean)} ms)`);
+  assert.ok(new Set(gaps.map((g) => Math.round(g / 1000))).size > 10, 'not a fixed period');
+  // From any moment, the next slot is one of the same ones.
+  for (const s of slots.slice(1, 50)) {
+    assert.deepEqual(slotAfter(key, GAP, s.at - 1), s);
+    assert.equal(slotAt(key, GAP, s.k), s.at);
+  }
+  // Another key (other options) has slots of its own.
+  const other = slotAfter(syncKey('cats/room', { room: 'cocina' }), GAP, T);
+  assert.notEqual(other.at, slotAfter(key, GAP, T).at);
+});
+
+test('sync: slots are never closer than the lead, whatever the gap says', () => {
+  const key = syncKey('t/w', {});
+  const a = slotAfter(key, { minMs: 0, maxMs: 0 }, T);
+  const b = slotAfter(key, { minMs: 0, maxMs: 0 }, a.at);
+  assert.equal(b.at - a.at, SYNC_LEAD_MS);
+});
+
+test('sync: rnd comes from the key and the slot, and differs from slot to slot', () => {
+  const key = syncKey('cats/room', {});
+  const take = (r: () => number) => [r(), r(), r()];
+  assert.deepEqual(take(syncRnd(key, 'idle', 7)), take(syncRnd(key, 'idle', 7)));
+  assert.notDeepEqual(take(syncRnd(key, 'idle', 7)), take(syncRnd(key, 'idle', 8)));
+  assert.notDeepEqual(take(syncRnd(key, 'idle', 7)), take(syncRnd(key, 'data', 7)));
+  assert.notDeepEqual(take(syncRnd(key, 'idle', 7)), take(syncRnd(syncKey('cats/room', { room: 'x' }), 'idle', 7)));
+  for (const v of take(syncRnd(key, 'idle', 7))) assert.ok(v >= 0 && v < 1);
+});
+
+/** A synchronized widget: what it was asked (when it starts, the first numbers of its rnd) goes to `asked`. */
+function synced(asked: { trigger: string; now?: number; r: number[] }[], over: Partial<Animatable> = {}): Animatable {
+  return widget({
+    sync: syncKey('test/cat', {}),
+    def: { animationGap: GAP },
+    ask: (trigger, rnd, _prev, now) => {
+      asked.push({ trigger, ...(now !== undefined ? { now } : {}), r: [rnd(), rnd()] });
+      return plan();
+    },
+    ...over,
+  });
+}
+
+test('sync: two screens that saw the widget at different times are asked at the same moment, with the same numbers, and play from the slot', () => {
+  const key = syncKey('test/cat', {});
+  // Different rnd, different first sight, different ticks: only Kiosko's clock is shared.
+  const a = new AnimationScheduler(() => 0.1), b = new AnimationScheduler(() => 0.9);
+  const askedA: { trigger: string; now?: number; r: number[] }[] = [], askedB: typeof askedA = [];
+  const wa = synced(askedA), wb = synced(askedB, { instanceId: 'other-instance' });
+  a.next([wa], T, 12);
+  b.next([wb], T + 3_700, 12);
+  const slot = slotAfter(key, GAP, T + 3_700 + SYNC_LEAD_MS);
+  // Nothing until the slot's questions begin.
+  assert.deepEqual(a.next([wa], slot.at - SYNC_LEAD_MS - 1, 12), []);
+  const dueA = a.next([wa], slot.at - SYNC_LEAD_MS + 30, 12);
+  const dueB = b.next([wb], slot.at - SYNC_LEAD_MS + 210, 12);
+  assert.equal(dueA.length, 1);
+  assert.equal(dueB.length, 1);
+  assert.equal(dueA[0]!.at, slot.at);
+  assert.equal(dueB[0]!.at, slot.at);
+  assert.deepEqual(askedA, askedB, 'the same question');
+  const r = syncRnd(key, 'idle', slot.k);
+  assert.deepEqual(askedA[0], { trigger: 'idle', now: slot.at, r: [r(), r()] }, 'asked with the slot as now, and its numbers');
+  // The next question is for the next slot, on both.
+  const next = slotAfter(key, GAP, slot.at);
+  a.ended(wa.instanceId, slot.at + 900, wa);
+  assert.deepEqual(a.next([wa], next.at - SYNC_LEAD_MS - 1, 12), []);
+  assert.equal(a.next([wa], next.at - SYNC_LEAD_MS, 12)[0]!.at, next.at);
+});
+
+test('sync: a widget seen inside a slot\'s questions waits for the next one; a slot asked too late is let go', () => {
+  const key = syncKey('test/cat', {});
+  const s = new AnimationScheduler(() => 0);
+  const asked: { trigger: string; now?: number; r: number[] }[] = [];
+  const w = synced(asked);
+  const slot = slotAfter(key, GAP, T);
+  s.next([w], slot.at - SYNC_LEAD_MS + 100, 12); // seen
+  assert.deepEqual(s.next([w], slot.at - SYNC_LATE_MS - 1, 12), [], 'first sight: not this slot');
+  const second = slotAfter(key, GAP, slot.at);
+  // Busy until too close to it (another animation, a slow paint): this one goes, the next one stays.
+  assert.deepEqual(s.next([w], second.at - SYNC_LATE_MS + 1, 12), []);
+  assert.equal(asked.length, 0);
+  const third = slotAfter(key, GAP, second.at);
+  assert.equal(s.next([w], third.at - SYNC_LEAD_MS + 1, 12)[0]!.at, third.at);
+});
+
+test('sync: a data reaction starts on the grid, with numbers from that step, the same for screens that saw the change in it', () => {
+  const key = syncKey('test/cat', {});
+  const a = new AnimationScheduler(() => 0.3), b = new AnimationScheduler(() => 0.7);
+  const askedA: { trigger: string; now?: number; r: number[] }[] = [], askedB: typeof askedA = [];
+  const mk = (asked: typeof askedA, n: number) => synced(asked, { data: { n }, def: { animationGap: { minMs: 1e9, maxMs: 1e9 } } });
+  const t0 = Math.ceil(T / SYNC_GRID_MS) * SYNC_GRID_MS;
+  a.next([mk(askedA, 1)], t0, 12);
+  b.next([mk(askedB, 1)], t0, 12);
+  const dueA = a.next([mk(askedA, 2)], t0 + 20, 12);
+  const dueB = b.next([mk(askedB, 2)], t0 + 230, 12);
+  assert.equal(dueA[0]!.at, gridAfter(t0 + 20));
+  assert.equal(dueA[0]!.at, t0 + SYNC_DATA_LEAD_MS + SYNC_GRID_MS);
+  assert.equal(dueB[0]!.at, dueA[0]!.at);
+  assert.equal(askedA[0]!.trigger, 'data');
+  assert.deepEqual(askedA, askedB);
+  const r = syncRnd(key, 'data', dueA[0]!.at / SYNC_GRID_MS);
+  assert.deepEqual(askedA[0]!.r, [r(), r()]);
+});
+
+test('sync: off, nothing changes: the gap is random, rnd is the scheduler\'s, and there is no moment to start at', () => {
+  const s = new AnimationScheduler(() => 0.5);
+  const asked: { trigger: string; now?: number; r: number[] }[] = [];
+  const w = synced(asked, { sync: undefined, def: { animationGap: { minMs: 1000, maxMs: 3000 } } });
+  s.next([w], T, 12);
+  assert.deepEqual(s.next([w], T + 1999, 12), []);
+  const due = s.next([w], T + 2000, 12);
+  assert.equal(due.length, 1);
+  assert.equal(due[0]!.at, undefined);
+  assert.deepEqual(asked, [{ trigger: 'idle', r: [0.5, 0.5] }]);
 });
