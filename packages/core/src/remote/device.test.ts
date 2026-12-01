@@ -414,3 +414,36 @@ test('parts: a firmware that does not say `patch` gets FRAMEs as before', async 
   d.close();
   await fake.close();
 });
+
+test('parts: pictures not the size of the glass as it is turned go in whole frames, which the screen fits', async (t) => {
+  const cleanup = after(t);
+  const key = randomBytes(32);
+  const fake = cleanup(new FakeScreen({ key, patch: true }));
+  const port = await fake.listen();
+  // Turned 90°: the 172×320 glass takes 320×172 pictures in parts; this screen paints 400×200.
+  const d = cleanup(new RemoteDevice({ driver: 'remote', uid: fake.uid, key: key.toString('hex'), host: '127.0.0.1', port }, () => {}, 90, { browser: noMdns() }));
+  let modes = 0;
+  d.owner = { fullWanted: () => {}, modeChanged: () => modes++ };
+  await until(() => d.status.code === 'remoteOnline');
+  assert.equal(d.parts(), true, 'nothing kept yet: parts');
+  const jpeg = (w: number, h: number) => {
+    // A JPEG header that says its size (SOF0), enough for imageSize.
+    const b = Buffer.alloc(32);
+    b.set([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08]);
+    b.writeUInt16BE(h, 7);
+    b.writeUInt16BE(w, 9);
+    return b;
+  };
+  const before = modes;
+  await d.update({ width: 400, height: 200, parts: [{ x: 0, y: 0, w: 400, h: 200, data: jpeg(400, 200) }] });
+  assert.equal(d.parts(), false);
+  assert.ok(modes > before, 'the runner hears it');
+  await until(() => fake.frames.length === 1);
+  assert.equal(fake.patches.length, 0, 'a FRAME, not a PATCH');
+  // The right size again: parts.
+  await d.update({ width: 320, height: 172, parts: [{ x: 0, y: 0, w: 320, h: 172, data: jpeg(320, 172) }] });
+  assert.equal(d.parts(), true);
+  await until(() => fake.patches.length === 1);
+  d.close();
+  await fake.close();
+});
