@@ -403,7 +403,7 @@ export class ScreenRunner implements Runner {
    * first `await`, so calls made one after another compare in that order
    * even while their encoding overlaps (the frames of an animation).
    */
-  private async partsOf(c: Canvas, kind: 'png' | 'jpeg', quality: number, paintMs: number): Promise<FrameUpdate | null> {
+  private async partsOf(c: Canvas, kind: 'png' | 'jpeg', quality: number, paintMs: number, o: { budget?: boolean } = {}): Promise<FrameUpdate | null> {
     const t0 = performance.now();
     const { width, height } = c;
     const pixels = c.getContext('2d').getImageData(0, 0, width, height).data;
@@ -411,7 +411,8 @@ export class ScreenRunner implements Runner {
     const plan = planParts(this.partsPrev, pixels, width, height);
     this.partsPrev = { pixels, width, height };
     if (!plan) return null;
-    const whole = plan.full || this.partsSince > this.partsWhole * PARTS_PER_WHOLE;
+    // The frames of an animation don't count against the budget: they are on their way out, and a whole one among them would be just a bigger part.
+    const whole = plan.full || (o.budget !== false && this.partsSince > this.partsWhole * PARTS_PER_WHOLE);
     let parts: FramePart[];
     if (whole) {
       const raster = { ms: 0 };
@@ -1097,7 +1098,7 @@ export class ScreenRunner implements Runner {
         into: (into = this.animCanvases.take(swap ? screen.height : screen.width, swap ? screen.width : screen.height, into)),
       });
       // Encoding goes on in the thread pool while the next frame is painted.
-      if (parts) updates.push(this.partsOf(result.canvas, kind, screen.jpegQuality || 85, performance.now() - t0));
+      if (parts) updates.push(this.partsOf(result.canvas, kind, screen.jpegQuality || 85, performance.now() - t0, { budget: false }));
       else sent.push({ out: this.fit(result.canvas, kind, screen.jpegQuality || 85, screen, performance.now() - t0), snap: s % 3 === 1 });
       // Let the loop breathe: a long animation must not freeze the timers and the other screens.
       await new Promise((r) => setImmediate(r));

@@ -141,3 +141,25 @@ test('log: a new size needs a whole frame', () => {
   assert.equal(log.push({ width: W + 16, height: H, parts: [part(0, 0, W + 16, H)] }), true);
   assert.equal(log.width, W + 16);
 });
+
+test('log: a whole frame with its moment still to come waits in the queue after what is due before it; one due now replaces everything', () => {
+  const log = new FrameLog();
+  const now = 11_000_000;
+  log.push(full(), now);
+  log.acked(log.next({ now })!, true);
+  const a = part(0, 0, 16, 16);
+  log.push(parts([a], now + 100), now);
+  // A frame of the animation that changed a lot: whole, at its moment.
+  const big = full(now + 200);
+  log.push(big, now);
+  const b = log.next({ now, aheadMs: 1000 });
+  assert.equal(b!.reset, false, 'no RESET: the frames before it still show');
+  assert.deepEqual(ids(b), [[a.data[0]], [big.parts[0]!.data[0]]]);
+  assert.deepEqual(b!.steps.map((s) => s.at), [now + 100, now + 200]);
+  log.acked(b!, true);
+  // Due now: everything goes, RESET.
+  log.push(full(), now + 300);
+  const c = log.next({ now: now + 300 });
+  assert.equal(c!.reset, true);
+  assert.equal(log.size, 1);
+});
