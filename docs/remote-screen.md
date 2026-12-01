@@ -78,7 +78,7 @@ The screen rejects messages over its `max` (98 304 bytes on the C6), and over
 | type | name | dir | payload |
 |---|---|---|---|
 | 01 | HELLO | K→S | `{"proto":1,"nonce":hex32,"want":"session"\|"pair"\|"info"}` |
-| 02 | INFO | S→K | `{"proto","uid","id","model","w","h","rot","fw","max","nonce":hex32,"paired","pairing"}` |
+| 02 | INFO | S→K | `{"proto","uid","id","model","w","h","rot","fw","max","nonce":hex32,"paired","pairing","patch"?}` |
 | 03 | AUTH | K→S | `{"mac":hex32}` |
 | 04 | AUTH_OK | S→K | `{"mac":hex32}` (everything after this is sealed) |
 | 05 | ERROR | S→K | `{"code","msg"}`; the screen then closes |
@@ -91,7 +91,7 @@ The screen rejects messages over its `max` (98 304 bytes on the C6), and over
 | 10 | FRAME | K→S | `u32 BE frame number`, then a baseline JPEG |
 | 11 | ACK | S→K | `{"n","ok","rx":ms,"dec":ms,"err"?}` |
 | 12 | SET | K→S | `{"rot"?,"id"?,"tz"?,"lang"?,"idle"?,"bright"?,"dim"?}`; answered with STATE |
-| 13 | STATE | S→K | `{"uid","id","model","w","h","rot","fw","max","last","up","heap","rssi","ip","part","resend"?,"bright"?,"dim"?,"tempC"?,"heapMin"?,"heapLargest"?}` |
+| 13 | STATE | S→K | `{"uid","id","model","w","h","rot","fw","max","last","up","heap","rssi","ip","part","resend"?,"bright"?,"dim"?,"tempC"?,"heapMin"?,"heapLargest"?,"patch"?}` |
 | 14 | LED | K→S | `{"rgb":"rrggbb","blink":ms}` (`000000` = off) |
 | 15/16 | PING/PONG | both | `{}` |
 | 17 | UNPAIR | K→S | `{}`; the screen forgets the key, answers UNPAIR and closes |
@@ -190,7 +190,7 @@ but what changed: a clock ticking on a 1920×462 page is a 144×64 piece of
 ~2.5 KB instead of a ~66 KB frame, and the screen decodes only that. Kiosko
 speaks it since 0.2.22; screens that don't say `patch` get `FRAME`s as
 before, and a screen that says it gets nothing new from an older Kiosko.
-(The firmware in this repository doesn't say it yet; browser screens do.)
+The screen firmware says it from 0.1.5, and browser screens do too.
 
 What changed is found by comparing the pixels of each frame with the last
 one, in cells of 16×16 px (a JPEG's 4:2:0 block), grouped into a few
@@ -221,11 +221,30 @@ The screen keeps the picture and draws parts over it:
   newer one.
 - **RESET** comes with a whole frame (the first after a connection, an
   alert over an animation sent ahead): the steps still queued are dropped.
-- The **ACK** comes when the message is decoded and queued, not when its
-  last step is shown, so batches of an animation can go ahead.
-  `"ok":false` (a part it can't decode, parts for a picture it doesn't have):
-  Kiosko sends everything again after a RESET. A screen that lost its
-  picture (it drew over it, it was hidden) asks with `STATE resend:true`.
+- The **ACK** comes when the message is decoded and queued, or, on a
+  screen with no room to queue it, once its last step is shown. Kiosko keeps
+  one message in flight either way: with an early ACK, batches of an
+  animation can go ahead.
+  `"ok":false` (a part it can't decode, parts for a picture it doesn't have,
+  a picture of another size than the screen's for its rotation): Kiosko
+  sends everything again after a RESET. A screen that lost its picture (it
+  drew over it, it was hidden) asks with `STATE resend:true`.
+
+On the ESP32 (firmware 0.1.5) there is no room for a second message nor
+for decoded pixels, so:
+
+- The steps wait in the receive buffer, still encoded, and the ACK goes
+  once the last one is shown (at most a few seconds: Kiosko sends steps up
+  to 2 s ahead). Meanwhile the screen answers `TIME`, `PING`, `SET` and
+  `LED` at once; anything else waits for the ACK.
+- Each part is decoded straight to the glass at its place, turned with the
+  rest by the panel. A step's parts go one after another, each as it is
+  decoded.
+- An `at` more than 5 s after the message came is taken as "at once": a
+  clock Kiosko misjudged doesn't hold the screen.
+- While the screen shows a page of its own (a pairing code, the BOOT hint),
+  frames and parts are taken (`"ok":true`) but not drawn; when the page
+  goes, it asks for the picture with `STATE resend:true`.
 
 What Kiosko keeps ([frame-log.ts](../packages/core/src/frame-log.ts)): every
 part given to the screen, newest last, minus those covered later. So:
@@ -348,7 +367,8 @@ The screen is not always there: unplugged, off the Wi-Fi, rebooting.
 - If the screen's rotation changed while it was away, Kiosko's own wins.
   Without Kiosko, the screen keeps the last one it was given.
 - When the screen draws over Kiosko's frame (a pairing window, a BOOT hint),
-  it asks for the frame again (`STATE resend:true`).
+  it asks for the frame again (`STATE resend:true`). A screen that takes
+  parts gets the picture rebuilt, after a RESET.
 
 ## Orientation
 

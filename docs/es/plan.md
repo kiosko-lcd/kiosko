@@ -1333,9 +1333,18 @@ Lo que cambia en el camino:
       todas las pantallas en el reloj de Kiosko) y animaciones enviadas por
       adelantado con su marca de tiempo; al reconectar, la imagen se
       reconstruye con lo guardado. Ya lo usan las pantallas de navegador (un
-      reloj con segundos pasa de ~29 KB a ~2 KB por segundo). Falta el
-      firmware: decodificar un trozo en su sitio, contestar `TIME` y
-      anunciar `patch` (docs/remote-screen.md, «Frames in parts»).
+      reloj con segundos pasa de ~29 KB a ~2 KB por segundo). *Hecho en el
+      firmware* (2026-12-01, `feat/fw-parts`, firmware 0.1.5): anuncia
+      `patch`, contesta `TIME` con su reloj (ms desde el arranque) y
+      decodifica cada trozo directamente en su sitio del cristal, girado con
+      el resto. Sin PSRAM no cabe un segundo mensaje: los pasos esperan su
+      hora en el búfer de recepción y el ACK sale cuando se ha mostrado el
+      último; mientras, contesta `TIME`, `PING`, `SET` y `LED`. Con una
+      página propia en pantalla (el código de emparejamiento, el aviso de
+      BOOT) toma los fotogramas sin pintarlos y, al quitarla, pide la imagen
+      otra vez; Kiosko ahora la reconstruye también en trozos. Falta probarlo
+      en la placa real: lo que tarda en decodificar un trozo y si dos
+      pantallas muestran una animación a la vez.
       Después: pintar por adelantado los cambios que se saben (el minuto, el
       turno de una pila) para mostrarlos a la vez en todas las pantallas.
     - *Modo cable*: el mismo protocolo por USB serie, sin Wi-Fi, para redes
