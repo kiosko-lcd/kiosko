@@ -202,7 +202,7 @@ test('a widget that fetches at its tile\'s size learns it from the screen, in it
     rt.start();
     try {
       await until(() => !!(rt.dataOf('w-tt/sized') as { size?: unknown } | undefined)?.size, 10_000, `${mode}: fetched at its size`);
-      assert.deepEqual((rt.dataOf('w-tt/sized') as { size: unknown }).size, { width: 64, height: 32, zoom: 1 });
+      assert.deepEqual((rt.dataOf('w-tt/sized') as { size: unknown }).size, { width: 64, height: 32, zoom: 1, dark: true });
       assert.equal(screenOf(rt, 's').thread.on, mode === 'always');
       await untilColor(rt, 's', [0, 255, 0], `${mode}: painted with it`);
     } finally {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createCanvas, type Canvas } from '@napi-rs/canvas';
-import { DEFAULT_THEME, definePlugin, defineWidget, t } from '@kiosko/sdk';
+import { DEFAULT_THEME, definePlugin, defineWidget, t, themeById } from '@kiosko/sdk';
 import { MIN_LINE_PX, chromeMetrics, composePage, composeWidget, rotateCanvas, tileBoxes } from './compositor.ts';
 import type { Page } from './config/model.ts';
 import type { TurnMemos } from './layout/stack.ts';
@@ -575,9 +575,12 @@ test('widgets that fetch at their tile\'s size are told the box each gets, shown
   const p = page([{ id: 'a', x: 0, y: 0, w: 2, h: 2, rotateMs: 10_000, chrome: 'auto', widgets: [W('1', 'g/pic'), { ...W('2', 'g/pic'), zoom: 2 }, W('3', 'g/plain')] }]);
   const res = composePage({ cfg, screen, page: p, theme: DEFAULT_THEME, registry: r, now: 0, working: true, dataOf: () => undefined, sourcesOf: () => ({}) });
   assert.deepEqual(res.tiles[0]!.sizes, [
-    { id: '1', width: 200, height: 200, zoom: 1 },
-    { id: '2', width: 100, height: 100, zoom: 2 },
+    { id: '1', width: 200, height: 200, zoom: 1, dark: true },
+    { id: '2', width: 100, height: 100, zoom: 2, dark: true },
   ]);
+  // On a light theme (paper), the same boxes, light.
+  const paper = composePage({ cfg, screen, page: p, theme: themeById('paper'), registry: r, now: 0, working: true, dataOf: () => undefined, sourcesOf: () => ({}) });
+  assert.deepEqual(paper.tiles[0]!.sizes!.map((s) => s.dark), [false, false]);
   // Without such widgets, nothing.
   const plain = composePage({ cfg, screen, page: page([{ id: 'b', x: 0, y: 0, w: 1, h: 1, rotateMs: 0, chrome: 'auto', widgets: [W('3', 'g/plain')] }]), theme: DEFAULT_THEME, registry: r, now: 0, working: true, dataOf: () => undefined, sourcesOf: () => ({}) });
   assert.equal(plain.tiles[0]!.sizes, undefined);

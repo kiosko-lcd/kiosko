@@ -330,8 +330,8 @@ test('a fetchSize widget fetches at its tile\'s size, once per size, and again w
   await run();
   assert.deepEqual(asked, [null]);
   // In tiles of two sizes: one fetch each, with its own.
-  const big = { width: 400, height: 200, zoom: 1 };
-  const small = { width: 160, height: 90, zoom: 2 };
+  const big = { width: 400, height: 200, zoom: 1, dark: true };
+  const small = { width: 160, height: 90, zoom: 2, dark: true };
   assert.equal(host.setSizes([{ id: 'a', ...big }, { id: 'b', ...small }]), true);
   await run();
   assert.deepEqual((asked.slice(1) as unknown as (typeof big)[]).sort((x, y) => x.width - y.width), [small, big]);
@@ -342,12 +342,18 @@ test('a fetchSize widget fetches at its tile\'s size, once per size, and again w
   await run();
   assert.equal(asked.length, 3);
   // A new layout: it keeps showing what it had until the fetch at the new size comes.
-  const wider = { width: 600, height: 200, zoom: 1 };
+  const wider = { width: 600, height: 200, zoom: 1, dark: true };
   assert.equal(host.setSizes([{ id: 'a', ...wider }]), true);
   host.retain([{ inst: a, def }, { inst: b, def }]);
   assert.deepEqual(host.data('a'), { size: big });
   await run();
   assert.deepEqual(host.data('a'), { size: wider });
   assert.equal(asked.length, 4);
+  // The screen's theme turns light (by the time of day): a new fetch, in that look.
+  const light = { ...wider, dark: false };
+  assert.equal(host.setSizes([{ id: 'a', ...light }]), true);
+  await run();
+  assert.deepEqual(host.data('a'), { size: light });
+  assert.equal(asked.length, 5);
   host.stop();
 });

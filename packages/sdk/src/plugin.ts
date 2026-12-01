@@ -147,18 +147,22 @@ export interface FetchContext<O> extends BaseContext {
   /**
    * With `fetchSize`: the size of the box `render` will get (`ctx.box`), and
    * its `zoom`: the box is painted that many times bigger, so a picture
-   * `width * zoom` × `height * zoom` pixels fills it sharp. Missing until a
+   * `width * zoom` × `height * zoom` pixels fills it sharp. And whether the
+   * screen's theme is `dark` now, for a picture to match it. Missing until a
    * screen has laid the tile out (the first fetch may come without it), and
-   * in Kiosko before 0.2.21: have a size of your own to fall back on.
+   * in Kiosko before 0.2.21: have a size and a look of your own to fall
+   * back on.
    */
   size?: FetchSize;
 }
 
-/** The tile a `fetchSize` widget is shown in (see `FetchContext.size`). */
+/** The tile a `fetchSize` widget is shown in, as its screen lays it out and paints it now (see `FetchContext.size`). */
 export interface FetchSize {
   width: number;
   height: number;
   zoom: number;
+  /** The screen's theme is dark (its background is: `isDarkTheme`). It changes with the theme, the time-of-day ones too. */
+  dark: boolean;
 }
 
 export interface StateContext<O, D> {
@@ -353,10 +357,12 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
   /** Own data, per instance. Runs in Node, never blocks the panel. */
   fetch?: (ctx: FetchContext<Infer<OF>>) => Promise<D>;
   /**
-   * `fetch` gets the size of the tile the widget is shown in (`ctx.size`)
-   * and runs again when it changes: for data made at a size, like a picture
-   * a server renders. The same widget with the same options in tiles of
-   * different sizes fetches once per size.
+   * `fetch` gets the size of the tile the widget is shown in, and whether
+   * its screen's theme is dark (`ctx.size`), and runs again when either
+   * changes: for data made elsewhere at a size and in a look, like a
+   * picture a server renders. The same widget with the same options in
+   * tiles of different sizes, or on screens of different themes, fetches
+   * once for each.
    */
   fetchSize?: boolean;
   /** How often `fetch` runs. Default: 10 minutes. The user can override it. */
