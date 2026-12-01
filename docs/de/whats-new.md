@@ -13,6 +13,17 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.21: deine Metriken auf dem Panel
+
+- **Neues Plugin, metrics**: Prometheus, Alertmanager und Grafana. Eine
+  PromQL-Abfrage als große Zahl, Diagramm oder Ampel; die aktiven Alarme,
+  die kritischen im Vollbild; und Grafana-Panels, von Grafana selbst in der
+  genauen Größe ihrer Kachel gezeichnet. Installieren mit `kiosko plugins
+  add metrics`.
+- **Für Plugin-Autoren**: `fetchSize` teilt dem `fetch` eines Widgets die
+  Größe seiner Kachel mit, für Bilder, die anderswo in einer Größe
+  entstehen.
+
 ## 0.2.20: auf einem Mac ausprobiert
 
 - **Kiosko unter macOS, echt ausprobiert** auf einem Mac mit Apple Silicon

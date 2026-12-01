@@ -15,6 +15,30 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.21] - 2026-12-01
+
+### Added
+
+- **A widget can fetch at its tile's size** (SDK, `fetchSize`). Its
+  `fetch` gets `ctx.size`: the box `render` will get and its zoom, as the
+  screen laid the tile out (from a screen's thread too, and in an isolated
+  plugin's process). A new size (the tile resized, its zoom or the
+  screen's text size changed) is a new fetch, showing the old data
+  meanwhile; the same widget in tiles of two sizes fetches once for each.
+  For data made at a size elsewhere, like a picture a server renders: the
+  Grafana panel of `metrics` uses it. See `fetchSize` in
+  [Writing plugins](docs/plugins.md) (#117).
+
+### Plugin releases
+
+- **metrics 0.1.0** (new): Prometheus, Alertmanager and Grafana on the
+  panel. Any PromQL query as a big number with its last hour, a chart or
+  traffic lights with thresholds (also VictoriaMetrics, Thanos and Mimir,
+  several servers at once); the alerts firing, the critical ones full
+  screen, and a dismissed one stays dismissed; Grafana panels as Grafana
+  draws them, at the tile's own size and zoom (with Kiosko 0.2.21; 480 ×
+  300 before). Install it with `kiosko plugins add metrics`.
+
 ## [0.2.20] - 2026-11-30
 
 Tried on a real Mac (Apple Silicon, macOS 26) with a Thermalright USB
@@ -454,6 +478,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.21]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.20...v0.2.21
 [0.2.20]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.19...v0.2.20
 [0.2.19]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.18...v0.2.19
 [0.2.18]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.17...v0.2.18
