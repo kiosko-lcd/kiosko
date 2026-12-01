@@ -21,13 +21,13 @@ export default {
     {
       id: 'tile',
       name: 'Tile',
-      async fetch({ options, now }) {
+      async fetch({ options, now, size }) {
         if (options.crash) process.exit(3);
         if (options.hog) {
           const keep = [];
           for (;;) keep.push(Buffer.alloc(16 * 1024 * 1024, 1));
         }
-        return { n: options.n ?? 1, now, pic: options.withPicture ? undefined : null };
+        return { n: options.n ?? 1, now, pic: options.withPicture ? undefined : null, ...(size ? { size } : {}) };
       },
       visible: ({ data }) => (data?.n ?? 1) > 0,
       empty: ({ data }) => data?.n === 0,

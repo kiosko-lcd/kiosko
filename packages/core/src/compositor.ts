@@ -102,6 +102,16 @@ export interface TileResult {
    * px) and got it raised to `legibleCjkPx`: its tile may want more room.
    */
   cjkEnlarged?: number;
+  /** The widgets of the tile that fetch at its size (`fetchSize`), shown or waiting their turn: the box each gets. */
+  sizes?: TileSize[];
+}
+
+/** The box a widget instance gets in its tile (widget pixels, rounded) and its zoom: what its `fetch` is told with `fetchSize`. */
+export interface TileSize {
+  id: string;
+  width: number;
+  height: number;
+  zoom: number;
 }
 
 export interface ComposeResult {
@@ -276,8 +286,14 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
     .filter((w) => !w.disabled && whenMatches(w.when, working))
     .map((w) => resolve(input, w))
     .filter((r): r is Resolved => !!r);
+  // A widget that fetches at its tile's size learns it here, before its turn: its data can be ready when it comes.
+  for (const c of candidates) {
+    if (!c.def.fetchSize) continue;
+    const { box, zoom } = tileBoxes(theme, input.screen.height, c.inst, rect, tile.chrome === 'auto' ? (c.def.chrome ?? 'card') : tile.chrome, input.screen.textScale);
+    (out.sizes ??= []).push({ id: c.inst.id, width: Math.round(box.w), height: Math.round(box.h), zoom });
+  }
   // Only the state hooks of the others run (`visible`, `empty`, `urgent`): a widget whose turn it isn't is never painted.
-  const entries = candidates.map((r) => ({ id: r.inst.id, ...tileState(r.def, r.inst, stateCtx(r, now, working, input.cfg), { loading: loadingOf(r), failing: !!input.failedOf?.(r.inst, r.def.sources) }) }));
+  const entries =candidates.map((r) => ({ id: r.inst.id, ...tileState(r.def, r.inst, stateCtx(r, now, working, input.cfg), { loading: loadingOf(r), failing: !!input.failedOf?.(r.inst, r.def.sources) }) }));
   const forced = input.forceShown?.[tile.id];
   let shownId: string | null;
   if (forced && candidates.some((c) => c.inst.id === forced)) shownId = forced;

@@ -292,3 +292,62 @@ test('failed: a fetch or read that fails is told once, and again when it recover
   host.stop();
   hub.stop();
 });
+
+test('a fetchSize widget fetches at its tile\'s size, once per size, and again when the layout changes it', async () => {
+  const asked: unknown[] = [];
+  const r = new Registry();
+  r.add(
+    definePlugin({
+      id: 'g',
+      name: 'G',
+      version: '1',
+      widgets: [
+        defineWidget({
+          id: 'pic',
+          name: 'Pic',
+          fetchSize: true,
+          intervalMs: 60_000,
+          fetch: async (ctx) => {
+            asked.push(ctx.size ?? null);
+            return { size: ctx.size ?? null };
+          },
+          render: () => undefined,
+        }),
+      ],
+    }),
+  );
+  const hub = new SourceHub(r, quiet, () => undefined);
+  const host = new FetchHost(hub, quiet, () => undefined);
+  const def = r.widget('g/pic')!;
+  const a = { id: 'a', type: 'g/pic', options: {} };
+  const b = { id: 'b', type: 'g/pic', options: {} };
+  const run = async () => {
+    host.retain([{ inst: a, def }, { inst: b, def }]);
+    host.tick(normalize({}), Date.now());
+    await flush();
+  };
+  // Before a screen has laid them out: one fetch for both, with no size.
+  await run();
+  assert.deepEqual(asked, [null]);
+  // In tiles of two sizes: one fetch each, with its own.
+  const big = { width: 400, height: 200, zoom: 1 };
+  const small = { width: 160, height: 90, zoom: 2 };
+  assert.equal(host.setSizes([{ id: 'a', ...big }, { id: 'b', ...small }]), true);
+  await run();
+  assert.deepEqual((asked.slice(1) as unknown as (typeof big)[]).sort((x, y) => x.width - y.width), [small, big]);
+  assert.deepEqual(host.data('a'), { size: big });
+  assert.deepEqual(host.data('b'), { size: small });
+  // The same sizes again: nothing new to fetch.
+  assert.equal(host.setSizes([{ id: 'a', ...big }]), false);
+  await run();
+  assert.equal(asked.length, 3);
+  // A new layout: it keeps showing what it had until the fetch at the new size comes.
+  const wider = { width: 600, height: 200, zoom: 1 };
+  assert.equal(host.setSizes([{ id: 'a', ...wider }]), true);
+  host.retain([{ inst: a, def }, { inst: b, def }]);
+  assert.deepEqual(host.data('a'), { size: big });
+  await run();
+  assert.deepEqual(host.data('a'), { size: wider });
+  assert.equal(asked.length, 4);
+  host.stop();
+});

@@ -557,3 +557,28 @@ test('a page painted on a canvas used before, and tiles repainted on their old c
   const small = createCanvas(10, 10);
   assert.notEqual(paint({}, { into: small }).canvas, small);
 });
+
+test('widgets that fetch at their tile\'s size are told the box each gets, shown or waiting their turn', () => {
+  const r = new Registry();
+  r.add(
+    definePlugin({
+      id: 'g',
+      name: 'G',
+      version: '1',
+      widgets: [
+        defineWidget({ id: 'pic', name: 'Pic', chrome: 'bare', fetchSize: true, fetch: async () => ({}), render: () => undefined }),
+        defineWidget({ id: 'plain', name: 'Plain', render: () => undefined }),
+      ],
+    }),
+  );
+  // A 2×2 tile of the 4×2 grid on 400×200: 200×200, edge to edge (bare). The zoomed one gets half the box, painted twice as big.
+  const p = page([{ id: 'a', x: 0, y: 0, w: 2, h: 2, rotateMs: 10_000, chrome: 'auto', widgets: [W('1', 'g/pic'), { ...W('2', 'g/pic'), zoom: 2 }, W('3', 'g/plain')] }]);
+  const res = composePage({ cfg, screen, page: p, theme: DEFAULT_THEME, registry: r, now: 0, working: true, dataOf: () => undefined, sourcesOf: () => ({}) });
+  assert.deepEqual(res.tiles[0]!.sizes, [
+    { id: '1', width: 200, height: 200, zoom: 1 },
+    { id: '2', width: 100, height: 100, zoom: 2 },
+  ]);
+  // Without such widgets, nothing.
+  const plain = composePage({ cfg, screen, page: page([{ id: 'b', x: 0, y: 0, w: 1, h: 1, rotateMs: 0, chrome: 'auto', widgets: [W('3', 'g/plain')] }]), theme: DEFAULT_THEME, registry: r, now: 0, working: true, dataOf: () => undefined, sourcesOf: () => ({}) });
+  assert.equal(plain.tiles[0]!.sizes, undefined);
+});

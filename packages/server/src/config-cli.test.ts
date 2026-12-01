@@ -72,6 +72,7 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'system/health': { 'mounts[]': 'path' },
   'system/vitals': { diskPath: 'path' },
   'usage/ccusage': { bin: 'exec' },
+  'usage/agents': { bin: 'exec' },
   'calendar/events': { 'urls[]': 'network' },
   'news/deck': { 'feeds[].url': 'network' },
   'mirror/tasks': { file: 'path', bin: 'exec' },

@@ -216,7 +216,7 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
       ...(wd.hooks.fetch
         ? {
             fetch: async (ctx) => {
-              const r = await withData(caller, 'fetch', (byValue) => ({ type, options: ctx.options as Record<string, unknown>, sources: wires(ctx.sources, byValue), timeoutMs: ctx.timeoutMs, now: ctx.now }), { signal: ctx.signal, timeoutMs: ctx.timeoutMs + 5_000 });
+              const r = await withData(caller, 'fetch', (byValue) => ({ type, options: ctx.options as Record<string, unknown>, sources: wires(ctx.sources, byValue), timeoutMs: ctx.timeoutMs, now: ctx.now, ...(ctx.size ? { size: ctx.size } : {}) }), { signal: ctx.signal, timeoutMs: ctx.timeoutMs + 5_000 });
               const data = take(r.value, r.ref);
               if (r.intervalMs !== undefined && data !== null && typeof data === 'object') intervals.set(data, r.intervalMs);
               return data;

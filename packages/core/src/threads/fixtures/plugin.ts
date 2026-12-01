@@ -50,6 +50,19 @@ export default definePlugin({
         g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);
       },
     }),
+    // Fetches at its tile's size, which only the screen (maybe in its thread) knows.
+    defineWidget({
+      id: 'sized',
+      name: 'Sized',
+      chrome: 'bare',
+      fetchSize: true,
+      intervalMs: 3_600_000,
+      fetch: async (ctx) => ({ size: ctx.size ?? null }),
+      render: (g, ctx) => {
+        g.fillStyle = (ctx.data as { size?: unknown } | undefined)?.size ? '#00ff00' : '#000000';
+        g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);
+      },
+    }),
     defineWidget({
       id: 'tinted',
       name: 'Tinted',

@@ -22,6 +22,7 @@ import type { LogFn } from '../env.ts';
 import type { ScreenFrameStats } from '../frame-stats.ts';
 import type { Registry } from '../registry.ts';
 import type { FrameInfo, Runner } from '../screen-runner.ts';
+import type { TileSize } from '../compositor.ts';
 import { Unclonable, pack } from './clone.ts';
 import { isolatedRef } from '../isolation/stub.ts';
 import type { FromThread, ThreadInit, ThreadState, ToThread } from './protocol.ts';
@@ -58,6 +59,7 @@ export interface ThreadOwner {
   /** The source keys a widget with `profile` reads. */
   sourceKeys(types: readonly string[] | undefined, profile?: string | null): string[];
   paintTime(instance: string, type: string, ms: number, now: number): void;
+  tileSizes?(sizes: TileSize[]): void;
   frame(info: FrameInfo): void;
   pageChanged(): void;
   openDevice(screen: Screen, log: (m: string) => void): Device;
@@ -231,6 +233,9 @@ export class ThreadRunner implements Runner {
         return;
       case 'paintTime':
         this.owner.paintTime(m.instance, m.type, m.ms, m.now);
+        return;
+      case 'tileSizes':
+        this.owner.tileSizes?.(m.sizes);
         return;
       case 'frame': {
         const info: FrameInfo = { ...m.info, image: () => this.image() };

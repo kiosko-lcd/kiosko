@@ -5,7 +5,7 @@
  * Dates travel as they are). Data goes packed as for a screen's thread
  * (threads/clone.ts): pictures as bytes, made again on the other side.
  */
-import type { Alert, Choice, Localized, Permissions, PluginDefinition, Redraw, Theme, Workday, Location } from '@kiosko/sdk';
+import type { Alert, Choice, FetchSize, Localized, Permissions, PluginDefinition, Redraw, Theme, Workday, Location } from '@kiosko/sdk';
 
 /** A value on the wire: the same object as one the process returned before (`ref`), or the value itself, packed. */
 export type Wire = { ref: number } | { value: unknown };
@@ -116,7 +116,7 @@ export interface Picture {
 
 /** The requests and their answers. */
 export interface Calls {
-  fetch: { args: { type: string; options: Record<string, unknown>; sources: Record<string, Wire>; timeoutMs: number; now: number }; result: { ref: number; value: unknown; intervalMs?: number } };
+  fetch: { args: { type: string; options: Record<string, unknown>; sources: Record<string, Wire>; timeoutMs: number; now: number; size?: FetchSize }; result: { ref: number; value: unknown; intervalMs?: number } };
   /** `sources`: what it reads of other sources (`SourceDefinition.sources`), when it reads any. */
   read: { args: { type: string; options: Record<string, unknown>; profile?: string; intervalMs: number; timeoutMs: number; now: number; sources?: Record<string, Wire> }; result: { ref: number; value: unknown } };
   watch: { args: { watch: number; type: string; options: Record<string, unknown>; profile?: string; intervalMs: number; timeoutMs: number; sources?: Record<string, Wire> }; result: true };
