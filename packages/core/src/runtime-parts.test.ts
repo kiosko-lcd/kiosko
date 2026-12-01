@@ -431,3 +431,58 @@ test('sync: off, each Kiosko on its own as before: its own numbers, now when ask
   const lead = p.updates[first]!.at! - p.sentAt[first]!;
   assert.ok(lead >= 200 && lead < 400, `the first frame a little after it was sent (${lead} ms), as before`);
 });
+
+test('parts: after an animation, the next change is a part, not a whole frame (its frames do not count against the budget)', async (t) => {
+  let played = 0;
+  let version = 0;
+  const reg = new Registry();
+  reg.add(
+    definePlugin({
+      id: 't',
+      name: 'T',
+      version: '1',
+      widgets: [
+        defineWidget({
+          id: 'anim',
+          name: 'Anim',
+          chrome: 'bare',
+          fetch: async () => ({ v: ++version }),
+          intervalMs: 3_600_000,
+          render: (g, ctx) => {
+            g.fillStyle = '#000';
+            g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);
+            // A thin sweeping bar: small parts each, but more than two whole (mostly black) frames all together.
+            g.fillStyle = '#0f0';
+            g.fillRect(ctx.box.x, ctx.box.y, ctx.box.w * (ctx.anim?.t ?? 0), 8);
+            // What the data says, in a corner.
+            g.fillStyle = `hsl(${((ctx.data as { v?: number } | undefined)?.v ?? 0) * 90}, 80%, 50%)`;
+            g.fillRect(ctx.box.x, ctx.box.y + ctx.box.h - 16, 16, 16);
+          },
+          animationGap: { minMs: 0, maxMs: 0 },
+          animation: ({ trigger }) => (trigger === 'idle' && !played++ ? { id: 'sweep', frames: 24, fps: 30 } : null),
+        }),
+      ],
+    }),
+  );
+  const cfg = normalize({
+    threads: 'never',
+    screens: [{ id: 's', name: 's', width: 160, height: 80, maxFps: 30, pixelShift: { enabled: false }, device: { driver: 'virtual' }, pages: [{ id: 'p', name: 'p', grid: { cols: 1, rows: 1, gap: 0, padding: 0 }, tiles: [{ id: 'tile', x: 0, y: 0, w: 1, h: 1, chrome: 'bare', widgets: [{ id: 'w', type: 't/anim', options: {} }] }] }] }],
+  });
+  const rt = new PanelRuntime(reg, cfg);
+  rt.rnd = () => 0;
+  rt.panel.clock = true;
+  rt.start();
+  t.after(() => rt.stop());
+  const p = rt.panel;
+  await until(() => played > 0 && p.updates.filter((u) => u.at !== undefined).length >= 5 && rt.status().screens[0]!.animation === null, 8000, 'the animation played');
+  await sleep(300);
+  const n = p.updates.length;
+  // New data: the corner changes.
+  rt.refreshWidget('w');
+  await until(() => p.updates.length > n, 8000, 'the change went');
+  // From the last frame of the animation on: back to the still page, then the new data, all in parts.
+  const last = p.updates.map((u) => u.at !== undefined).lastIndexOf(true);
+  const after = p.updates.slice(last + 1);
+  assert.ok(after.length >= 2);
+  assert.ok(after.every((u) => !isFull(u)), `parts, not a whole frame again (${after.map((u) => (isFull(u) ? 'whole' : 'part')).join(', ')})`);
+});
