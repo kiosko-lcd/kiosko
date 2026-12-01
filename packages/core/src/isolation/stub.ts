@@ -12,7 +12,10 @@
  *
  * - `visible`, `empty`, `urgent`, `idle`, `redraw`, `alerts`, a source's
  *   `alerts` and `choices`, an interlude's `skip`: one request answers them
- *   all; until it is answered, the defaults (shown, not empty…).
+ *   all; until it is answered, the defaults (shown, not empty…). Alerts
+ *   instead keep the last ones answered for that widget or source: with
+ *   none for a moment, Kiosko would take an alert for gone and forget it
+ *   was seen.
  * - `render`: the process paints the widget at the tile's size, on a canvas
  *   of its own, and sends its pixels (as a screen's thread sends frames);
  *   here they are drawn into the tile. Until they come, the tile shows the
@@ -87,9 +90,16 @@ async function withData<K extends Op>(caller: Caller, op: K, make: (byValue: boo
   }
 }
 
-/** Answers kept by key, asked again in the background once older than `ttl`. */
+/**
+ * Answers kept by key, asked again in the background once older than `ttl`.
+ * A `slot` groups the keys of one thing whose data changes (a source with
+ * its options, a widget with its options): `latest(slot)` is its newest
+ * answer, for the while new data waits for its own.
+ */
 class Answers<T> {
   private readonly map = new Map<string, { value?: T; at: number; asking: boolean }>();
+  private readonly latestBySlot = new Map<string, { value: T; asked: number }>();
+  private asked = 0;
   private readonly ttl: number;
   private readonly max: number;
   constructor(ttl = ANSWER_TTL_MS, max = 512) {
@@ -98,7 +108,7 @@ class Answers<T> {
   }
 
   /** What was answered for `key` (maybe old), asking for it when it is missing or old. */
-  get(key: string, ask: () => Promise<T>, onAnswer?: () => void): T | undefined {
+  get(key: string, ask: () => Promise<T>, onAnswer?: () => void, slot?: string): T | undefined {
     let e = this.map.get(key);
     const now = Date.now();
     if (!e) {
@@ -109,11 +119,18 @@ class Answers<T> {
     if (!e.asking && now - e.at >= this.ttl) {
       e.asking = true;
       const entry = e;
+      const asked = ++this.asked;
       ask().then(
         (v) => {
           entry.value = v;
           entry.at = Date.now();
           entry.asking = false;
+          // An answer for older data that comes late doesn't replace a newer one.
+          if (slot !== undefined && asked > (this.latestBySlot.get(slot)?.asked ?? 0)) {
+            this.latestBySlot.delete(slot);
+            this.latestBySlot.set(slot, { value: v, asked });
+            while (this.latestBySlot.size > this.max) this.latestBySlot.delete(this.latestBySlot.keys().next().value!);
+          }
           onAnswer?.();
         },
         () => {
@@ -130,6 +147,12 @@ class Answers<T> {
     return this.map.get(key)?.value !== undefined;
   }
 
+  /** The newest answer of any key of `slot`. */
+  latest(slot: string): T | undefined {
+    return this.latestBySlot.get(slot)?.value;
+  }
+
+  /** Everything is asked again; the newest answer of each slot stays as a stand-in until then. */
   clear(): void {
     this.map.clear();
   }
@@ -176,9 +199,13 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
     let look = '';
     const stateKey = (st: { options: unknown; data: unknown; sources: Record<string, unknown>; working: boolean }) => `${JSON.stringify(st.options)}|${idOf(st.data)}|${sourcesKey(st.sources)}|${st.working}`;
     type St = { options: any; data: unknown; sources: Record<string, unknown>; now: number; working: boolean; workday: import('@kiosko/sdk').Workday; location?: import('@kiosko/sdk').Location | undefined };
+    const slotOf = (st: St) => `${type}|${JSON.stringify(st.options)}`;
     const stateOf = (st: St): StateAnswer | undefined =>
-      states.get(`${type}|${stateKey(st)}`, () =>
-        withData(caller, 'state', (byValue) => ({ type, options: st.options as Record<string, unknown>, data: wire(st.data, byValue), sources: wires(st.sources, byValue), now: st.now, working: st.working, workday: st.workday, ...(st.location ? { location: st.location } : {}) })),
+      states.get(
+        `${type}|${stateKey(st)}`,
+        () => withData(caller, 'state', (byValue) => ({ type, options: st.options as Record<string, unknown>, data: wire(st.data, byValue), sources: wires(st.sources, byValue), now: st.now, working: st.working, workday: st.workday, ...(st.location ? { location: st.location } : {}) })),
+        undefined,
+        slotOf(st),
       );
     const realRedraw = (st: St): Redraw => (wd.hooks.redraw ? (stateOf(st)?.redraw ?? 'never') : (wd.redraw ?? 'never'));
     const def: WidgetDefinition<any, any> = {
@@ -201,7 +228,8 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
       empty: wd.hooks.empty ? (st) => stateOf(st)?.empty ?? false : undefined,
       urgent: wd.hooks.urgent ? (st) => stateOf(st)?.urgent ?? false : undefined,
       idle: wd.hooks.idle ? (st) => stateOf(st)?.idle ?? false : undefined,
-      alerts: wd.hooks.alerts ? (st) => (stateOf(st)?.alerts ?? []) as Alert[] : undefined,
+      // New data's alerts, until they come, are the last ones: none for a moment would lose what was seen.
+      alerts: wd.hooks.alerts ? (st) => ((stateOf(st) ?? states.latest(slotOf(st)))?.alerts ?? []) as Alert[] : undefined,
       // While its picture for this state hasn't come, painted again soon.
       // `look`: the theme and language of the last paint. A state painted in another theme (a switch by the
       // time of day) waits for its picture again, so even a widget that never redraws gets the new one.
@@ -326,8 +354,12 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
             };
           }
         : undefined,
+      // Each read is new data: until its alerts come, the last read's (none for a moment would lose what was seen).
       alerts: sd.hooks.alerts
-        ? ({ data, options, now }) => (misc.get(`alerts|${type}|${JSON.stringify(options)}|${idOf(data)}`, () => withData(caller, 'sourceAlerts', (byValue) => ({ type, options: options as Record<string, unknown>, data: wire(data, byValue), now }))) ?? []) as Alert[]
+        ? ({ data, options, now }) => {
+            const slot = `alerts|${type}|${JSON.stringify(options)}`;
+            return (misc.get(`${slot}|${idOf(data)}`, () => withData(caller, 'sourceAlerts', (byValue) => ({ type, options: options as Record<string, unknown>, data: wire(data, byValue), now })), undefined, slot) ?? misc.latest(slot) ?? []) as Alert[];
+          }
         : undefined,
       choices: sd.choices.length
         ? Object.fromEntries(sd.choices.map((list) => [list, (data: unknown, ctx: { locale: string }) => (misc.get(`choices|${type}|${list}|${idOf(data)}|${ctx.locale}`, () => withData(caller, 'choices', (byValue) => ({ type, list, data: wire(data, byValue), locale: ctx.locale }))) ?? []) as Choice[]]))
