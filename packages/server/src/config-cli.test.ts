@@ -100,6 +100,9 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'ntfy/messages': { url: 'network' },
   'share/ntfy': { url: 'network' },
   'board/board': { githubHost: 'network', ghBin: 'exec', gitlabHost: 'network', glabBin: 'exec' },
+  'metrics/prometheus': { url: 'network' },
+  'metrics/alertmanager': { url: 'network' },
+  'metrics/grafana': { url: 'network' },
 };
 
 test('the plugins mark every option that runs programs, contacts hosts or reads paths', () => {
