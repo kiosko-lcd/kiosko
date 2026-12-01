@@ -5,7 +5,7 @@
  * The talking is client.ts; this draws, keeps the screen awake and follows
  * the window's size.
  */
-import { MAX_SIDE } from '@kiosko/core/viewer-kit';
+import { MAX_SIDE, type Patch } from '@kiosko/core/viewer-kit';
 import { ViewerClient, type ViewerState, type WsLike } from './client.ts';
 import { textsFor, viewerLang } from './texts.ts';
 
@@ -78,20 +78,113 @@ function fitCanvas(): void {
   }
 }
 
-let last: ImageBitmap | HTMLImageElement | null = null;
+/**
+ * The picture as Kiosko painted it, at its own size: a whole frame replaces
+ * it, parts are drawn over it. The screen canvas shows it scaled.
+ */
+const frame = el('canvas');
+const fg = frame.getContext('2d', { alpha: false })!;
+let last: HTMLCanvasElement | null = null;
 
 function redraw(): void {
   g.fillStyle = '#000';
   g.fillRect(0, 0, canvas.width, canvas.height);
   if (!last) return;
-  const iw = 'naturalWidth' in last ? last.naturalWidth : last.width;
-  const ih = 'naturalHeight' in last ? last.naturalHeight : last.height;
+  const iw = last.width;
+  const ih = last.height;
   if (!iw || !ih) return;
   // The whole picture, as big as it fits, centred.
   const k = Math.min(canvas.width / iw, canvas.height / ih);
   const w = Math.round(iw * k), h = Math.round(ih * k);
   g.imageSmoothingQuality = 'high';
   g.drawImage(last, Math.round((canvas.width - w) / 2), Math.round((canvas.height - h) / 2), w, h);
+}
+
+/** Draws a decoded picture at (x, y) of the frame; one covering it all may change its size. */
+function put(img: ImageBitmap | HTMLImageElement, x: number, y: number, width: number, height: number): boolean {
+  const iw = 'naturalWidth' in img ? img.naturalWidth : img.width;
+  const ih = 'naturalHeight' in img ? img.naturalHeight : img.height;
+  if (x === 0 && y === 0 && iw === width && ih === height) {
+    if (frame.width !== width || frame.height !== height) {
+      frame.width = width;
+      frame.height = height;
+    }
+  } else if (frame.width !== width || frame.height !== height || !last) return false;
+  fg.drawImage(img, x, y);
+  last = frame;
+  return true;
+}
+
+function release(img: ImageBitmap | HTMLImageElement): void {
+  if ('close' in img) img.close();
+}
+
+/** Steps of parts waiting for their time (PATCH), shown in order, each whole. */
+interface Step {
+  at: number;
+  width: number;
+  height: number;
+  parts: { x: number; y: number; img: ImageBitmap | HTMLImageElement }[];
+}
+const queue: Step[] = [];
+let queueTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearQueue(): void {
+  for (const s of queue.splice(0)) for (const p of s.parts) release(p.img);
+  if (queueTimer) clearTimeout(queueTimer);
+  queueTimer = null;
+}
+
+/** Shows the steps that are due; waits for the next one. */
+function runQueue(): void {
+  queueTimer = null;
+  let drew = false;
+  while (queue.length) {
+    const s = queue[0]!;
+    const wait = s.at ? s.at - performance.now() : 0;
+    if (wait > 1) {
+      queueTimer = setTimeout(runQueue, wait);
+      break;
+    }
+    queue.shift();
+    let ok = true;
+    for (const p of s.parts) {
+      ok = put(p.img, p.x, p.y, s.width, s.height) && ok;
+      release(p.img);
+    }
+    drew = true;
+    if (!ok) {
+      // Parts for a picture this viewer doesn't have (it was hidden, a step got lost): the whole picture again.
+      clearQueue();
+      client.wake();
+      break;
+    }
+  }
+  if (drew) {
+    redraw();
+    if (!hasFrame) {
+      hasFrame = true;
+      show(client.state);
+    }
+  }
+}
+
+async function onPatch(p: Patch, done: (ok: boolean, decodeMs?: number) => void): Promise<void> {
+  // Hidden: taken, not drawn; it asks for the picture again when back.
+  if (document.hidden) {
+    clearQueue();
+    return done(true);
+  }
+  const t0 = performance.now();
+  try {
+    const steps = await Promise.all(p.steps.map(async (s) => ({ at: s.at, width: p.width, height: p.height, parts: await Promise.all(s.parts.map(async (part) => ({ x: part.x, y: part.y, img: await decode(part.data) }))) })));
+    if (p.reset) clearQueue();
+    queue.push(...steps);
+    done(true, performance.now() - t0);
+    if (!queueTimer) runQueue();
+  } catch {
+    done(false);
+  }
 }
 
 async function decode(bytes: Uint8Array): Promise<ImageBitmap | HTMLImageElement> {
@@ -133,14 +226,20 @@ const client = new ViewerClient({
   id: deviceName(),
   size,
   onState: show,
+  onPatch: (p, done) => void onPatch(p, done),
+  now: () => performance.now(),
   onFrame: (_n, bytes, done) => {
     // Hidden (another tab, the tablet asleep): taken, not drawn; it asks for the picture again when back.
     if (document.hidden) return done(true);
     const t0 = performance.now();
     decode(bytes).then(
       (img) => {
-        if (last && 'close' in last) last.close();
-        last = img;
+        // A whole frame: what was queued in parts is older.
+        clearQueue();
+        const iw = 'naturalWidth' in img ? img.naturalWidth : img.width;
+        const ih = 'naturalHeight' in img ? img.naturalHeight : img.height;
+        put(img, 0, 0, iw, ih);
+        release(img);
         fitCanvas();
         redraw();
         if (!hasFrame) {
@@ -279,6 +378,7 @@ forgetBtn.addEventListener('click', () => {
   openMenu(false);
   hasFrame = false;
   last = null;
+  clearQueue();
   redraw();
   client.forget();
 });

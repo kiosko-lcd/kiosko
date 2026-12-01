@@ -16,6 +16,7 @@ import { legibleCjkPx, paintTurn, type Config, type Page, type Screen } from './
 import { choosePage, type ContextPick } from './context.ts';
 import type { TurnMemos } from './layout/stack.ts';
 import { builtinDefinition, encodeFor, type Device } from './devices.ts';
+import { planParts, type FramePart, type FrameUpdate } from './frame-parts.ts';
 import { BUILTIN_OUTPUT, outputFor, screenThemeAt, type OutputSpec } from './device-plugins.ts';
 import { ThemeClock } from './config/theme-schedule.ts';
 import { encodePng, pack, quantize, unpackToRgba, unwrapFrame, wrapFrame, type WireFrame } from './frame-adapt.ts';
@@ -146,6 +147,16 @@ function encode(c: Canvas, kind: 'png' | 'jpeg', quality: number, raster?: { ms:
   return p;
 }
 
+/**
+ * Animations on a screen whose clock Kiosko knows go ahead of time, each
+ * frame with the moment it is shown: this long after they are painted, so
+ * the first one is there in time.
+ */
+export const TIMELINE_LEAD_MS = 250;
+
+/** Parts since the last whole frame beyond this many whole frames' worth: a whole one again (what a returning screen is sent stays small). */
+const PARTS_PER_WHOLE = 2;
+
 /** Lowest JPEG quality `encodeFit` goes down to. */
 const MIN_FIT_QUALITY = 20;
 
@@ -263,6 +274,17 @@ export class ScreenRunner implements Runner {
    * neither encoded nor sent again. Only good while `last` is that frame.
    */
   private lastLook: { look: string; frame: Buffer } | null = null;
+  /**
+   * Frames in parts (`Device.parts`, frame-parts.ts): the pixels of the last
+   * frame given to the device, to tell what changed. Null: the next one goes
+   * whole.
+   */
+  private partsPrev: { pixels: Uint8ClampedArray; width: number; height: number } | null = null;
+  /** Whether the device took parts when last asked: a change starts again with a whole frame. */
+  private partsMode = false;
+  /** Bytes of parts since the last whole frame, and that frame's. */
+  private partsSince = 0;
+  private partsWhole = 0;
   lastInfo: FrameInfo | null = null;
   dirty = true;
   private nextAt = 0;
@@ -331,9 +353,112 @@ export class ScreenRunner implements Runner {
     this.rt = rt;
     this.deviceKey = JSON.stringify(screen.device);
     this.device = device ?? rt.openDevice(screen, (m) => rt.log(`screen:${screen.name}`, m));
+    this.adopt(this.device);
     this.spec = this.outputOf(screen);
     this.pinned = screen.pinnedPage ?? null;
     this.scheduler = new AnimationScheduler(() => rt.rnd(), (type, why) => rt.log(type, `animation ignored: ${why}`));
+  }
+
+  /** Paints for `d` from now on: it asks this runner for whole frames and says when it takes parts (see `DeviceOwner`). */
+  private adopt(d: Device): void {
+    d.owner = { fullWanted: () => this.requestFull(), modeChanged: () => this.modeChanged() };
+  }
+
+  /** The next frame goes whole, painted from the start: the screen came back, or lost what it had. */
+  requestFull(): void {
+    this.partsPrev = null;
+    this.last = null;
+    this.lastLook = null;
+    this.alertKey = null;
+    this.cardKey = null;
+    this.dirty = true;
+  }
+
+  /**
+   * What the device takes may have changed (a screen that speaks PATCH came
+   * or went): from parts to whole frames or back, the next frame is painted
+   * whole even if the page looks the same (the new screen has nothing yet).
+   */
+  modeChanged(): void {
+    const was = this.partsMode;
+    if (this.takesParts() !== was) this.requestFull();
+    else this.dirty = true;
+  }
+
+  /** Whether frames go in parts now (`Device.parts`); when that changes, the next one goes whole. */
+  private takesParts(): boolean {
+    const on = !this.spec.wrap && !!this.device.update && !!this.device.parts?.();
+    if (on !== this.partsMode) {
+      this.partsMode = on;
+      this.partsPrev = null;
+    }
+    return on;
+  }
+
+  /**
+   * What changed in `c` since the last frame given to the device, encoded:
+   * the changed rectangles, or the whole frame (the first, a new size, most
+   * of it changed, or the parts since the last whole one added up to a few
+   * whole frames). Null when nothing changed. The pixels are read before the
+   * first `await`, so calls made one after another compare in that order
+   * even while their encoding overlaps (the frames of an animation).
+   */
+  private async partsOf(c: Canvas, kind: 'png' | 'jpeg', quality: number, paintMs: number): Promise<FrameUpdate | null> {
+    const t0 = performance.now();
+    const { width, height } = c;
+    const pixels = c.getContext('2d').getImageData(0, 0, width, height).data;
+    const readMs = performance.now() - t0;
+    const plan = planParts(this.partsPrev, pixels, width, height);
+    this.partsPrev = { pixels, width, height };
+    if (!plan) return null;
+    const whole = plan.full || this.partsSince > this.partsWhole * PARTS_PER_WHOLE;
+    let parts: FramePart[];
+    if (whole) {
+      const raster = { ms: 0 };
+      const r = await encodeFit(c, kind, quality, this.screen.maxBytes, raster);
+      parts = [{ x: 0, y: 0, w: width, h: height, data: r.out }];
+      this.partsWhole = r.out.length;
+      this.partsSince = 0;
+    } else {
+      // Cut out now (drawn at once), encoded off the thread.
+      const cuts = plan.rects.map((r) => {
+        const sub = CANVAS.createCanvas(r.w, r.h);
+        sub.getContext('2d').drawImage(c, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+        return { r, sub };
+      });
+      parts = await Promise.all(cuts.map(async ({ r, sub }) => ({ ...r, data: await encode(sub, kind, quality) })));
+      this.partsSince += parts.reduce((n, p) => n + p.data.length, 0);
+    }
+    this.stats.painted(paintMs + readMs, performance.now() - t0 - readMs);
+    return { width, height, parts };
+  }
+
+  /** Hands parts (or a whole frame in parts' clothing) to the device and counts it. */
+  private async sendUpdate(u: FrameUpdate): Promise<void> {
+    // A new marker each time: "something went" for the `lastLook` shortcut.
+    this.last = Buffer.alloc(0);
+    await this.device.update!(u);
+    this.stats.sentAt(Date.now());
+  }
+
+  /**
+   * Sends what `c` shows: to a screen that takes parts, what changed since
+   * the last frame; to the rest, the whole frame within `maxBytes`, unless
+   * it is the one the panel has. False when nothing went.
+   */
+  private async emit(c: Canvas, kind: 'png' | 'jpeg', quality: number, paintMs: number, o: { at?: number; always?: boolean } = {}): Promise<boolean> {
+    if (this.takesParts()) {
+      const u = await this.partsOf(c, kind, quality, paintMs);
+      if (!u) return false;
+      await this.sendUpdate(o.at === undefined ? u : { ...u, at: o.at });
+      return true;
+    }
+    const out = await this.fit(c, kind, quality, this.screen, paintMs);
+    // An animation's frames go all (`always`): its pace is the panel's fps.
+    if (!o.always && this.last?.equals(out)) return false;
+    this.last = out;
+    await this.send(out);
+    return true;
   }
 
   /** Encodes a frame within the screen's `maxBytes`, saying so in the log (at most every 10 min) when it had to shrink it. */
@@ -453,8 +578,10 @@ export class ScreenRunner implements Runner {
     if (key !== this.deviceKey) {
       this.device.close();
       this.device = this.rt.openDevice(screen, (m) => this.rt.log(`screen:${screen.name}`, m));
+      this.adopt(this.device);
       this.deviceKey = key;
       this.last = null;
+      this.partsPrev = null;
     }
     if (screen.pinnedPage !== this.screen.pinnedPage) this.pinned = screen.pinnedPage ?? null;
     this.screen = screen;
@@ -467,8 +594,10 @@ export class ScreenRunner implements Runner {
   reopenDevice(): void {
     this.device.close();
     this.device = this.rt.openDevice(this.screen, (m) => this.rt.log(`screen:${this.screen.name}`, m));
+    this.adopt(this.device);
     this.spec = this.outputOf(this.screen);
     this.last = null;
+    this.partsPrev = null;
     this.tiles.clear();
     this.dirty = true;
   }
@@ -486,6 +615,8 @@ export class ScreenRunner implements Runner {
     const was = this.alert;
     this.alert = shown;
     if (shown && shown.top.id !== was?.top.id) this.alertStart = now;
+    // Whole, so the screen forgets frames still queued for later (an animation sent ahead).
+    if (shown && !was) this.partsPrev = null;
     if (shown && !was && this.interlude) {
       this.rt.log(`screen:${this.screen.name}`, `${this.interlude.type} stopped: an alert`);
       this.stopInterlude();
@@ -623,6 +754,14 @@ export class ScreenRunner implements Runner {
       g.restore();
     }
     const kind = encodeFor(screen.device, screen.jpegQuality);
+    if (this.takesParts()) {
+      this.lastInfo = { screenId: screen.id, pageId: page?.id ?? null, at: now, image: lazyJpeg(canvas, turn), tiles: result?.tiles ?? [], interlude: null, sleeping };
+      this.shown = canvas;
+      this.rt.frame(this.lastInfo);
+      await this.emit(canvas, kind, screen.jpegQuality, performance.now() - t0);
+      this.lastLook = look === null || !this.last ? null : { look, frame: this.last };
+      return;
+    }
     // Painted the panel's way round already (composePage's `rotate`): no turning here.
     const out = await this.fit(canvas, kind, screen.jpegQuality, screen, performance.now() - t0);
     // A screen of few colours: the editor shows it as the screen does, dithered.
@@ -663,12 +802,9 @@ export class ScreenRunner implements Runner {
     paintAlert(canvas.getContext('2d'), screen.width, screen.height, shown, { intensity, fonts: theme.fonts, minPx, sinceText, shift });
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const turned = rotateCanvas(canvas, this.turn());
-    const out = await this.fit(turned, kind, screen.jpegQuality || 85, screen, performance.now() - t0);
     this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: now, image: lazyJpeg(canvas), tiles: [], interlude: null, alert: a.id, sleeping: false };
     this.rt.frame(this.lastInfo);
-    if (this.last?.equals(out)) return;
-    this.last = out;
-    await this.send(out);
+    await this.emit(turned, kind, screen.jpegQuality || 85, performance.now() - t0);
   }
 
   /**
@@ -732,8 +868,7 @@ export class ScreenRunner implements Runner {
       g.save();
       paintBoot(g, screen.width, screen.height, ms, look);
       g.restore();
-      const out = await this.fit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, screen, performance.now() - t0);
-      await this.send(out);
+      await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0, { always: true });
       if (i % 4 === 0) {
         const snap = CANVAS.createCanvas(canvas.width, canvas.height);
         snap.getContext('2d').drawImage(canvas, 0, 0);
@@ -758,11 +893,9 @@ export class ScreenRunner implements Runner {
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
     paintCard(canvas.getContext('2d'), screen.width, screen.height, look);
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
-    const out = await this.fit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, screen, performance.now() - t0);
     this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: now, image: lazyJpeg(canvas), tiles: [], interlude: 'kiosko/welcome', sleeping: false };
     this.rt.frame(this.lastInfo);
-    this.last = out;
-    await this.send(out);
+    await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0);
   }
 
   /**
@@ -839,9 +972,7 @@ export class ScreenRunner implements Runner {
         g.restore();
       }
       // Encoded off the JS thread: meanwhile the other screens paint and play.
-      const turned = rotateCanvas(canvas, this.turn());
-      const out = await this.fit(turned, kind, this.screen.jpegQuality || 85, this.screen, performance.now() - t0);
-      await this.send(out);
+      await this.emit(rotateCanvas(canvas, this.turn()), kind, this.screen.jpegQuality || 85, performance.now() - t0, { always: true });
       if (i % 3 === 0) {
         // The interlude draws every frame on the same canvas: snapshot it.
         const snap = CANVAS.createCanvas(canvas.width, canvas.height);
@@ -921,6 +1052,9 @@ export class ScreenRunner implements Runner {
     const working = this.rt.working(now);
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const sent: { out: Promise<Buffer>; snap: boolean }[] = [];
+    // A screen that takes parts is given what changed from frame to frame, compared in order as they are painted.
+    const parts = this.takesParts();
+    const updates: Promise<FrameUpdate | null>[] = [];
     const turn = this.turn();
     const swap = turn === 90 || turn === 270;
     let into: Canvas | null = null;
@@ -963,12 +1097,14 @@ export class ScreenRunner implements Runner {
         into: (into = this.animCanvases.take(swap ? screen.height : screen.width, swap ? screen.width : screen.height, into)),
       });
       // Encoding goes on in the thread pool while the next frame is painted.
-      sent.push({ out: this.fit(result.canvas, kind, screen.jpegQuality || 85, screen, performance.now() - t0), snap: s % 3 === 1 });
+      if (parts) updates.push(this.partsOf(result.canvas, kind, screen.jpegQuality || 85, performance.now() - t0));
+      else sent.push({ out: this.fit(result.canvas, kind, screen.jpegQuality || 85, screen, performance.now() - t0), snap: s % 3 === 1 });
       // Let the loop breathe: a long animation must not freeze the timers and the other screens.
       await new Promise((r) => setImmediate(r));
     }
-    const outs = await Promise.all(sent.map((x) => x.out));
     const what = items.map((x) => `${x.animatable.type} ${x.play.plan.id}`).join(' + ');
+    if (parts) return this.playAnimationParts(await Promise.all(updates), fps, hold, abort, what, t0);
+    const outs = await Promise.all(sent.map((x) => x.out));
     this.rt.log(`screen:${screen.name}`, `animating ${what}: ${sent.length} frames at ${fps} fps (painted in ${Date.now() - t0} ms)`, 'debug');
     const holdAt = hold ? Math.max(0, Math.min(sent.length - 1, hold.index - 1)) : -1;
     let start = Date.now();
@@ -992,6 +1128,60 @@ export class ScreenRunner implements Runner {
       }
       const wait = start + ((k + 1) * 1000) / fps - Date.now();
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    }
+    return true;
+  }
+
+  /**
+   * The frames of an animation, as parts (`updates[k]`: what changed since
+   * frame k − 1, null when nothing did), on a screen that takes them. None
+   * is skipped: each builds on the one before (a slow screen merges what it
+   * couldn't take yet, frame-log.ts). On a screen whose clock Kiosko knows,
+   * they all go at once, each with the moment it is shown: the screen plays
+   * them on time whatever the network does, and screens that start one at
+   * the same moment play it together. Cut short (an alert, new data), the
+   * next frame goes whole, so the screen drops the frames it still had
+   * queued.
+   */
+  private async playAnimationParts(updates: (FrameUpdate | null)[], fps: number, hold: { index: number; ms: number } | undefined, abort: () => boolean, what: string, paintStart: number): Promise<boolean> {
+    const step = 1000 / fps;
+    const holdAt = hold ? Math.max(0, Math.min(updates.length - 1, hold.index - 1)) : -1;
+    const ahead = !!this.device.timeline?.();
+    this.rt.log(`screen:${this.screen.name}`, `animating ${what}: ${updates.length} frames at ${fps} fps in parts${ahead ? ', on the screen\'s clock' : ''} (painted in ${Date.now() - paintStart} ms)`, 'debug');
+    const cut = () => {
+      this.requestFull();
+      return false;
+    };
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    if (ahead) {
+      const start = Date.now() + TIMELINE_LEAD_MS;
+      let shift = 0;
+      for (let k = 0; k < updates.length; k++) {
+        if (abort()) return cut();
+        const u = updates[k];
+        if (u) await this.sendUpdate({ ...u, at: start + shift + k * step });
+        if (k === holdAt && hold) shift += hold.ms;
+      }
+      const end = start + shift + updates.length * step;
+      while (Date.now() < end) {
+        if (abort()) return cut();
+        await sleep(Math.min(100, end - Date.now()));
+      }
+      return true;
+    }
+    let start = Date.now();
+    for (let k = 0; k < updates.length; k++) {
+      if (abort()) return cut();
+      const u = updates[k];
+      if (u) await this.sendUpdate(u);
+      if (hold && k === holdAt) {
+        const until = Date.now() + hold.ms;
+        while (Date.now() < until && !abort()) await sleep(Math.min(250, until - Date.now()));
+        start = Date.now() - ((k + 1) * 1000) / fps;
+        continue;
+      }
+      const wait = start + (k + 1) * step - Date.now();
+      if (wait > 0) await sleep(wait);
     }
     return true;
   }
@@ -1054,6 +1244,7 @@ export class ScreenRunner implements Runner {
     // Back: whatever the panel shows (its logo, an old picture) is replaced by a full frame painted from scratch.
     this.tiles.clear();
     this.last = null;
+    this.partsPrev = null;
     this.alertKey = null;
     this.cardKey = null;
     this.dirty = true;
@@ -1069,6 +1260,7 @@ export class ScreenRunner implements Runner {
   private deviceTaken = false;
   takeDevice(): Device {
     this.deviceTaken = true;
+    this.device.owner = null;
     return this.device;
   }
 

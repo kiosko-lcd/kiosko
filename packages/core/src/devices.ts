@@ -26,6 +26,7 @@ import { browser } from './remote/mdns.ts';
 import { BrowserDevice, type BrowserStatus } from './browser/device.ts';
 import type { BrowserHub } from './browser/hub.ts';
 import { confinePath, sandboxAllows, type SandboxAllow } from './sandbox.ts';
+import type { FrameUpdate } from './frame-parts.ts';
 
 export interface DeviceStatus {
   driver: DeviceConfig['driver'];
@@ -48,6 +49,17 @@ export interface DeviceStatus {
   remote?: RemoteStatus;
   /** A browser screen's viewer: online, where, its size, fps and round trip. */
   browser?: BrowserStatus;
+}
+
+/**
+ * Who paints for a device (a screen's runner): what the device tells it
+ * back. Set by the runner on the device it paints for.
+ */
+export interface DeviceOwner {
+  /** A whole frame is needed now (a screen came back that needs one, or the parts kept grew too big). */
+  fullWanted(): void;
+  /** What it takes changed (`parts()`, `timeline()`): a screen that speaks PATCH came or went. */
+  modeChanged(): void;
 }
 
 /** An error that also says what it is, for the editor (see `DeviceStatus.code`). */
@@ -95,6 +107,22 @@ export interface Device {
    * only when `due`, not on every change.
    */
   readonly pull?: { due(now: number): boolean; painted(now: number): void };
+  /**
+   * Screens that take frames in parts (PATCH, docs/remote-screen.md): true
+   * while the one connected does. The runner then calls `update` with what
+   * changed (frame-parts.ts) instead of `send` with whole frames.
+   */
+  parts?(): boolean;
+  /**
+   * Of those, the ones whose clock Kiosko knows (TIME): an update's `at`
+   * shows it at that moment, on every screen at once, and an animation can
+   * go ahead of time, frame by frame.
+   */
+  timeline?(): boolean;
+  /** Parts of a frame (or a whole one), drawn over what the screen has, at `at` if given. Returns at once. */
+  update?(u: FrameUpdate): Promise<void>;
+  /** Who paints for it (see `DeviceOwner`), set by the runner. */
+  owner?: DeviceOwner | null;
 }
 
 export function encodeFor(device: DeviceConfig, jpegQuality: number): 'png' | 'jpeg' {

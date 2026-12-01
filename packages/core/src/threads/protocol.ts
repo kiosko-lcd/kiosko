@@ -11,6 +11,13 @@ import type { ContextPick } from '../context.ts';
 import type { ScreenFrameStats } from '../frame-stats.ts';
 import type { FrameInfo } from '../screen-runner.ts';
 import type { TileSize } from '../compositor.ts';
+import type { FrameUpdate } from '../frame-parts.ts';
+
+/** What the screen's device takes now (`Device.parts`, `Device.timeline`), mirrored in the thread. */
+export interface DeviceMode {
+  parts: boolean;
+  timeline: boolean;
+}
 
 /** What a thread starts with (its `workerData`). */
 export interface ThreadInit {
@@ -37,6 +44,8 @@ export interface ThreadInit {
   paused?: boolean;
   /** Where the measured text widths are kept (see text-widths.ts). */
   textWidths?: string;
+  /** What its device takes now (frames in parts, a clock). Missing: whole frames. */
+  device?: DeviceMode;
 }
 
 export type ToThread =
@@ -57,6 +66,10 @@ export type ToThread =
   | { t: 'play'; slot: string; play: boolean }
   | { t: 'stop' }
   | { t: 'press'; e: PadEvent }
+  /** What its device takes changed (a screen that speaks PATCH came or went, its clock is known). */
+  | ({ t: 'device' } & DeviceMode)
+  /** The device needs a whole frame now. */
+  | { t: 'full' }
   /** The frame `seq` reached the panel. */
   | { t: 'sent'; seq: number }
   /** The editor wants the picture of the last frame. */
@@ -83,4 +96,6 @@ export type FromThread =
   | { t: 'state'; state: ThreadState }
   /** A frame for the panel; answered with `sent`. */
   | { t: 'send'; seq: number; frame: Uint8Array }
+  /** Parts of a frame for a panel that takes them (`Device.update`); answered with `sent`. */
+  | { t: 'update'; seq: number; update: FrameUpdate }
   | { t: 'image'; req: number; image: Uint8Array | null };

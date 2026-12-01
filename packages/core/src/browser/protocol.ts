@@ -16,8 +16,12 @@
  *     viewer → AUTH {mac: HMAC(key, "KSv1 auth screen" || nk || nd || uid)}
  *     Kiosko → AUTH_OK {mac: HMAC(key, "KSv1 auth kiosko" || nk || nd || uid)}
  *              or ERROR {code: "badKey"} and closes: the viewer forgets its key
- *     then sealed: Kiosko → FRAME (u32 BE number, JPEG or PNG), PING, UNPAIR
- *                  viewer → STATE {w, h}, ACK {n, ok, dec}, PONG, PING
+ *     then sealed: Kiosko → FRAME (u32 BE number, JPEG or PNG), PING, UNPAIR,
+ *                           and to a viewer that said `patch: 1` in its INFO:
+ *                           PATCH (parts of a frame, remote/patch.ts) and
+ *                           TIME {k} (its clock, remote/clock.ts)
+ *                  viewer → STATE {w, h}, ACK {n, ok, dec}, PONG, PING,
+ *                           TIME {k, d: performance.now()}
  *
  *   want "pair" (it shows a 6-digit code; the editor lists it as waiting):
  *     Kiosko → PAIR_X {X}                    when someone types the code in the editor
@@ -47,7 +51,12 @@ export const BT = {
   PING: 0x15,
   PONG: 0x16,
   UNPAIR: 0x17,
+  PATCH: 0x1f,
+  TIME: 0x20,
 } as const;
+
+/** The parts protocol this viewer speaks (PATCH and TIME), said in its INFO as `patch`. */
+export const PATCH_VERSION = 1;
 
 /** The largest message a viewer may send (they are all small JSON). */
 export const MAX_VIEWER_MESSAGE = 4096;

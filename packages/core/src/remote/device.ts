@@ -11,7 +11,9 @@
  * announces itself again; on every (re)connection it pushes the screen's
  * settings (Kiosko's rotation is the truth) and the current frame.
  */
-import type { DeviceStatus } from '../devices.ts';
+import type { DeviceOwner, DeviceStatus } from '../devices.ts';
+import { isFull, type FrameUpdate } from '../frame-parts.ts';
+import { PartsChannel } from './parts-channel.ts';
 import type { PresenceInfo } from '../presence.ts';
 import { PORT } from './crypto.ts';
 import { ScreenError, T, nextSealed, openSession, sendSealed, type ScreenInfo, type Wire } from './link.ts';
@@ -65,6 +67,10 @@ export interface RemoteStatus {
   dimmable: boolean | null;
   /** A newer firmware this Kiosko brings for it (see firmware.ts); null: none. */
   firmwareOffer: string | null;
+  /** It takes frames in parts (PATCH: its firmware says `patch`). */
+  parts: boolean;
+  /** How well its clock is known (half the best round trip), ms; null: not yet. */
+  clockMs: number | null;
 }
 
 /** What the driver needs of the mDNS browser (tests: a fake). */
@@ -109,6 +115,11 @@ export class RemoteDevice {
   private latest: Buffer | null = null;
   private latestNum = 0;
   private fresh = false;
+  private readonly channel = new PartsChannel();
+  owner: DeviceOwner | null = null;
+  /** What the screen said of itself in this session (its message size, whether it takes parts). */
+  private info: ScreenInfo | null = null;
+  private wasTimeline = false;
   private led: { rgb: string; blink: number } | null = null;
   private ledDirty = false;
   private dim: number | null = null;
@@ -141,7 +152,7 @@ export class RemoteDevice {
       code: 'connecting',
       framesSent: 0,
       lastSentAt: null,
-      remote: { online: false, id: cfg.id ?? cfg.uid, host: cfg.host ?? null, fw: '', model: '', w: 0, h: 0, rot: this.rotate, fps: 0, rttMs: null, decodeMs: null, lastFrameAt: null, dropped: 0, since: null, tempC: null, bright: null, dim: null, dimmable: null, firmwareOffer: null },
+      remote: { online: false, id: cfg.id ?? cfg.uid, host: cfg.host ?? null, fw: '', model: '', w: 0, h: 0, rot: this.rotate, fps: 0, rttMs: null, decodeMs: null, lastFrameAt: null, dropped: 0, since: null, tempC: null, bright: null, dim: null, dimmable: null, firmwareOffer: null, parts: false, clockMs: null },
     };
     this.mdns.retain();
     this.mdns.on('found', this.onFound);
@@ -189,6 +200,34 @@ export class RemoteDevice {
     this.latest = frame;
     this.latestNum = (this.latestNum + 1) >>> 0;
     this.fresh = true;
+    // The base for parts, should the screen take them.
+    this.channel.keepWhole(frame);
+    this.notify('frame');
+  }
+
+  /** It takes frames in parts: online, with a firmware that says `patch`. */
+  parts(): boolean {
+    return this.connected && (this.info?.patch ?? 0) >= 1;
+  }
+
+  /** It takes parts and its clock is known (TIME). */
+  timeline(): boolean {
+    return this.parts() && this.channel.clock.offset !== null;
+  }
+
+  /** The runner's parts (or a whole frame as parts): kept and sent, newest first, as the screen takes them. Returns at once. */
+  async update(u: FrameUpdate): Promise<void> {
+    if (!this.channel.push(u)) {
+      this.owner?.fullWanted();
+      return;
+    }
+    if (isFull(u)) {
+      const d = u.parts[0]!.data;
+      this.latest = Buffer.from(d.buffer, d.byteOffset, d.byteLength);
+      this.latestNum = (this.latestNum + 1) >>> 0;
+      this.fresh = true;
+    } else if (this.connected && !this.parts()) this.owner?.fullWanted();
+    if (this.channel.tooBig) this.owner?.fullWanted();
     this.notify('frame');
   }
 
@@ -278,6 +317,8 @@ export class RemoteDevice {
         this.wire = null;
         this.connected = false;
         this.status.remote.online = false;
+        this.status.remote.parts = false;
+        this.status.remote.clockMs = null;
         this.looked = true;
         this.status.remote.fps = 0;
       }
@@ -317,6 +358,7 @@ export class RemoteDevice {
   private async serve(conn: { wire: Wire; info: ScreenInfo; session: Session }, host: string): Promise<void> {
     const { wire, info, session } = conn;
     this.wire = wire;
+    this.info = info;
     const r = this.status.remote;
     Object.assign(r, { id: info.id || r.id, fw: info.fw, model: info.model, w: info.w, h: info.h, rot: info.rot, host, since: Date.now() });
     const st = await nextSealed(wire, session);
@@ -329,14 +371,22 @@ export class RemoteDevice {
     this.rotDirty = false;
     this.dimDirty = false;
     this.ledDirty = !!this.led;
-    // Whatever it shows now is not ours (or may not be): the current frame at once.
+    // Whatever it shows now is not ours (or may not be): the current frame at once (or, in parts, the picture rebuilt from what was kept).
     this.fresh = !!this.latest;
+    this.channel.restart();
+    this.wasTimeline = false;
+    r.parts = (info.patch ?? 0) >= 1;
+    r.clockMs = null;
     r.online = true;
     this.say(`${r.id}: online at ${host} (${info.model} ${info.fw})`, true, 'remoteOnline', { id: r.id, host });
 
     // Intervals (round trip, ping, silence, fps) on the monotonic clock: a wall-clock jump
     // (NTP setting the time at boot) would make them negative or huge.
-    let inflight: { num: number; at: number } | null = null;
+    let inflight: { num: number; at: number; patch?: boolean } | null = null;
+    // PATCHes have their own numbers (a FRAME's is the picture's, `latestNum`); one message is in flight at a time.
+    let num = 0;
+    // `parts()` reads `connected`, set by the caller already: the runner learns it may send parts.
+    this.owner?.modeChanged();
     let lastTx = performance.now();
     let lastRx = performance.now();
     let reply: Promise<Awaited<ReturnType<typeof nextSealed>>> | null = null;
@@ -357,7 +407,25 @@ export class RemoteDevice {
         sendSealed(wire, session, T.LED, this.led);
         lastTx = performance.now();
       }
-      if (!inflight && this.fresh && this.latest) {
+      if (r.parts && this.channel.clock.due()) {
+        sendSealed(wire, session, T.TIME, this.channel.clock.ask());
+        lastTx = performance.now();
+      }
+      if (!inflight && r.parts) {
+        const n = (num + 1) >>> 0;
+        // Room for the framing, the type and the tag.
+        const payload = this.channel.next(n, { maxBytes: info.max - 256 });
+        if (payload && payload.length + 64 > info.max) {
+          // A whole frame over what the screen takes: it can't show it; parts after it would be drawn over the wrong picture.
+          this.channel.acked(n, true);
+          this.say(`${r.id}: a ${Math.round(payload.length / 1024)} KB frame is over the screen's ${Math.round(info.max / 1024)} KB: lower the JPEG quality`, true, 'remoteTooBig', { id: r.id, kb: Math.round(payload.length / 1024), max: Math.round(info.max / 1024) });
+        } else if (payload) {
+          num = n;
+          sendSealed(wire, session, T.PATCH, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength));
+          inflight = { num, at: performance.now(), patch: true };
+          lastTx = inflight.at;
+        }
+      } else if (!inflight && this.fresh && this.latest) {
         const frame = this.latest;
         if (frame.length + 64 > info.max) {
           this.fresh = false;
@@ -377,9 +445,10 @@ export class RemoteDevice {
         lastTx = performance.now();
       }
       if (performance.now() - lastRx > 3 * this.deps.pingMs + 1000) throw Object.assign(new Error('the screen stopped answering'), { code: 'ETIMEDOUT' });
-      // Wait for the screen, a new frame, or the next ping.
+      // Wait for the screen, a new frame, or the next ping (in parts: its clock, and steps waiting for their time).
       reply ??= nextSealed(wire, session, 3 * this.deps.pingMs + 1000);
-      const waitMs = Math.max(10, this.deps.pingMs - (performance.now() - lastTx));
+      let waitMs = Math.max(10, this.deps.pingMs - (performance.now() - lastTx));
+      if (r.parts) waitMs = Math.min(waitMs, 300, Math.max(10, this.channel.dueIn() ?? Infinity));
       const got = await Promise.race([reply.then((m) => ({ m })), this.wait(waitMs, inflight ? ['pause'] : ['frame', 'pause']).then(() => null)]);
       if (this.paused) return;
       if (!got) continue;
@@ -389,6 +458,7 @@ export class RemoteDevice {
       if (m.type === T.ACK) {
         const a = m.json() as { n?: number; ok?: boolean; dec?: number; rx?: number };
         if (inflight && a.n === inflight.num) {
+          if (inflight.patch) this.channel.acked(a.n, a.ok !== false);
           const now = performance.now();
           r.rttMs = Math.round(now - inflight.at);
           r.decodeMs = typeof a.dec === 'number' ? a.dec : null;
@@ -408,6 +478,15 @@ export class RemoteDevice {
         if (j.resend === true && this.latest) this.fresh = true;
       } else if (m.type === T.PING) {
         sendSealed(wire, session, T.PONG, {});
+      } else if (m.type === T.TIME) {
+        if (this.channel.clock.answer(m.json())) {
+          const u = this.channel.clock.uncertaintyMs;
+          r.clockMs = u === null ? null : Math.round(u * 10) / 10;
+          if (this.timeline() !== this.wasTimeline) {
+            this.wasTimeline = this.timeline();
+            this.owner?.modeChanged();
+          }
+        }
       }
       // PONG and the rest: being alive is enough.
     }

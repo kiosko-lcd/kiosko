@@ -11,7 +11,8 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { PAD_KEYS, type PluginDefinition } from '@kiosko/sdk';
 import { isWorking, sourceKeysOf, widgetsOf, type Config, type Screen } from '../config/model.ts';
-import type { Device, DeviceStatus } from '../devices.ts';
+import type { Device, DeviceOwner, DeviceStatus } from '../devices.ts';
+import type { FrameUpdate } from '../frame-parts.ts';
 import type { LogFn } from '../env.ts';
 import { Registry } from '../registry.ts';
 import { ScreenRunner, TICK_MS, type FrameInfo, type RunnerHost } from '../screen-runner.ts';
@@ -22,7 +23,7 @@ import { PictureCache } from './clone.ts';
 import { contextConfig } from '../isolation/index.ts';
 import type { ContextConfig } from '../isolation/protocol.ts';
 import { portCaller, stubPlugin, tagIsolated } from '../isolation/stub.ts';
-import type { FromThread, ThreadInit, ThreadState, ToThread } from './protocol.ts';
+import type { DeviceMode, FromThread, ThreadInit, ThreadState, ToThread } from './protocol.ts';
 
 /** How often the thread tells its memory, at most. */
 const HEAP_EVERY_MS = 5_000;
@@ -74,11 +75,27 @@ class RelayDevice implements Device {
   constructor(post: (m: FromThread) => void) {
     this.post = post;
   }
+  /** What the real one takes (mirrored from the main thread). */
+  mode: DeviceMode = { parts: false, timeline: false };
+  owner: DeviceOwner | null = null;
   send(frame: Buffer): Promise<void> {
     const seq = ++this.seq;
     return new Promise((resolve) => {
       this.waiting.set(seq, resolve);
       this.post({ t: 'send', seq, frame });
+    });
+  }
+  parts(): boolean {
+    return this.mode.parts;
+  }
+  timeline(): boolean {
+    return this.mode.timeline;
+  }
+  update(update: FrameUpdate): Promise<void> {
+    const seq = ++this.seq;
+    return new Promise((resolve) => {
+      this.waiting.set(seq, resolve);
+      this.post({ t: 'update', seq, update });
     });
   }
   sent(seq: number): void {
@@ -196,6 +213,7 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
   const { registry, problems } = await loadThreadPlugins(init.plugins, builtins, { cfg: () => contextConfig(cfgNow), log: (scope, message) => post({ t: 'log', scope, message }) });
   registry.setDisabled(init.config.plugins.disabled);
   const host = new Host(init, registry, post);
+  if (init.device) host.device.mode = { parts: init.device.parts, timeline: init.device.timeline };
   const runner = new ScreenRunner(init.screen, host);
   host.runner = runner;
   if (init.pinned !== runner.pinned) runner.setPinned(init.pinned);
@@ -293,6 +311,13 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
         return;
       case 'sent':
         host.device.sent(m.seq);
+        return;
+      case 'device':
+        host.device.mode = { parts: m.parts, timeline: m.timeline };
+        runner.modeChanged();
+        return;
+      case 'full':
+        runner.requestFull();
         return;
       case 'image': {
         let image: Uint8Array | null = null;

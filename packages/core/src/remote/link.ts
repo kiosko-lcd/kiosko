@@ -33,6 +33,9 @@ export const T = {
   OTA_END: 0x1b,
   OTA_DONE: 0x1c,
   LOGS: 0x1d,
+  /** 0x1E is INPUT, for touch screens (docs/es/estudio-tactil.md): not yet. */
+  PATCH: 0x1f,
+  TIME: 0x20,
 } as const;
 
 /** What a screen says of itself before anything is authenticated (and in its mDNS TXT). */
@@ -51,6 +54,8 @@ export interface ScreenInfo {
   pairing?: boolean;
   /** Largest message it takes, in bytes. */
   max: number;
+  /** It takes frames in parts (PATCH) and answers TIME (docs/remote-screen.md), version 1. Missing: whole frames only. */
+  patch?: number;
 }
 
 /** A refusal from the screen: `code` is one of docs/remote-screen.md's. */
@@ -186,7 +191,7 @@ export class Wire {
 
 function toInfo(j: Record<string, unknown>): ScreenInfo {
   const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-  return { proto: num(j.proto), uid: String(j.uid ?? ''), id: String(j.id ?? ''), model: String(j.model ?? ''), w: num(j.w), h: num(j.h), rot: num(j.rot), fw: String(j.fw ?? ''), paired: j.paired === true, ...(typeof j.pairing === 'boolean' ? { pairing: j.pairing } : {}), max: num(j.max, 64 * 1024) };
+  return { proto: num(j.proto), uid: String(j.uid ?? ''), id: String(j.id ?? ''), model: String(j.model ?? ''), w: num(j.w), h: num(j.h), rot: num(j.rot), fw: String(j.fw ?? ''), paired: j.paired === true, ...(typeof j.pairing === 'boolean' ? { pairing: j.pairing } : {}), max: num(j.max, 64 * 1024), ...(num(j.patch) >= 1 ? { patch: num(j.patch) } : {}) };
 }
 
 /** HELLO → INFO. */

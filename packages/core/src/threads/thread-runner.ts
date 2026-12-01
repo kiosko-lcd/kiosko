@@ -25,7 +25,7 @@ import type { FrameInfo, Runner } from '../screen-runner.ts';
 import type { TileSize } from '../compositor.ts';
 import { Unclonable, pack } from './clone.ts';
 import { isolatedRef } from '../isolation/stub.ts';
-import type { FromThread, ThreadInit, ThreadState, ToThread } from './protocol.ts';
+import type { DeviceMode, FromThread, ThreadInit, ThreadState, ToThread } from './protocol.ts';
 
 /**
  * A screen whose panel has been missing this long gives its thread back:
@@ -111,6 +111,7 @@ export class ThreadRunner implements Runner {
     this.pinned = screen.pinnedPage ?? null;
     this.deviceKey = JSON.stringify(screen.device);
     this.device = device ?? owner.openDevice(screen, (m) => owner.log(`screen:${screen.name}`, m));
+    this.adopt(this.device);
     // A panel already known to be missing: the thread starts paused (a message would come after its first paint).
     this.paused = screen.enabled && this.device.presence?.state === 'absent';
     this.start();
@@ -133,6 +134,16 @@ export class ThreadRunner implements Runner {
 
   private post(m: ToThread): void {
     if (this.worker && !this.failed) this.worker.postMessage(m);
+  }
+
+  /** What the device takes now, for the thread. */
+  private modeOf(): DeviceMode {
+    return { parts: !!this.device.update && !!this.device.parts?.(), timeline: !!this.device.timeline?.() };
+  }
+
+  /** Its device's requests go to the thread that paints for it (see `DeviceOwner`). */
+  private adopt(d: Device): void {
+    d.owner = { fullWanted: () => this.post({ t: 'full' }), modeChanged: () => this.post({ t: 'device', ...this.modeOf() }) };
   }
 
   private start(): void {
@@ -162,6 +173,7 @@ export class ThreadRunner implements Runner {
       off: this.off,
       paused: this.paused,
       ...(this.owner.textWidthsDir ? { textWidths: this.owner.textWidthsDir } : {}),
+      device: this.modeOf(),
     };
     const w = new Worker(this.entry, { workerData: init, transferList: ports, name: `kiosko screen ${this.screen.id}` } as ConstructorParameters<typeof Worker>[1]);
     this.worker = w;
@@ -255,6 +267,18 @@ export class ThreadRunner implements Runner {
         void this.device.send(frame).finally(() => this.post({ t: 'sent', seq }));
         return;
       }
+      case 'update': {
+        const seq = m.seq;
+        const d = this.device;
+        // Taken by a device that changed meanwhile (whole frames only): a whole one goes as a frame, parts ask for one.
+        const done = d.update
+          ? d.update(m.update)
+          : m.update.parts.length === 1 && m.update.parts[0]!.w === m.update.width && m.update.parts[0]!.h === m.update.height
+            ? d.send(Buffer.from(m.update.parts[0]!.data))
+            : Promise.resolve(this.post({ t: 'full' }));
+        void done.finally(() => this.post({ t: 'sent', seq }));
+        return;
+      }
       case 'image': {
         const done = this.images.get(m.req);
         this.images.delete(m.req);
@@ -336,6 +360,7 @@ export class ThreadRunner implements Runner {
   takeDevice(): Device {
     const d = this.device;
     this.deviceKey = '';
+    d.owner = null;
     return d;
   }
 
@@ -349,7 +374,9 @@ export class ThreadRunner implements Runner {
     if (key !== this.deviceKey) {
       if (this.deviceKey) this.device.close();
       this.device = this.owner.openDevice(screen, (m) => this.owner.log(`screen:${screen.name}`, m));
+      this.adopt(this.device);
       this.deviceKey = key;
+      this.post({ t: 'device', ...this.modeOf() });
     }
     if (screen.pinnedPage !== this.screen.pinnedPage) this.pinned = screen.pinnedPage ?? null;
     this.screen = screen;
@@ -361,7 +388,9 @@ export class ThreadRunner implements Runner {
   reopenDevice(): void {
     if (this.deviceKey) this.device.close();
     this.device = this.owner.openDevice(this.screen, (m) => this.owner.log(`screen:${this.screen.name}`, m));
+    this.adopt(this.device);
     this.deviceKey = JSON.stringify(this.screen.device);
+    this.post({ t: 'device', ...this.modeOf() });
   }
 
   /** A plugin's code changed: a new thread loads them all again (an ES module can't be unloaded). */

@@ -2,13 +2,15 @@
  * The viewer's end of a browser screen (docs/browser-screens.md; the messages
  * in @kiosko/core's browser/protocol.ts): it connects to the network-screens
  * server, proves the key it keeps or waits to be paired with a code it shows,
- * then takes frames and ACKs them. No DOM here (viewer.ts draws): the tests
+ * then takes frames and ACKs them: whole (FRAME), or in parts with the time
+ * each is shown (PATCH, answering Kiosko's TIME with its clock so it knows
+ * when "then" is). No DOM here (viewer.ts draws): the tests
  * run this same code in Node, against a real Kiosko server.
  *
  * Pure-JS crypto (viewer-kit): a page at http://192.168.x.x has no
  * `crypto.subtle`. The key lives in the browser's localStorage.
  */
-import { BROWSER_PROTO, BT, authMac, equalBytes, fromHex, open, plain, randomBytes, readPlain, seal, sessionKeys, spakeRespond, toHex, utf8, LABEL_AUTH_D, LABEL_AUTH_K, type Bytes, type Session } from '@kiosko/core/viewer-kit';
+import { BROWSER_PROTO, BT, PATCH_VERSION, authMac, equalBytes, fromHex, open, plain, randomBytes, readPatch, readPlain, seal, sessionKeys, spakeRespond, toHex, utf8, LABEL_AUTH_D, LABEL_AUTH_K, type Bytes, type Patch, type Session } from '@kiosko/core/viewer-kit';
 
 /** Where the viewer keeps its id and key (localStorage in a browser). */
 export interface KeyStore {
@@ -46,6 +48,15 @@ export interface ViewerOptions {
   onState: (s: ViewerState) => void;
   /** A frame to draw; call `done` once drawn (or failed), with how long decoding took. */
   onFrame: (n: number, image: Uint8Array, done: (ok: boolean, decodeMs?: number) => void) => void;
+  /**
+   * Parts of a frame, in steps, each to be shown whole at its `at` (on
+   * `now()`'s clock; 0: at once), in order. Call `done` once they are
+   * decoded and queued (or couldn't be). Without it, the viewer says it
+   * takes whole frames only.
+   */
+  onPatch?: (p: Patch, done: (ok: boolean, decodeMs?: number) => void) => void;
+  /** Its clock, for TIME (a browser's `performance.now()`). */
+  now?: () => number;
   /** Nothing heard for this long: the connection is gone (Kiosko pings every 5 s). */
   silenceMs?: number;
   /** Pauses between tries: from `retryMs`, doubling up to `maxRetryMs`. */
@@ -201,7 +212,7 @@ export class ViewerClient {
     ws.binaryType = 'arraybuffer';
     ws.onopen = () => {
       this.alive();
-      ws.send(plain(BT.INFO, { proto: BROWSER_PROTO, uid, id: this.o.id, w: size.w, h: size.h, want: key ? 'session' : 'pair', nonce: toHex(nd) }));
+      ws.send(plain(BT.INFO, { proto: BROWSER_PROTO, uid, id: this.o.id, w: size.w, h: size.h, want: key ? 'session' : 'pair', nonce: toHex(nd), ...(this.o.onPatch ? { patch: PATCH_VERSION } : {}) }));
     };
     ws.onclose = ws.onerror = () => {
       if (this.ws !== ws) return;
@@ -283,6 +294,26 @@ export class ViewerClient {
       this.o.onFrame(n, m.payload.subarray(4), (ok, dec) => {
         if (this.session === session) this.sendSealed(BT.ACK, { n, ok, ...(dec !== undefined ? { dec: Math.round(dec) } : {}) });
       });
+    } else if (m.type === BT.PATCH && this.o.onPatch) {
+      const p = readPatch(m.payload);
+      const session = this.session;
+      const ack = (n: number, ok: boolean, dec?: number) => {
+        if (this.session === session) this.sendSealed(BT.ACK, { n, ok, ...(dec !== undefined ? { dec: Math.round(dec) } : {}) });
+      };
+      if (!p) {
+        if (m.payload.length >= 4) ack(((m.payload[0]! << 24) | (m.payload[1]! << 16) | (m.payload[2]! << 8) | m.payload[3]!) >>> 0, false);
+        return;
+      }
+      this.o.onPatch(p, (ok, dec) => ack(p.n, ok, dec));
+    } else if (m.type === BT.TIME) {
+      // Kiosko asks for this viewer's clock: answered at once, with the question's id.
+      let j: Record<string, unknown> = {};
+      try {
+        j = JSON.parse(new TextDecoder().decode(m.payload)) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      this.sendSealed(BT.TIME, { k: j.k, d: (this.o.now ?? (() => performance.now()))() });
     } else if (m.type === BT.PING) this.sendSealed(BT.PONG, {});
     else if (m.type === BT.UNPAIR) {
       // Revoked in the editor: forget the key, show a code again.
