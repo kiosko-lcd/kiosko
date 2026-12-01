@@ -172,6 +172,7 @@ export default definePlugin({ id: 'crypto', name: 'Crypto', version: '1.0.0', wi
 | `idle(ctx)` | `true` when there's nothing worth lighting the panel for (with *sleep when idle*, the panel goes black when every widget agrees). |
 | `animation(ctx)` | A short animation inside the tile, or `null`. Returns a plan `{ id, frames, fps, params?, interruptible?, hold? }`; the runtime paints every frame by calling `render` with `ctx.anim = { plan, i, t }` (`t` is 0..1; the first and last frame are the still picture and are not sent), then plays them at `min(fps, screen maxFps)` and ends with a real still repaint. Any widget on show may ask, as if it were alone; how many play together on a screen is the runtime's decision (one for now: the others wait their turn, longest wait first). Asked with `ctx.trigger`: `'idle'` now and then (see `animationGap`, default 20-60 s, random in the range) or `'data'` when the instance's data or one of its sources changed (`ctx.prev` has the old ones; see `animationCooldownMs`). Use `ctx.rnd()` instead of `Math.random`. See *Animations* below. |
 | `animationGap`, `animationCooldownMs` | `{ minMs, maxMs }` between the `idle` questions; and the least time from the end of an animation to a `data` one. |
+| `animationSync` | `true`: every screen that shows the widget with the same options is asked at the same moments, with the same `ctx.rnd`, and plays the answer from the same instant. Kiosko 0.2.22; older ones ignore it. See *Animations*. |
 | `demo(ctx)` | `{ data?, sources?, options? }` sample content. Make it look real; it's what people see first. |
 
 ### The render context
@@ -709,6 +710,7 @@ instead of guessing from the version number:
 | `source-deps` | sources that read other sources (`sources`, `ctx.sources`) | 0.2.17 |
 | `jobs` | background jobs (`jobs`) | 0.2.17 |
 | `devices` | screens from plugins (`devices`, `permissions.screens`), frames adapted to them, the `ink` theme | 0.2.17 |
+| `animation-sync` | `animationSync`: a widget's animations together on every screen | 0.2.22 |
 
 The audit, isolation and `permissions.env` are not capabilities: they are
 what Kiosko does to a plugin, not something a plugin uses, and a plugin
@@ -1208,3 +1210,32 @@ defineWidget({
 - **Budget.** Every frame is a full-screen image over USB (and a copy on disk with `trcc serve`). The screen's `maxFps` caps the rate; late frames are skipped, not queued. At most 600 frames. An invalid plan is logged and ignored.
 - **Several widgets can want to animate.** You don't have to know: ask as if yours were the only one. The runtime plays them one after another today (the limit is `Runtime.maxConcurrent`; with a higher one they share one timeline at the fastest `fps`, each advancing at its own rate, and a `hold` is ignored). Don't rely on either.
 - An interlude and an animation never overlap: the screen does one thing at a time.
+
+### Together on every screen
+
+The same room on two screens gestures at different moments: each screen
+asks on its own. With **`animationSync: true`**, every screen that shows
+the widget with the same options is asked at the same moments, with the
+same `ctx.rnd`, and plays the answer from the same instant on Kiosko's
+clock. Kiosko on other machines too, when their clocks are synced (NTP)
+and they run the same versions.
+
+- **The moments** come from the widget's type, its options and the clock,
+  never from the screen or the instance. They are as uneven as
+  `animationGap` makes them, and as many: two in a row are between
+  `minMs` and `maxMs` apart (at least 1.5 s), the middle on average.
+- **`ctx.now` is when it starts**, in `animation` and in `render` for its
+  frames. Decide from `rnd`, `now`, the options and the data, with nothing
+  of your own that differs between screens: then the same data in a tile
+  of the same size gives the same gesture, painted the same.
+- **A screen that is busy** at that moment (another animation, an
+  interlude, a slow paint) skips it and joins at the next one.
+- **A `data` animation** can't wait for a moment: it starts on a
+  half-second grid, so screens that see the change in the same half second
+  play it together.
+- On a screen whose clock Kiosko knows, every frame carries its moment;
+  the others are sent the first frame at that moment. A screen whose
+  `maxFps` is under the plan's `fps` starts with the rest but ends later.
+
+Kiosko 0.2.22 and later (capability `animation-sync`); older ones ignore
+the field, and the widget animates on its own on each screen.
