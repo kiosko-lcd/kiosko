@@ -59,6 +59,8 @@ export const CAPABILITY_SINCE = {
   jobs: '0.2.17',
   /** `PluginDefinition.devices`: screens a plugin brings (`defineDevice`, `permissions.screens`), frames adapted to them, the `ink` theme (device.ts `DEVICES_CAPABILITY`). */
   devices: '0.2.17',
+  /** Widgets' `animationSync`: the same animation at the same moment on every screen that shows them. */
+  'animation-sync': '0.2.22',
 } as const satisfies Record<string, string>;
 
 export type Capability = keyof typeof CAPABILITY_SINCE;
