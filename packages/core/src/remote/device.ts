@@ -475,7 +475,9 @@ export class RemoteDevice {
       } else if (m.type === T.STATE) {
         const j = m.json();
         this.applyState(j);
-        if (j.resend === true && this.latest) this.fresh = true;
+        // It drew a page of its own over the picture: the picture again (in parts, rebuilt from what was kept, after a RESET).
+        if (j.resend === true && r.parts) this.channel.replay();
+        else if (j.resend === true && this.latest) this.fresh = true;
       } else if (m.type === T.PING) {
         sendSealed(wire, session, T.PONG, {});
       } else if (m.type === T.TIME) {

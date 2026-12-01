@@ -65,6 +65,7 @@ export class FakeScreen {
   /** Held: each frame waits for `step()` before its ACK, so a test decides when the screen is busy. */
   held = false;
   private steps: (() => void)[] = [];
+  private resend: (() => void) | null = null;
   private stepsAhead = 0;
   /** Drops every connection at once (a screen that is away). */
   away = false;
@@ -106,6 +107,11 @@ export class FakeScreen {
   /** Messages that came in and are still waiting to be read: what would pile up on the screen. */
   get queued(): number {
     return this.wire ? queueOf(this.wire) : 0;
+  }
+
+  /** Asks for the picture again (`STATE resend:true`), as the firmware does after drawing a page of its own over it. */
+  askResend(): void {
+    this.resend?.();
   }
 
   /** Drops the session, as a screen losing its Wi-Fi would. */
@@ -182,6 +188,7 @@ export class FakeScreen {
 
   private async session(w: Wire, s: Session): Promise<void> {
     this.sealed(w, s, T.STATE, { id: this.id, rot: this.rot, w: 172, h: 320, fw: this.fw, last: this.frames.at(-1)?.num ?? 0, ...this.extra() });
+    this.resend = () => this.sealed(w, s, T.STATE, { id: this.id, rot: this.rot, resend: true, ...this.extra() });
     let decoding = 0;
     let ota: { size: number; sha: string; parts: Buffer[]; off: number } | null = null;
     for (;;) {

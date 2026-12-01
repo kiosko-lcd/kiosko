@@ -372,6 +372,34 @@ test('parts: a firmware that says `patch` gets PATCHes (the first whole, with RE
   await fake.close();
 });
 
+test('parts: a screen that asks for the picture again (STATE resend) gets it rebuilt from what was kept, after a RESET', async (t) => {
+  const cleanup = after(t);
+  const key = randomBytes(32);
+  const fake = cleanup(new FakeScreen({ key, patch: true }));
+  const port = await fake.listen();
+  const d = cleanup(new RemoteDevice({ driver: 'remote', uid: fake.uid, key: key.toString('hex'), host: '127.0.0.1', port }, () => {}, 0, { browser: noMdns() }));
+  d.owner = { fullWanted: () => {}, modeChanged: () => {} };
+  await until(() => d.status.code === 'remoteOnline');
+  const jpeg = (n: number) => Buffer.from([0xff, 0xd8, n]);
+  await d.update({ width: 172, height: 320, parts: [{ x: 0, y: 0, w: 172, h: 320, data: jpeg(1) }] });
+  await until(() => fake.patches.length === 1);
+  await d.update({ width: 172, height: 320, parts: [{ x: 16, y: 32, w: 32, h: 16, data: jpeg(2) }] });
+  await until(() => fake.patches.length === 2);
+  assert.equal(fake.patches[1]!.reset, false);
+  // The pairing window was on the glass: the screen lost the picture.
+  fake.askResend();
+  await until(() => fake.patches.length === 3);
+  const p = fake.patches[2]!;
+  assert.equal(p.reset, true);
+  assert.deepEqual(
+    p.steps.map((s) => s.parts.map((q) => [q.x, q.y, q.w, q.h, q.data[2]])),
+    [[[0, 0, 172, 320, 1]], [[16, 32, 32, 16, 2]]],
+  );
+  assert.equal(fake.frames.length, 0);
+  d.close();
+  await fake.close();
+});
+
 test('parts: a firmware that does not say `patch` gets FRAMEs as before', async (t) => {
   const cleanup = after(t);
   const key = randomBytes(32);
