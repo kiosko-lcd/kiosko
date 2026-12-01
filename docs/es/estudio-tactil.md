@@ -51,7 +51,9 @@ en §10. Ningún dispositivo se ha probado todavía.
    el actual: la página pudo cambiar mientras viajaba el toque). El toque no
    es de «toda la pantalla»: se distingue la tesela tocada y, dentro de ella,
    el punto exacto, así que un widget puede tener varias zonas o botones
-   (§3.4).
+   (§3.4). Y si lo que había bajo el dedo cambió solo justo antes de tocar
+   (la pila turnó, salió una alerta), el toque no actúa sobre lo nuevo:
+   recupera lo anterior (§3.5).
 4. **Qué hace un toque, por orden** (§3.1): si hay alerta, descartarla; si la
    pantalla duerme, despertarla; si pasa un interludio, cortarlo; si el
    widget tocado sabe responder, él; si no, el siguiente widget de la pila;
@@ -275,6 +277,9 @@ Un toque en la pantalla `S`, en el punto `(x, y)` del fotograma `n`:
    la de contexto, si la hay) y se queda en ella `holdMs`. Con una sola
    página, nada.
 
+En los pasos 2, 5 y 6, si lo que hay bajo el dedo cambió solo hace menos de
+`settleMs` (0,7 s), manda §3.5: el toque no actúa sobre lo nuevo.
+
 Tras cualquier toque atendido (pasos 2–6), la rotación de páginas de `S` se
 detiene `holdMs` (60 s por defecto): alguien está mirando. Si la página
 estaba fijada (`pinnedPage` o Home Assistant), el toque puede moverse a otra,
@@ -287,7 +292,8 @@ Lo detecta el dispositivo, que es quien ve el dedo:
 - **Toque** = apoyar y levantar en menos de 500 ms (en el navegador, menos
   de los 700 ms que abren su menú) sin moverse más de ~3 % del lado corto
   de la pantalla (y al menos 12 px). Se manda al levantar, con el punto
-  donde se **apoyó** (más fiable, sobre todo en resistivas).
+  donde se **apoyó** (más fiable, sobre todo en resistivas), el fotograma
+  que había al apoyarlo y cuánto hace de eso (§3.5).
 - Lo que no es un toque (arrastrar, mantener) no se manda en esta
   iteración.
 - **Antirrebote en Kiosko:** se descarta un toque a menos de 150 ms del
@@ -301,7 +307,7 @@ Lo detecta el dispositivo, que es quien ve el dedo:
 
 - El dispositivo manda `x, y` en **píxeles del fotograma que estaba
   enseñando** (el `DeviceFrame` tal como lo recibió: su `width × height`) y
-  el número `n` de ese fotograma.
+  el número `n` de ese fotograma: el que había al **apoyar** el dedo.
   - Una pantalla que gira la imagen ella misma (`rotates`, las ESP32) deshace
     su giro antes de mandar: conoce su rotación.
   - El visor del navegador deshace su escalado y su centrado; un toque en
@@ -403,7 +409,82 @@ mal calibrada, unos milímetros más. Con `screen.diagonalIn`, el editor puede
 avisar cuando una zona queda por debajo, y `checkPlugin` (§4.10) puede tocar
 cada zona en las medidas mínima y preferida del widget.
 
-### 3.5 Lo que hace un toque se deshace solo
+### 3.5 Si lo tocado acaba de cambiar
+
+El número de fotograma (§3.3) arregla lo que tarda el toque en llegar a
+Kiosko, pero no lo que tarda la persona. Decide tocar viendo A, el dedo va de
+camino, y la tesela cambia sola a B unos cientos de milisegundos antes de
+apoyarlo. En el cristal ya está B, y el toque caería en algo que no ha visto.
+
+Pasa más de lo que parece:
+
+- **Pilas.** Todas las pilas de una pantalla turnan a la vez, contra el reloj
+  de pared, cada `rotateMs` (30 s por defecto). Si el margen peligroso es de
+  ~0,7 s, un toque cualquiera en una tesela con pila cae en él ~2 % de las
+  veces (0,7 / 30).
+- **Páginas.** Cambian cada 10 min por defecto (~0,1 %), y las de contexto,
+  cuando cambia su condición.
+- **Alertas.** Lo peor: una alerta que sale justo cuando alguien iba a tocar
+  se descartaría sin leerla.
+
+**La regla: lo que cambió solo hace menos de `settleMs` (0,7 s por defecto)
+antes de apoyar el dedo no se toca; se recupera lo de antes.**
+
+| Qué cambió solo en esa ventana | Qué hace el toque |
+|---|---|
+| Salió una alerta | Nada: no se descarta lo que no se ha leído. El toque siguiente ya sí. |
+| Se fue una alerta, acabó un interludio o la pantalla despertó sola | Nada sobre lo que quedó a la vista. |
+| La página pasó a otra (rotación, contexto) | Vuelve a la anterior y se queda `holdMs`: «espera, lo estaba mirando». |
+| La pila de la tesela tocada turnó | Esa tesela vuelve al widget anterior y se queda `holdMs`; no se llama a ningún `tap`. |
+| Los datos o la vista del widget tocado (una fila nueva arriba, el estado de una luz) | Lo decide el widget, salvo si actúa (abajo). |
+
+«Solo» quiere decir sin que nadie tocara. Lo que cambió por un toque
+anterior de la persona (la vista que eligió, la página a la que pasó) no
+cuenta: lo ha visto cambiar y quiere seguir, como al pasar los días de la
+previsión toque a toque.
+
+**Dentro de un widget**, Kiosko no puede saber si un cambio de datos movió
+sus zonas: un vatímetro cambia cada segundo y sus botones siguen en su sitio;
+una lista que se reordena, no. Por eso:
+
+- `tap` recibe los datos y la vista **con que se pintó el fotograma
+  tocado**, no los últimos: la fila que vio es la fila que toca.
+- `ctx.event.changedMs` dice cuánto llevaban esos datos y esa vista en el
+  cristal al apoyar el dedo. Un widget de lista puede no hacer nada si es
+  poco.
+- **Los que actúan (`tapActs`) no lo deciden ellos:** si `changedMs` es
+  menor que `settleMs`, Kiosko no llama a su `tap`. Encender una luz que
+  alguien acaba de apagar no era lo que nadie quería. El toque siguiente ya
+  vale.
+- Consejo para los que actúan: **mandar la intención, no alternar.** Un
+  `toggle` hace lo contrario de lo querido si el estado cambió por el camino.
+  Con los datos del fotograma tocado, un botón único manda lo que se vio
+  (apagar si se veía encendida), y mejor aún dos botones, encender y apagar
+  (§3.4).
+
+**Cómo sabe Kiosko cuándo se apoyó el dedo y cuándo apareció cada
+fotograma**, en su propio reloj:
+
+- El dispositivo manda `n`, el fotograma que había **al apoyar** el dedo (no
+  al levantarlo), y `age`, los milisegundos desde que se apoyó hasta que
+  manda el toque. El apoyo fue en «llegada − `age`», más unos milisegundos de
+  red que no importan aquí.
+- Cuándo apareció cada fotograma en el cristal: lo dice el `ACK` que ya
+  devuelven las ESP32 y el visor después de pintarlo. En los dispositivos de
+  plugins, que no tienen `ACK`, cuando terminó su `send`.
+- Con eso, Kiosko va hacia atrás desde `n` hasta el primer fotograma en que
+  lo que había bajo el dedo ya era como en `n` (alerta, página, widget de la
+  tesela, sus datos y su vista) y mira cuánto llevaba en el cristal.
+
+Lo que cuesta: un toque que la persona sí quería en lo nuevo (lo vio
+cambiar y tocó en menos de 0,7 s) se pierde o vuelve atrás. Es el precio
+correcto: un toque perdido se arregla tocando otra vez; una acción que no se
+quería, no siempre. `touch.settleMs: 0` lo desactiva. Más adelante, mandar
+también el momento de apoyar el dedo (`down`) permitiría congelar la
+rotación en ese instante y evitar el problema en vez de corregirlo; queda
+fuera de esta iteración, que es solo el toque.
+
+### 3.6 Lo que hace un toque se deshace solo
 
 Un panel siempre encendido lo mira mucha gente y lo toca poca. Por eso:
 
@@ -415,7 +496,7 @@ Un panel siempre encendido lo mira mucha gente y lo toca poca. Por eso:
 - Lo que no se deshace: descartar una alerta (es su propósito) y lo que un
   widget que actúa haga fuera del panel (encender una luz).
 
-### 3.6 Respuesta inmediata
+### 3.7 Respuesta inmediata
 
 Entre el dedo y el fotograma nuevo pasan varios cientos de milisegundos en
 una ESP32 (§2.3, §10): sin respuesta, la persona vuelve a tocar. Por eso el
@@ -469,6 +550,11 @@ export interface TapEvent {
   fy: number;
   /** When it was touched (ms since the epoch). */
   at: number;
+  /**
+   * How long the widget's data and view had been on the glass when the
+   * finger went down (ms). Little: what it shows had just changed (§3.5).
+   */
+  changedMs: number;
 }
 
 /**
@@ -480,10 +566,10 @@ export interface DeviceInput {
   kind: 'tap';
   x: number;
   y: number;
-  /** `DeviceFrame.seq` of the frame on the glass when it was touched; missing: the latest. */
+  /** `DeviceFrame.seq` of the frame on the glass when the finger went down; missing: the latest. */
   seq?: number;
-  /** When (ms since the epoch); missing: when it arrived. */
-  at?: number;
+  /** Ms from the finger going down to this call; missing: 0. */
+  age?: number;
 }
 ```
 
@@ -517,11 +603,13 @@ export interface WidgetDefinition<OF, D, V = unknown> {
   /**
    * Its tap does something outside the panel (turns on a light, retries a
    * pipeline): screens only call it when their owner allows it
-   * (`touch.mode: "all"`), and the store says so.
+   * (`touch.mode: "all"`), never when what it shows changed by itself
+   * less than `settleMs` before the tap (§3.5), and the store says so.
    */
   tapActs?: boolean;
 }
 
+/** `data` and `view` are those the touched frame was painted with, not the latest (§3.5). */
 export interface TapContext<O, D, V> extends BaseContext, StateContext<O, D> {
   event: TapEvent;
   /** The box the widget had in the frame that was touched (as `RenderContext.box`). */
@@ -594,8 +682,9 @@ Ejemplo (una luz de Home Assistant, que actúa):
 defineWidget({
   id: 'switch',
   tapActs: true,
-  async tap({ options, signal }) {
-    await callService(options, 'toggle', signal); // network: ['user'] en sus permisos
+  async tap({ options, data, signal }) {
+    // Lo que vio la persona, no 'toggle' (§3.5). network: ['user'] en sus permisos.
+    await callService(options, data?.on ? 'turn_off' : 'turn_on', signal);
     return { refresh: true };
   },
   render(g, ctx) { /* encendida o apagada, según ctx.data */ },
@@ -660,7 +749,9 @@ coordenadas son las del `DeviceFrame` que recibió, y `seq` es el suyo.
   para el registro y el editor.
 
 - **`ScreenRunner`:**
-  - guarda las teselas de los fotogramas de ~2 s por número de envío;
+  - guarda las teselas de los fotogramas de ~2 s por número de envío, con
+    cuándo llegó cada uno al cristal (`ACK`) y los datos y la vista de cada
+    widget, y con eso aplica la ventana de cambio (§3.5);
   - localiza tesela y widget, y si el punto cae en la caja del widget o en
     el título o el margen (§3.3, §3.4);
   - llama a `tap` del widget, con su tiempo límite y descartando toques
@@ -687,8 +778,8 @@ subir `proto` (sigue en 1):
 | type | name | dir | payload |
 |---|---|---|---|
 | 02/13 | INFO, STATE | S→K | **nuevo campo** `"input":["tap"]` si la placa tiene táctil |
-| 12 | SET | K→S | **nuevas claves** `"input":true\|false` (mandar toques o no) y `"ring":true\|false` (la marca local, §3.6) |
-| 1E | **INPUT** | S→K | `{"k":"tap","x","y","n"}`: punto en píxeles del fotograma `n`, ya sin el giro de la pantalla |
+| 12 | SET | K→S | **nuevas claves** `"input":true\|false` (mandar toques o no) y `"ring":true\|false` (la marca local, §3.7) |
+| 1E | **INPUT** | S→K | `{"k":"tap","x","y","n","age"}`: punto en píxeles del fotograma `n` (el que había al apoyar el dedo), ya sin el giro de la pantalla; `age`, ms desde que se apoyó |
 
 - La pantalla **no manda toques hasta que Kiosko le pone `input: true`**. Un
   Kiosko viejo nunca lo pone: no recibe nada. (Si los recibiera, los
@@ -710,7 +801,7 @@ subir `proto` (sigue en 1):
 ### 4.7 Protocolo del visor del navegador
 
 - `BT.INPUT = 0x1E` (el mismo número), visor → Kiosko, sellado:
-  `{"k":"tap","x","y","n"}`. El hub ya pasa al *sink* los tipos que no
+  `{"k":"tap","x","y","n","age"}`, como en §4.6. El hub ya pasa al *sink* los tipos que no
   maneja; el `BrowserDevice` lo convierte en `DeviceInput`.
 - `STATE` del visor gana `"input":["tap"]` (todo navegador lo manda: el
   ratón cuenta).
@@ -738,11 +829,13 @@ touch?: {
   mode?: 'off' | 'navigate' | 'all';
   /** How long a page or widget chosen by a tap stays (ms). Default 60 000. */
   holdMs?: number;
+  /** A tap this soon after what it lands on changed by itself doesn't act on it (§3.5). Default 700; 0: off. */
+  settleMs?: number;
   /** How long a tap wakes a sleeping or night-dimmed screen (ms). Default 30 000. */
   wakeMs?: number;
   /** dismiss (default): a tap dismisses a dismissible alert (critical: two taps). none: alerts ignore taps. */
   alerts?: 'dismiss' | 'none';
-  /** The device's mark where it was touched (§3.6). Default true. */
+  /** The device's mark where it was touched (§3.7). Default true. */
   feedback?: boolean;
 }
 ```
@@ -884,10 +977,11 @@ Cada fase se puede probar y publicar sola.
 - **T0. Núcleo sin hardware.**
   - Tipos del SDK (§4.1, §4.2 sin `tap` aún).
   - `runtime.tap` con los pasos 1–6 de §3.1, el registro de teselas por
-    fotograma y la vuelta sola (§3.5).
+    fotograma y la vuelta sola (§3.6).
   - `screen.touch` y `POST /api/screens/<id>/tap`.
   - «Tocar» en la imagen en vivo del editor.
-  - Pruebas del orden de decisión, del giro, de la caducidad y del
+  - Pruebas del orden de decisión, del giro, de la ventana de cambio, de la
+    caducidad y del
     antirrebote.
 
   Se prueba con pantallas virtuales.
@@ -937,6 +1031,8 @@ Cada fase se puede probar y publicar sola.
    (repetir el código, ver la IP, calibrar) o se queda para después?
 8. **Título y margen de la tarjeta**: ¿son de la tesela (propuesto: siguiente
    widget de la pila, §3.4) o se le dan también al widget?
+9. **Ventana de cambio** (§3.5): ¿0,7 s, y recuperar lo anterior
+   (propuesto), o solo ignorar el toque?
 
 ---
 
@@ -945,6 +1041,9 @@ Cada fase se puede probar y publicar sola.
 - Ningún dispositivo de §2 se ha probado con Kiosko; las cifras de
   precio y de prestaciones son de las fichas y tiendas en la fecha de este
   estudio.
+- Los 0,7 s de la ventana de cambio (§3.5) son una estimación: una persona
+  tarda unos 200–300 ms en reaccionar a lo que ve, y un dedo que ya va
+  hacia la pantalla no se para. Hay que medirlo en T1 con gente de verdad.
 - La latencia de punta a punta es una estimación por piezas (decodificar el
   JPEG en la ESP32 C6 tarda 60–75 ms medidos, punto 59; el resto, sin medir).
 - Que `normalizeScreen` sea el único camino de carga de la configuración en
