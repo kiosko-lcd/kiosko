@@ -451,6 +451,7 @@ Some official plugins are **optional**: they don't come with Kiosko, and the
 | [ntfy](https://github.com/kiosko-lcd/kiosko-plugin-ntfy) | notifications from your phone, servers and scripts, live: ntfy topics (ntfy.sh or your own server) or a Gotify server; the newest message big, the recent ones, a count per topic and a full-screen alert for urgent ones |
 | [share](https://github.com/kiosko-lcd/kiosko-plugin-share) | a link or a short text sent from your phone or computer, shown big with a QR code to scan from across the room: by Kiosko's push API, an ntfy topic (the phone's share menu) or the next call's link from your calendar; Wi-Fi codes become a «join the Wi-Fi» card |
 | [board](https://github.com/kiosko-lcd/kiosko-plugin-board) | your kanban board: cards per column with WIP limits, what is assigned to you, what is blocked or stuck, and the sprint's progress (GitHub Projects, GitLab issue boards, Trello or Linear; read-only) |
+| [metrics](https://github.com/kiosko-lcd/kiosko-plugin-metrics) | Prometheus, Alertmanager and Grafana: any PromQL query as a big number, a chart of the last hour or traffic lights with thresholds; the alerts firing, the critical ones full screen; Grafana panels drawn by Grafana at the tile's size (also VictoriaMetrics, Thanos and Mimir) |
 
 Every official widget, painted with its sample data: run `kiosko gallery`
 (published to GitHub Pages by the `Gallery` workflow, together with the

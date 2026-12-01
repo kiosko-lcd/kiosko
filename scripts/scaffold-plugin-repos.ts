@@ -74,6 +74,11 @@ const REQUIREMENTS: Record<string, string[]> = {
   ntfy: ['An ntfy server: [ntfy.sh](https://ntfy.sh) (nothing to install or sign up for) or your own, and one or more topics; or a [Gotify](https://gotify.net) server and a client token.', 'Something that sends to it: `curl`, Home Assistant, Uptime Kuma, Grafana, GitHub Actions, Proxmox, the ntfy app on your phone… (see *Recipes* below).'],
   share: ["Any of these three, or all of them together. **Kiosko's push API** (Kiosko 0.2.12 and later): a push name made in **Settings → Push**, and something that POSTs to it: `curl`, an iOS Shortcut, Android's HTTP Shortcuts or Tasker (see *Recipes*).", "**An ntfy topic** on [ntfy.sh](https://ntfy.sh) or your own ntfy server, and the ntfy app on your phone, whose share menu sends to it. The ntfy plugin doesn't need to be installed.", '**The Calendar plugin** (`kiosko-plugin-calendar`), for the next call\'s link, when its events carry one (see *The next call\'s link*).'],
   board: ['A board on GitHub Projects, GitLab (a group\'s or a project\'s issue board, gitlab.com or self-managed), Trello or Linear, and read-only access to it: a token, or the `gh` or `glab` command already logged in (see *Getting a token, with the least it needs*).'],
+  metrics: [
+    'A Prometheus reachable from this machine, or anything that answers its HTTP API: VictoriaMetrics, Thanos Query, Mimir, Cortex. A token, or a user and password, when it sits behind a proxy that asks for one.',
+    "For the alerts: Alertmanager (API v2), Mimir's or Cortex's too.",
+    "For Grafana panels: Grafana with its image renderer (the `grafana-image-renderer` plugin or service) and a service account token with the Viewer role. The other widgets don't need Grafana.",
+  ],
   vitals: ['The `system/vitals` source from [kiosko-plugin-system](../kiosko-plugin-system).'],
   weather: ['Your location in Kiosko → Settings (Open-Meteo, no key needed).'],
   calendar: ['The ICS address of a published calendar (Outlook: *Settings → Calendar → Shared calendars → Publish*; Google: *Secret address in iCal format*). Treat it as a password.'],

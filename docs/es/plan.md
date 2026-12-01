@@ -1420,8 +1420,12 @@ Lo que cambia en el camino:
       el del día anterior) y algunos tienen copyright de su autor (crédito
       siempre en pantalla, y solo mostrarlos donde la licencia lo permita).
 
-64. **Tus métricas** (`kiosko-plugin-metrics`): Prometheus y Grafana en el
-    panel, para quien ya mide su infraestructura:
+64. **Tus métricas** (`kiosko-plugin-metrics`). *Hecho* (2026-12-01):
+    `kiosko-plugin-metrics` 0.1.0, plugin opcional: fuentes de Prometheus
+    (y compatibles), Alertmanager y Grafana con perfiles; número, gráfica,
+    semáforo, lista de alertas (las críticas a pantalla completa) y panel
+    de Grafana al tamaño de la tesela (`fetchSize`, Kiosko 0.2.21).
+    Prometheus y Grafana en el panel, para quien ya mide su infraestructura:
     - *Qué*: cualquier consulta **PromQL** como número grande, gráfica de
       la última hora o semáforo con umbrales (CPU de un clúster, latencia
       p99, errores por minuto, cola de mensajes); las **alertas activas**
