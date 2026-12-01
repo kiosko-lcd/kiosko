@@ -12,6 +12,18 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.21: tus métricas en el panel
+
+- **Plugin nuevo, metrics**: Prometheus, Alertmanager y Grafana. Una
+  consulta PromQL como número grande, gráfica o semáforo; las alertas
+  activas, las críticas a pantalla completa; y paneles de Grafana dibujados
+  por la propia Grafana al tamaño exacto de su tesela, claros u oscuros
+  según tu tema. Se instala con
+  `kiosko plugins add metrics`.
+- **Para quien escribe plugins**: `fetchSize` le dice al `fetch` de un
+  widget el tamaño de su tesela y si el tema de su pantalla es oscuro,
+  para imágenes que se hacen fuera y deben encajar.
+
 ## 0.2.20: probado en un Mac
 
 - **Kiosko en macOS, probado de verdad** en un Mac con Apple Silicon y un

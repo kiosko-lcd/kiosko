@@ -10,6 +10,17 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.21: your metrics on the panel
+
+- **New plugin, metrics**: Prometheus, Alertmanager and Grafana. A PromQL
+  query as a big number, a chart or traffic lights; the alerts firing, the
+  critical ones full screen; and Grafana panels drawn by Grafana itself at
+  the exact size of their tile, light or dark as your theme. Install it with `kiosko plugins add
+  metrics`.
+- **For plugin authors**: `fetchSize` tells a widget's `fetch` the size of
+  its tile and whether its screen's theme is dark, for pictures made
+  elsewhere to fit it.
+
 ## 0.2.20: tried on a Mac
 
 - **Kiosko on macOS, tried for real** on an Apple Silicon Mac with a USB

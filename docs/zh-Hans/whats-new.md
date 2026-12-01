@@ -4,6 +4,11 @@
 
 下面的数字来自每项改动所做的测量。“在作者的电脑上”指的是一套实际在用的 Linux 环境：三块 USB 副屏、一个 ESP32 屏幕和大约 30 个插件；你的数字会不一样。
 
+## 0.2.21：把你的监控指标放上面板
+
+- **新插件 metrics**：Prometheus、Alertmanager 和 Grafana。任意 PromQL 查询可显示为大号数字、图表或红绿灯；正在触发的警报，严重的全屏显示；Grafana 面板由 Grafana 本身按格子的精确尺寸绘制，并随你的主题使用浅色或深色。用 `kiosko plugins add metrics` 安装。
+- **给插件作者**：`fetchSize` 会把格子尺寸以及屏幕主题是否为深色告诉小组件的 `fetch`，适合在别处生成、需要与之匹配的图片。
+
 ## 0.2.20：在 Mac 上实测
 
 - **Kiosko 在 macOS 上实测过了**：一台 Apple Silicon 的 Mac 加一块 USB 副屏。由此修复：服务改用 `launchctl bootstrap`，日志时间改为本地时间，重启提示按各个系统给出。
