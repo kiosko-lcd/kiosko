@@ -169,4 +169,8 @@ What it does not protect against:
 The messages are in
 [packages/core/src/browser/protocol.ts](../packages/core/src/browser/protocol.ts):
 the remote screen protocol's ([remote-screen.md](remote-screen.md)) over a
-WebSocket, with the browser connecting and speaking first.
+WebSocket, with the browser connecting and speaking first. The viewer takes
+frames in parts, each shown at its moment on a clock shared with Kiosko
+([Frames in parts](remote-screen.md#frames-in-parts)): a tablet gets only
+what changes (a ticking clock is a few KB, not a whole picture), and a
+reload shows the picture again at once.

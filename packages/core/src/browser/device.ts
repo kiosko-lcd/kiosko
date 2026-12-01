@@ -10,6 +10,13 @@
  * its viewer. The viewer's size follows the device (STATE); the server turns
  * the screen when it changes (`onResize`).
  *
+ * A viewer that says `patch: 1` in its INFO takes frames in parts (PATCH,
+ * remote/patch.ts): only what changed, and with its clock known (TIME),
+ * each step at the moment it is meant to be shown (remote/parts-channel.ts).
+ * It also gets, when it comes back, the picture rebuilt from what was kept,
+ * at once. Older viewers (a page left open across an update) get whole
+ * frames, as before.
+ *
  * Presence (presence.ts): absent while no paired browser is connected, so
  * nothing is composed, painted or encoded for nobody; present while a
  * session is live. A viewer that comes back within a tick gets the frame
@@ -18,7 +25,9 @@
  * runtime's resume brings a full, fresh one.
  */
 import type { DeviceConfig } from '../config/model.ts';
-import type { DeviceStatus } from '../devices.ts';
+import type { DeviceOwner, DeviceStatus } from '../devices.ts';
+import { isFull, type FrameUpdate } from '../frame-parts.ts';
+import { PartsChannel } from '../remote/parts-channel.ts';
 import type { PresenceInfo } from '../presence.ts';
 import type { BrowserHub, ViewerSession, ViewerSink } from './hub.ts';
 import { BT } from './protocol.ts';
@@ -43,10 +52,16 @@ export interface BrowserStatus {
   since: number | null;
   /** Whether the network-screens server is on (otherwise no browser can come). */
   server: boolean;
+  /** It takes frames in parts (PATCH). */
+  parts: boolean;
+  /** How well its clock is known (half the best round trip), ms; null: not yet, or whole frames. */
+  clockMs: number | null;
 }
 
 /** A frame not ACKed in this long: the viewer is stuck (a tab in the background); its session is dropped. */
 const STUCK_MS = 20_000;
+/** While a viewer that takes parts is connected: how often its clock and the steps waiting for their time are looked at. */
+const TICK_MS = 300;
 
 export class BrowserDevice implements ViewerSink {
   readonly status: DeviceStatus & { browser: BrowserStatus };
@@ -58,8 +73,15 @@ export class BrowserDevice implements ViewerSink {
   private session: ViewerSession | null = null;
   private latest: Buffer | null = null;
   private latestNum = 0;
+  /** The last PATCH number used (a FRAME's is the picture's, `latestNum`). */
+  private num = 0;
   private fresh = false;
-  private inflight: { num: number; at: number } | null = null;
+  private inflight: { num: number; at: number; patch?: boolean } | null = null;
+  private readonly channel = new PartsChannel();
+  owner: DeviceOwner | null = null;
+  private ticker: ReturnType<typeof setInterval> | null = null;
+  private dueTimer: ReturnType<typeof setTimeout> | null = null;
+  private wasTimeline = false;
   private frameTimes: number[] = [];
   private lastSay = '';
   private closed = false;
@@ -77,7 +99,7 @@ export class BrowserDevice implements ViewerSink {
       code: 'browserWaiting',
       framesSent: 0,
       lastSentAt: null,
-      browser: { online: false, id: cfg.id ?? cfg.uid, address: null, w: 0, h: 0, fps: 0, rttMs: null, decodeMs: null, lastFrameAt: null, dropped: 0, since: null, server: hub?.serverOn ?? false },
+      browser: { online: false, id: cfg.id ?? cfg.uid, address: null, w: 0, h: 0, fps: 0, rttMs: null, decodeMs: null, lastFrameAt: null, dropped: 0, since: null, server: hub?.serverOn ?? false, parts: false, clockMs: null },
     };
     if (!this.paired) this.say(`${this.name()}: not paired yet (Screens → Add screen → Browser)`, false, 'browserNotPaired');
     else if (hub) hub.register(this);
@@ -111,12 +133,55 @@ export class BrowserDevice implements ViewerSink {
     if (this.closed) return;
     this.session = s;
     this.inflight = null;
-    // Whatever it shows is not ours, or old: the current frame at once.
+    // Whatever it shows is not ours, or old: the current frame at once (or the picture rebuilt from what was kept).
     this.fresh = !!this.latest;
+    this.channel.restart();
+    this.wasTimeline = false;
     const b = this.status.browser;
-    Object.assign(b, { online: true, address: s.info.address, w: s.info.w, h: s.info.h, since: Date.now(), id: this.cfg.id || s.info.id });
+    Object.assign(b, { online: true, address: s.info.address, w: s.info.w, h: s.info.h, since: Date.now(), id: this.cfg.id || s.info.id, parts: this.parts(), clockMs: null });
     this.say(`${this.name()}: showing in a browser at ${s.info.address}`, true, 'browserOnline', { host: s.info.address });
     this.resized();
+    if (this.parts()) {
+      this.ticker = setInterval(() => this.tick(), TICK_MS);
+      this.ticker.unref?.();
+    }
+    this.owner?.modeChanged();
+    this.pump();
+  }
+
+  /** It takes frames in parts (its viewer said `patch` in its INFO). */
+  parts(): boolean {
+    return (this.session?.info.patch ?? 0) >= 1;
+  }
+
+  /** It takes parts and its clock is known: steps can carry their moment. */
+  timeline(): boolean {
+    return this.parts() && this.channel.clock.offset !== null;
+  }
+
+  /** Its clock now and then, and the steps that were waiting for their time. */
+  private tick(): void {
+    const s = this.session;
+    if (!s || !this.parts()) return;
+    if (this.channel.clock.due()) s.send(BT.TIME, this.channel.clock.ask());
+    this.pump();
+  }
+
+  /** The runner's parts (or a whole frame as parts): kept, and sent when the viewer takes the last batch. Returns at once. */
+  async update(u: FrameUpdate): Promise<void> {
+    if (!this.channel.push(u)) {
+      // Nothing whole to draw them over: a whole frame is needed.
+      this.owner?.fullWanted();
+      return;
+    }
+    if (isFull(u)) {
+      const d = u.parts[0]!.data;
+      if (this.latest && this.fresh && !this.parts()) this.status.browser.dropped++;
+      this.latest = Buffer.from(d.buffer, d.byteOffset, d.byteLength);
+      this.latestNum = (this.latestNum + 1) >>> 0;
+      this.fresh = true;
+    } else if (this.session && !this.parts()) this.owner?.fullWanted();
+    if (this.channel.tooBig) this.owner?.fullWanted();
     this.pump();
   }
 
@@ -124,6 +189,9 @@ export class BrowserDevice implements ViewerSink {
     if (this.session !== s) return;
     this.session = null;
     this.inflight = null;
+    this.stopTimers();
+    this.status.browser.parts = false;
+    this.status.browser.clockMs = null;
     Object.assign(this.status.browser, { online: false, fps: 0, address: null, since: null });
     this.frameTimes = [];
     if (!this.closed) this.idle();
@@ -136,6 +204,7 @@ export class BrowserDevice implements ViewerSink {
       if (!f || j.n !== f.num) return;
       const now = Date.now();
       const b = this.status.browser;
+      if (f.patch) this.channel.acked(f.num, j.ok !== false);
       b.rttMs = now - f.at;
       b.decodeMs = typeof j.dec === 'number' && Number.isFinite(j.dec) ? Math.round(j.dec) : null;
       if (j.ok !== false) {
@@ -148,6 +217,13 @@ export class BrowserDevice implements ViewerSink {
       } else this.log(`${this.name()}: the browser could not show frame ${f.num}`);
       this.inflight = null;
       this.pump();
+    } else if (type === BT.TIME) {
+      if (!this.channel.clock.answer(j)) return;
+      this.status.browser.clockMs = this.channel.clock.uncertaintyMs === null ? null : Math.round(this.channel.clock.uncertaintyMs * 10) / 10;
+      if (this.timeline() !== this.wasTimeline) {
+        this.wasTimeline = this.timeline();
+        this.owner?.modeChanged();
+      }
     } else if (type === BT.STATE) {
       const b = this.status.browser;
       if (s.info.w !== b.w || s.info.h !== b.h) {
@@ -156,7 +232,11 @@ export class BrowserDevice implements ViewerSink {
         this.resized();
       }
       // Back from the background (or a new tab): it needs the picture again.
-      if (j.resend === true && this.latest) {
+      if (j.resend === true && this.parts()) {
+        this.inflight = null;
+        this.channel.replay();
+        this.pump();
+      } else if (j.resend === true && this.latest) {
         this.inflight = null;
         this.fresh = true;
         this.pump();
@@ -180,6 +260,15 @@ export class BrowserDevice implements ViewerSink {
       }
       return;
     }
+    if (this.parts()) {
+      const num = (this.num + 1) >>> 0;
+      const payload = this.channel.next(num);
+      if (!payload) return this.armDue();
+      this.num = num;
+      s.send(BT.PATCH, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength));
+      this.inflight = { num, at: Date.now(), patch: true };
+      return;
+    }
     if (!this.fresh || !this.latest) return;
     this.fresh = false;
     const num = this.latestNum;
@@ -189,18 +278,39 @@ export class BrowserDevice implements ViewerSink {
     this.inflight = { num, at: Date.now() };
   }
 
+  /** Steps waiting for their time: look again when the first one may go. */
+  private armDue(): void {
+    if (this.dueTimer) return;
+    const ms = this.channel.dueIn();
+    if (ms === null) return;
+    this.dueTimer = setTimeout(() => {
+      this.dueTimer = null;
+      this.pump();
+    }, ms + 5);
+    this.dueTimer.unref?.();
+  }
+
+  private stopTimers(): void {
+    if (this.ticker) clearInterval(this.ticker);
+    if (this.dueTimer) clearTimeout(this.dueTimer);
+    this.ticker = this.dueTimer = null;
+  }
+
   /** The newest frame (JPEG or PNG, upright): sent when the viewer has taken the last one. Returns at once. */
   async send(frame: Buffer): Promise<void> {
     if (this.latest && this.fresh) this.status.browser.dropped++;
     this.latest = frame;
     this.latestNum = (this.latestNum + 1) >>> 0;
     this.fresh = true;
+    // The base for parts, if a viewer that takes them comes.
+    this.channel.keepWhole(frame);
     this.pump();
   }
 
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.stopTimers();
     // The session stays (it is the hub's): a new driver for the same screen takes it over.
     if (this.session) this.detach(this.session);
     this.hub?.unregister(this);
@@ -222,6 +332,7 @@ export class BrowserDevice implements ViewerSink {
     if (paused && !this.session) {
       this.latest = null;
       this.fresh = false;
+      this.channel.log.clear();
     }
   }
 }

@@ -37,6 +37,8 @@ export interface ViewerInfo {
   h: number;
   address: string;
   since: number;
+  /** It takes frames in parts (PATCH) and answers TIME: the version it said, or 0. */
+  patch?: number;
 }
 
 /** A refusal the editor can say: `code` is `browser.<code>` in its dictionaries. */
@@ -283,7 +285,7 @@ export class BrowserHub extends EventEmitter {
         const uid = String(j.uid ?? '');
         nd = Buffer.from(String(j.nonce ?? ''), 'hex');
         if (!VIEWER_UID.test(uid) || nd.length !== NONCE_LEN) return refuse('bad');
-        info = { uid, id: String(j.id ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 32) || 'Browser', w: clampSide(j.w), h: clampSide(j.h), address: link.address, since: this.o.now() };
+        info = { uid, id: String(j.id ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 32) || 'Browser', w: clampSide(j.w), h: clampSide(j.h), address: link.address, since: this.o.now(), ...(num(j.patch) >= 1 ? { patch: Math.floor(num(j.patch)) } : {}) };
         nk = randomBytes(NONCE_LEN);
         link.send(plain(BT.HELLO, { proto: BROWSER_PROTO, nonce: nk.toString('hex') }));
         if (j.want === 'pair') {

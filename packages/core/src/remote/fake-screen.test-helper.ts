@@ -7,6 +7,7 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { LABEL_AUTH_D, LABEL_AUTH_K, authMac, equal, open, seal, sessionKeys, spakeRespond, type Session } from './crypto.ts';
 import { T, Wire } from './link.ts';
+import { readPatch, type Patch } from './patch.ts';
 
 export interface FakeOptions {
   uid?: string;
@@ -25,6 +26,10 @@ export interface FakeOptions {
   /** What it says it is (INFO, STATE). Default: model `fake`, firmware 0.0.0. */
   model?: string;
   fw?: string;
+  /** It takes frames in parts (PATCH) and answers TIME, as a firmware that says `patch`. */
+  patch?: boolean;
+  /** Its clock (ms): what it answers TIME with. Default `performance.now()`. */
+  clock?: () => number;
 }
 
 /** Messages a Wire has read off the socket and nobody has taken yet. */
@@ -44,6 +49,10 @@ export class FakeScreen {
   dim: number | undefined;
   model: string;
   fw: string;
+  patch: boolean;
+  clock: () => number;
+  /** The PATCHes it took, in order. */
+  readonly patches: Patch[] = [];
   readonly frames: { num: number; jpeg: Buffer; at: number }[] = [];
   readonly sets: Record<string, unknown>[] = [];
   readonly leds: Record<string, unknown>[] = [];
@@ -78,6 +87,8 @@ export class FakeScreen {
     this.dim = o.dims ? -1 : undefined;
     this.model = o.model ?? 'fake';
     this.fw = o.fw ?? '0.0.0';
+    this.patch = !!o.patch;
+    this.clock = o.clock ?? (() => performance.now());
     this.server = createServer((s) => void this.handle(s));
   }
 
@@ -108,7 +119,7 @@ export class FakeScreen {
   }
 
   private info(nd: Buffer) {
-    return { proto: 1, uid: this.uid, id: this.id, model: this.model, w: 172, h: 320, rot: this.rot, fw: this.fw, max: this.max, nonce: nd.toString('hex'), paired: !!this.key, pairing: !this.key };
+    return { proto: 1, uid: this.uid, id: this.id, model: this.model, w: 172, h: 320, rot: this.rot, fw: this.fw, max: this.max, nonce: nd.toString('hex'), paired: !!this.key, pairing: !this.key, ...(this.patch ? { patch: 1 } : {}) };
   }
 
   private async handle(sock: Socket): Promise<void> {
@@ -193,6 +204,13 @@ export class FakeScreen {
         this.frames.push({ num, jpeg: m.payload.subarray(4), at: Date.now() });
         decoding--;
         this.sealed(w, s, T.ACK, { n: num, ok: true, rx: 1, dec: this.decodeMs });
+      } else if (m.type === T.PATCH && this.patch) {
+        const p = readPatch(m.payload);
+        if (p) this.patches.push(p);
+        this.sealed(w, s, T.ACK, { n: p?.n ?? m.payload.readUInt32BE(0), ok: !!p, rx: 1, dec: 1 });
+      } else if (m.type === T.TIME && this.patch) {
+        const j = JSON.parse(m.payload.toString());
+        this.sealed(w, s, T.TIME, { k: j.k, d: this.clock() });
       } else if (m.type === T.SET) {
         const j = JSON.parse(m.payload.toString());
         this.sets.push(j);

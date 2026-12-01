@@ -1327,7 +1327,18 @@ Lo que cambia en el camino:
     - *Imágenes más rápidas*: enviar solo la región que cambió (Kiosko sabe
       qué tesela cambia) o imagen en bruto con compresión ligera en pantallas
       pequeñas, en vez de JPEG (decodificar cuesta ~95 ms y limita a ~6–8
-      fps).
+      fps). *Hecho en Kiosko* (2026-12-01, `feat/partial-frames`): mensaje
+      `PATCH` con los trozos que cambiaron (celdas de 16 px comparando
+      píxeles), en pasos que se muestran enteros y en orden, cada uno en su
+      instante; reloj compartido (`TIME`, el mejor de varios intercambios:
+      todas las pantallas en el reloj de Kiosko) y animaciones enviadas por
+      adelantado con su marca de tiempo; al reconectar, la imagen se
+      reconstruye con lo guardado. Ya lo usan las pantallas de navegador (un
+      reloj con segundos pasa de ~29 KB a ~2 KB por segundo). Falta el
+      firmware: decodificar un trozo en su sitio, contestar `TIME` y
+      anunciar `patch` (docs/remote-screen.md, «Frames in parts»).
+      Después: pintar por adelantado los cambios que se saben (el minuto, el
+      turno de una pila) para mostrarlos a la vez en todas las pantallas.
     - *Modo cable*: el mismo protocolo por USB serie, sin Wi-Fi, para redes
       sin mDNS (VLAN, redes de invitados) o sin red.
     - *Dos Kiosko para una placa*: decidir quién la tiene (propiedad,

@@ -4,3 +4,4 @@
  */
 export * from './portable.ts';
 export * from './protocol.ts';
+export * from '../remote/patch.ts';

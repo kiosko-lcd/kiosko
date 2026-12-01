@@ -98,4 +98,4 @@
 - **平板休眠時畫面停止**：請見[保持螢幕常亮](#保持螢幕常亮)。平板喚醒後會自動恢復。
 - **正常運作後又回到代碼畫面**：螢幕已被撤銷或在 Kiosko 中被刪除，或瀏覽器的儲存空間被清除了。重新配對即可。
 
-訊息定義在 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts) 中：即遠端螢幕通訊協定（[remote-screen.md](../remote-screen.md)）的訊息，承載於 WebSocket 上，由瀏覽器發起連線並先發言。
+訊息定義在 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts) 中：即遠端螢幕通訊協定（[remote-screen.md](../remote-screen.md)）的訊息，承載於 WebSocket 上，由瀏覽器發起連線並先發言。檢視頁以部分接收畫面，每部分依與 Kiosko 共用的時鐘在預定時刻顯示（[Frames in parts](../remote-screen.md#frames-in-parts)）：平板只收到有變化的部分（走動的時鐘只有幾 KB，而非整幅畫面），重新載入後畫面立即恢復。

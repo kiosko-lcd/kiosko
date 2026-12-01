@@ -186,4 +186,8 @@ Die Nachrichten stehen in
 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts):
 die des Protokolls für entfernte Bildschirme ([remote-screen.md](../remote-screen.md))
 über einen WebSocket, wobei der Browser die Verbindung aufbaut und zuerst
-spricht.
+spricht. Der Viewer bekommt die Bilder in Teilen, jeder zu seinem Zeitpunkt
+nach einer mit Kiosko geteilten Uhr angezeigt
+([Frames in parts](../remote-screen.md#frames-in-parts)): Ein Tablet bekommt
+nur, was sich ändert (eine laufende Uhr sind ein paar KB, nicht das ganze
+Bild), und nach dem Neuladen ist das Bild sofort wieder da.

@@ -4,7 +4,12 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { Registry, Runtime, normalize, type Config } from '@kiosko/core';
+import { CANVAS, Registry, Runtime, normalize, type Config } from '@kiosko/core';
+import type { Patch } from '@kiosko/core/viewer-kit';
+import type { Canvas } from '@kiosko/sdk';
+
+const { createCanvas, loadImage } = CANVAS;
+
 import core from '@kiosko/plugin-core';
 import { ViewerClient, type KeyStore, type ViewerState, type WsLike } from '../../web/src/viewer/client.ts';
 import { followViewer } from './browser-api.ts';
@@ -67,14 +72,36 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
     const r = await fetch(`http://127.0.0.1:${p.editor}${path}`, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
   };
-  /** A viewer as the page runs it, with Node's WebSocket. */
-  const viewer = (store = new MemStore(), size = { w: 1280, h: 800 }) => {
+  /**
+   * A viewer as the page runs it, with Node's WebSocket. With `parts`, it
+   * takes PATCHes too and keeps the picture they build, as the page does
+   * (each step drawn at its time).
+   */
+  const viewer = (store = new MemStore(), size = { w: 1280, h: 800 }, parts = false) => {
     const v = {
       store,
       size,
       states: [] as ViewerState[],
       frames: [] as { n: number; bytes: number; jpeg: boolean }[],
+      patches: [] as Patch[],
+      picture: null as Canvas | null,
       client: null as unknown as ViewerClient,
+    };
+    const draw = async (p: Patch) => {
+      for (const st of p.steps) {
+        const wait = st.at ? st.at - performance.now() : 0;
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        for (const part of st.parts) {
+          if (part.x === 0 && part.y === 0 && part.w === p.width && part.h === p.height && (v.picture?.width !== p.width || v.picture?.height !== p.height)) v.picture = createCanvas(p.width, p.height);
+          v.picture!.getContext('2d').drawImage(await loadImage(Buffer.from(part.data)), part.x, part.y);
+        }
+      }
+    };
+    let drawing = Promise.resolve();
+    const onPatch = (p: Patch, done: (ok: boolean, dec?: number) => void) => {
+      v.patches.push(p);
+      done(true, 1);
+      drawing = drawing.then(() => draw(p));
     };
     v.client = new ViewerClient({
       url: `ws://127.0.0.1:${rt.config.networkScreens?.port ?? p.net}/ws`,
@@ -87,6 +114,7 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
         v.frames.push({ n, bytes: img.length, jpeg: img[0] === 0xff && img[1] === 0xd8 });
         done(true, 3);
       },
+      ...(parts ? { onPatch, now: () => performance.now() } : {}),
       retryMs: 50,
       maxRetryMs: 200,
     });
@@ -279,9 +307,46 @@ test('followViewer: turns on a change of orientation, resizes on a real change o
 });
 
 /** A viewer on `k`'s network-screens server. */
-function viewer(k: Awaited<ReturnType<typeof kiosko>>, store?: MemStore, size?: { w: number; h: number }) {
-  return k.viewer(store, size);
+function viewer(k: Awaited<ReturnType<typeof kiosko>>, store?: MemStore, size?: { w: number; h: number }, parts = false) {
+  return k.viewer(store, size, parts);
 }
+
+test('browser screens in parts: a viewer that says `patch` gets the picture in PATCHes, knows its clock, and what it rebuilds is the screen', async (t) => {
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() });
+  await k.srv.networkScreensReady();
+  const v = viewer(k, undefined, { w: 640, h: 360 }, true);
+  await until(() => state(v).kind === 'pairing');
+  const w = (await k.call('GET', '/api/browser')).body.waiting[0];
+  const ok = await k.call('POST', '/api/browser/pair', { uid: w.uid, code: (state(v) as { code: string }).code });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const id = ok.body.screenId as string;
+  await until(() => v.patches.length > 0 && !!v.picture);
+  assert.equal(v.frames.length, 0, 'no FRAME to a viewer that takes parts');
+  assert.equal(v.patches[0]!.reset, true);
+  const dev = async () => (await k.call('GET', '/api/state')).body.status.screens.find((x: any) => x.id === id).device.browser;
+  await until(async () => (await dev()).clockMs !== null, 5000);
+  assert.equal((await dev()).parts, true);
+  assert.ok((await dev()).clockMs < 50, 'its clock known to a few ms on the same machine');
+
+  // What it rebuilt from the parts is what the screen shows (JPEG aside).
+  await new Promise((r) => setTimeout(r, 400));
+  const frame = k.rt.lastFrame(id)!;
+  const img = await loadImage(Buffer.from(await frame.image()));
+  const c = createCanvas(img.width, img.height);
+  c.getContext('2d').drawImage(img, 0, 0);
+  const want = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  const got = v.picture!.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let se = 0;
+  for (let i = 0; i < want.length; i += 4) for (let j = 0; j < 3; j++) se += (want[i + j]! - got[i + j]!) ** 2;
+  const psnr = 10 * Math.log10((255 * 255) / Math.max(1e-9, se / ((want.length / 4) * 3)));
+  assert.ok(psnr > 28, `rebuilt ≈ shown (PSNR ${psnr.toFixed(1)} dB)`);
+
+  // Reloaded: back at once with the picture rebuilt from what Kiosko kept, without waiting for a repaint.
+  v.client.stop();
+  const again = viewer(k, v.store, { w: 640, h: 360 }, true);
+  await until(() => again.patches.length > 0, 5000);
+  assert.equal(again.patches[0]!.reset, true);
+});
 
 test('browser screens: paused (nothing painted) while no browser shows it, a full frame when one comes back', async (t) => {
   const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() });

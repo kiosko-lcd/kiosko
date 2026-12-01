@@ -341,3 +341,48 @@ test('wire: messages split across packets or glued together come out whole', asy
   srv.close();
   void sendSealed;
 });
+
+test('parts: a firmware that says `patch` gets PATCHes (the first whole, with RESET), its clock is learnt, and steps carry their time on it', async (t) => {
+  const cleanup = after(t);
+  const key = randomBytes(32);
+  // Its clock: Kiosko's (epoch ms) minus 1e12, as a screen counting from its boot.
+  const fake = cleanup(new FakeScreen({ key, patch: true, clock: () => Date.now() - 1e12 }));
+  const port = await fake.listen();
+  const d = cleanup(new RemoteDevice({ driver: 'remote', uid: fake.uid, key: key.toString('hex'), host: '127.0.0.1', port }, () => {}, 0, { browser: noMdns() }));
+  let modes = 0;
+  d.owner = { fullWanted: () => {}, modeChanged: () => modes++ };
+  await until(() => d.status.code === 'remoteOnline');
+  assert.equal(d.parts(), true);
+  assert.ok(modes >= 1, 'the runner hears it takes parts');
+  const jpeg = (n: number) => Buffer.from([0xff, 0xd8, n]);
+  await d.update({ width: 172, height: 320, parts: [{ x: 0, y: 0, w: 172, h: 320, data: jpeg(1) }] });
+  await until(() => fake.patches.length === 1);
+  assert.equal(fake.patches[0]!.reset, true);
+  assert.equal(fake.frames.length, 0, 'no FRAME to a screen that takes parts');
+  await until(() => d.timeline(), 3000);
+  assert.ok(d.status.remote.clockMs !== null);
+  const at = Date.now() + 800;
+  await d.update({ width: 172, height: 320, parts: [{ x: 16, y: 32, w: 32, h: 16, data: jpeg(2) }], at });
+  await until(() => fake.patches.length === 2);
+  const p = fake.patches[1]!;
+  assert.equal(p.reset, false);
+  assert.deepEqual([p.steps[0]!.parts[0]!.x, p.steps[0]!.parts[0]!.y], [16, 32]);
+  assert.ok(Math.abs(p.steps[0]!.at - (at - 1e12)) < 50, `on its clock (${p.steps[0]!.at - (at - 1e12)} ms off)`);
+  d.close();
+  await fake.close();
+});
+
+test('parts: a firmware that does not say `patch` gets FRAMEs as before', async (t) => {
+  const cleanup = after(t);
+  const key = randomBytes(32);
+  const fake = cleanup(new FakeScreen({ key }));
+  const port = await fake.listen();
+  const d = cleanup(new RemoteDevice({ driver: 'remote', uid: fake.uid, key: key.toString('hex'), host: '127.0.0.1', port }, () => {}, 0, { browser: noMdns() }));
+  await until(() => d.status.code === 'remoteOnline');
+  assert.equal(d.parts(), false);
+  await d.update({ width: 172, height: 320, parts: [{ x: 0, y: 0, w: 172, h: 320, data: Buffer.from([0xff, 0xd8, 9]) }] });
+  await until(() => fake.frames.length === 1);
+  assert.deepEqual([...fake.frames[0]!.jpeg], [0xff, 0xd8, 9]);
+  d.close();
+  await fake.close();
+});
