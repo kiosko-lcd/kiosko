@@ -545,16 +545,17 @@ export class FetchHost {
   }
 
   /**
-   * The tile sizes screens laid out (`fetchSize` widgets). True when one is
-   * new or changed: then `retain` again, and that instance fetches anew at
-   * its size (showing what it had meanwhile).
+   * The tile sizes screens laid out, and whether their themes are dark
+   * (`fetchSize` widgets). True when one is new or changed: then `retain`
+   * again, and that instance fetches anew at its size and in its look
+   * (showing what it had meanwhile).
    */
-  setSizes(sizes: readonly { id: string; width: number; height: number; zoom: number }[]): boolean {
+  setSizes(sizes: readonly (FetchSize & { id: string })[]): boolean {
     let changed = false;
-    for (const { id, width, height, zoom } of sizes) {
+    for (const { id, width, height, zoom, dark } of sizes) {
       const was = this.sizes.get(id);
-      if (was && was.width === width && was.height === height && was.zoom === zoom) continue;
-      this.sizes.set(id, { width, height, zoom });
+      if (was && was.width === width && was.height === height && was.zoom === zoom && was.dark === dark) continue;
+      this.sizes.set(id, { width, height, zoom, dark });
       changed = true;
     }
     return changed;
@@ -565,7 +566,7 @@ export class FetchHost {
     for (const { inst, def } of instances) {
       if (!def.fetch) continue;
       const size = def.fetchSize ? this.sizes.get(inst.id) : undefined;
-      const key = JSON.stringify([inst.type, inst.options, inst.intervalMs, inst.profile ?? null, ...(size ? [size.width, size.height, size.zoom] : [])]);
+      const key = JSON.stringify([inst.type, inst.options, inst.intervalMs, inst.profile ?? null, ...(size ? [size.width, size.height, size.zoom, size.dark] : [])]);
       keyOf.set(inst.id, key);
       const st = this.states.get(key);
       if (st) {

@@ -119,6 +119,10 @@ const hex = (c: string): [number, number, number] => {
 };
 const toHex = (r: number, g: number, b: number) => `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 const luma = ([r, g, b]: [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/** Whether a theme is dark: its background is (light text on it). For pictures made elsewhere, like a Grafana panel, to match. */
+export function isDarkTheme(theme: Pick<Theme, 'colors'>): boolean {
+  return luma(hex(theme.colors.bg)) < 128;
+}
 /** "Redmean" distance: close to how far apart two colours look, cheaply. */
 const dist = (a: [number, number, number], b: [number, number, number]) => {
   const rm = (a[0] + b[0]) / 2;

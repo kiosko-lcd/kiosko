@@ -6,7 +6,7 @@
  */
 import { createCanvas, loadImage, type Canvas, type Image, type SKRSContext2D } from '@napi-rs/canvas';
 import { pixelShift } from '@loksly/lcd-canvas-kit';
-import { errorMessage, localize, validate, type AnimationFrame, type AnimationPlan, type Box, type Redraw, type RenderContext, type Theme, type WidgetDefinition } from '@kiosko/sdk';
+import { errorMessage, isDarkTheme, localize, validate, type AnimationFrame, type AnimationPlan, type Box, type Redraw, type RenderContext, type Theme, type WidgetDefinition } from '@kiosko/sdk';
 import { toPx, type PxRect } from './layout/grid.ts';
 import { pickTurn, type TurnMemos } from './layout/stack.ts';
 import { legibleCjkPx, whenMatches, zoomOf, type Config, type Page, type Screen, type Tile, type WidgetInstance } from './config/model.ts';
@@ -106,12 +106,13 @@ export interface TileResult {
   sizes?: TileSize[];
 }
 
-/** The box a widget instance gets in its tile (widget pixels, rounded) and its zoom: what its `fetch` is told with `fetchSize`. */
+/** The box a widget instance gets in its tile (widget pixels, rounded), its zoom and whether the screen's theme is dark: what its `fetch` is told with `fetchSize`. */
 export interface TileSize {
   id: string;
   width: number;
   height: number;
   zoom: number;
+  dark: boolean;
 }
 
 export interface ComposeResult {
@@ -290,7 +291,7 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   for (const c of candidates) {
     if (!c.def.fetchSize) continue;
     const { box, zoom } = tileBoxes(theme, input.screen.height, c.inst, rect, tile.chrome === 'auto' ? (c.def.chrome ?? 'card') : tile.chrome, input.screen.textScale);
-    (out.sizes ??= []).push({ id: c.inst.id, width: Math.round(box.w), height: Math.round(box.h), zoom });
+    (out.sizes ??= []).push({ id: c.inst.id, width: Math.round(box.w), height: Math.round(box.h), zoom, dark: isDarkTheme(theme) });
   }
   // Only the state hooks of the others run (`visible`, `empty`, `urgent`): a widget whose turn it isn't is never painted.
   const entries =candidates.map((r) => ({ id: r.inst.id, ...tileState(r.def, r.inst, stateCtx(r, now, working, input.cfg), { loading: loadingOf(r), failing: !!input.failedOf?.(r.inst, r.def.sources) }) }));
