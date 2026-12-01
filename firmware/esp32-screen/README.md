@@ -88,6 +88,16 @@ back to the previous one by itself:
 - **JPEG.** It uses the decoder in the chip's ROM (TJpgDec), called
   directly from `display.c`, about 90 ms for a 320×172 frame. esp_jpeg's own
   build with RGB565 output hung this board on the second image.
+- **Frames in parts** (0.1.5). The screen says `patch`, so Kiosko sends it
+  only what changed (`PATCH`, see the protocol). Each piece is a small JPEG,
+  decoded straight to the glass at its place and turned with the rest by
+  MADCTL: a clock ticking is a few KB, not a whole frame. A PATCH's steps
+  wait in the receive buffer for their time, and the ACK goes once the last
+  one is shown: there is no room for a second message. Meanwhile `TIME`
+  (its clock, ms since boot), `PING`, `SET` and `LED` are answered. While a
+  page of the screen's own is up (a pairing code, the BOOT hint), frames and
+  parts are taken but not drawn, and the screen asks for the picture again
+  when it goes.
 - **Memory.** There is no PSRAM. The 96 KB receive buffer stays: a frame is
   sealed and must be whole before it can be authenticated, and it is
   decrypted in place. There is **no framebuffer** since 0.1.3. With one

@@ -18,7 +18,7 @@ import { ScreenError } from './link.ts';
 
 export const SCREEN_FIRMWARE = {
   /** firmware/esp32-screen/version.txt */
-  version: '0.1.4',
+  version: '0.1.5',
   /** The boards the release has images for: each one's `model`, as the screen says it (BOARD_MODEL). */
   boards: ['waveshare-esp32c6-lcd-1.47'] as readonly string[],
 } as const;

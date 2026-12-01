@@ -31,7 +31,23 @@ void app_heap_note(const char *when)
 
 void ui_kick(void) { if (ui_task) xTaskNotifyGive(ui_task); }
 bool app_showing_frames(void) { return showing_frames; }
+// Called with app_gfx_lock held, right after the frame is drawn: the UI loop, which paints its
+// pages under the same lock, sees the two in the order they reached the glass.
 void app_frames_started(void) { showing_frames = true; frames_overdrawn = false; }
+void app_frames_hidden(void) { frames_overdrawn = true; }
+
+// A page of the screen's own goes over Kiosko's frames.
+static bool own_page(const session_info_t *si, int64_t now)
+{
+    return si->pairing || hold_ms >= 1500 || (flash_msg && now < flash_until_us) || si->ota || now < si->window_until_us;
+}
+
+bool app_own_page(void)
+{
+    session_info_t si;
+    session_get(&si);
+    return own_page(&si, esp_timer_get_time());
+}
 
 // ---- rollback guard -----------------------------------------------------------------
 // A firmware fresh from an OTA must be on the Wi-Fi with its server listening for 30 s;
@@ -186,12 +202,15 @@ static void ui_loop(void)
         int64_t now = esp_timer_get_time();
         // Kiosko's frames stay while it is connected, and a while after it goes.
         if (showing_frames && !si.online && si.last_frame_us && now - si.last_frame_us > app_settings.idle * 1000000LL) showing_frames = false;
-        bool overlay = si.pairing || hold_ms >= 1500 || (flash_msg && now < flash_until_us) || si.ota || now < si.window_until_us;
+        bool overlay = own_page(&si, now);
         // The backlight: Kiosko's dimming (night, a paused screen) while it holds the session,
         // but never over the screen's own pages (a pairing code must be readable at night).
         display_set_brightness(si.online && si.dim >= 0 && !overlay ? si.dim : app_settings.bright);
+        // Kiosko's picture went under a page of the screen's own, or came while one was up and
+        // wasn't drawn: once the page goes, ask for it again (a new session sends it anyway).
+        if (!si.online) frames_overdrawn = false;
+        else if (!overlay && frames_overdrawn) { frames_overdrawn = false; session_request_resend(); }
         if (showing_frames && !overlay) {
-            if (frames_overdrawn) { frames_overdrawn = false; session_request_resend(); }
             last_sig[0] = 0;
             continue;
         }
@@ -204,7 +223,11 @@ static void ui_loop(void)
         if (!strcmp(sig, last_sig) && now - last_draw < 60 * 1000000LL) continue;
         strcpy(last_sig, sig);
         last_draw = now;
+        xSemaphoreTakeRecursive(app_gfx_lock, portMAX_DELAY);
         draw(&si, now);
+        // A frame drawn while this page was being decided on is under it now.
+        if (showing_frames) frames_overdrawn = true;
+        xSemaphoreGiveRecursive(app_gfx_lock);
     }
 }
 

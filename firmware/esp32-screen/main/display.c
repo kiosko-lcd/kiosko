@@ -1,5 +1,5 @@
-// The panel: ST7789 over SPI, rotation by MADCTL (no cost), JPEG frames and text, and
-// the backlight's brightness (LEDC PWM).
+// The panel: ST7789 over SPI, rotation by MADCTL (no cost), JPEG frames, parts of frames
+// and text, and the backlight's brightness (LEDC PWM).
 //
 // No framebuffer: a full-screen one (110 KB) left the heap too short for the Wi-Fi's
 // buffers. Everything goes to the panel in bands of 16 rows, from two DMA buffers that
@@ -31,6 +31,9 @@ static esp_lcd_panel_handle_t panel;
 static SemaphoreHandle_t flush_done;  // counting: one per band the DMA has sent
 static int pending;                   // bands queued and not seen done yet
 static int width = BOARD_LCD_W, height = BOARD_LCD_H, rotation;
+// The glass shows Kiosko's picture, whole and at its size, so parts can go over it. A page of
+// the screen's own, a new rotation, or a frame that couldn't be drawn whole ends that.
+static bool picture;
 
 #define MAX_DIM      (BOARD_LCD_W > BOARD_LCD_H ? BOARD_LCD_W : BOARD_LCD_H)
 #ifndef BAND_ROWS
@@ -169,6 +172,7 @@ void display_set_rotation(int deg)
         esp_lcd_panel_set_gap(panel, BOARD_LCD_X_OFFSET, BOARD_LCD_Y_OFFSET);
         width = BOARD_LCD_W; height = BOARD_LCD_H;
     }
+    if (deg != rotation) picture = false;
     rotation = deg;
     xSemaphoreGiveRecursive(app_gfx_lock);
 }
@@ -176,6 +180,14 @@ void display_set_rotation(int deg)
 int display_rotation(void) { return rotation; }
 int display_width(void) { return width; }
 int display_height(void) { return height; }
+bool display_has_picture(void) { return picture; }
+
+void display_rebuild_picture(void)
+{
+    xSemaphoreTakeRecursive(app_gfx_lock, portMAX_DELAY);
+    picture = true;
+    xSemaphoreGiveRecursive(app_gfx_lock);
+}
 
 void display_flush_wait(void)
 {
@@ -188,6 +200,7 @@ void display_flush_wait(void)
 void display_paint(void (*fn)(void *ctx), void *ctx)
 {
     xSemaphoreTakeRecursive(app_gfx_lock, portMAX_DELAY);
+    picture = false;
     for (int y = 0; y < height; y += BAND_ROWS) {
         bp = band_buffer();
         band_y = y;
@@ -213,7 +226,7 @@ void display_clear(uint16_t color)
 typedef struct {
     const uint8_t *in;
     size_t len, off;
-    int ox, oy, w;        // where the picture goes, and its (scaled) width
+    int ox, oy, w;        // where the picture goes (logical coordinates: MADCTL turns them), its (scaled) width
     int top, rows;        // the MCU row being gathered in bp
 } jpeg_job_t;
 
@@ -258,7 +271,9 @@ static UINT jd_out(JDEC *jd, void *bitmap, JRECT *r)
     return 1;
 }
 
-esp_err_t display_jpeg(const uint8_t *jpeg, size_t len, uint32_t *decode_ms)
+// A whole frame (pw == 0: it fits the screen, centred) or a part of one (at px, py, and
+// exactly pw x ph).
+static esp_err_t jpeg_draw(const uint8_t *jpeg, size_t len, int px, int py, int pw, int ph, uint32_t *decode_ms)
 {
     xSemaphoreTakeRecursive(app_gfx_lock, portMAX_DELAY);
     power_busy_begin(); // full speed for the decode (the session holds it too, power.c)
@@ -267,15 +282,25 @@ esp_err_t display_jpeg(const uint8_t *jpeg, size_t len, uint32_t *decode_ms)
     JDEC jd;
     esp_err_t r = ESP_FAIL;
     if (jd_prepare(&jd, jd_in, jd_work, sizeof(jd_work), &j) != JDR_OK) { r = ESP_ERR_INVALID_ARG; goto out; }
-    // The smallest scale (1, 1/2, 1/4, 1/8) that fits: Kiosko sends frames at size, this
-    // only keeps a frame of the old size readable for the moment a rotation takes.
-    int s = 0;
-    while (s < 3 && (((jd.width + (1 << s) - 1) >> s) > (unsigned)width || ((jd.height + (1 << s) - 1) >> s) > (unsigned)height)) s++;
-    int w = (jd.width + (1 << s) - 1) >> s, h = (jd.height + (1 << s) - 1) >> s;
-    if (w > width || h > height || ((8 * jd.msy) >> s) > BAND_ROWS) { r = ESP_ERR_INVALID_SIZE; goto out; }
-    if (w != width || h != height) display_clear(0); // black around a smaller picture
-    j.ox = (width - w) / 2;
-    j.oy = (height - h) / 2;
+    int s = 0, w, h;
+    if (pw) {
+        // A part: at its size, where it goes. The panel turns it with the rest (MADCTL).
+        w = jd.width;
+        h = jd.height;
+        if (w != pw || h != ph || px < 0 || py < 0 || px + w > width || py + h > height || 8 * jd.msy > BAND_ROWS) { r = ESP_ERR_INVALID_SIZE; goto out; }
+        j.ox = px;
+        j.oy = py;
+    } else {
+        // The smallest scale (1, 1/2, 1/4, 1/8) that fits: Kiosko sends frames at size, this
+        // only keeps a frame of the old size readable for the moment a rotation takes.
+        while (s < 3 && (((jd.width + (1 << s) - 1) >> s) > (unsigned)width || ((jd.height + (1 << s) - 1) >> s) > (unsigned)height)) s++;
+        w = (jd.width + (1 << s) - 1) >> s;
+        h = (jd.height + (1 << s) - 1) >> s;
+        if (w > width || h > height || ((8 * jd.msy) >> s) > BAND_ROWS) { r = ESP_ERR_INVALID_SIZE; goto out; }
+        if (w != width || h != height) display_clear(0); // black around a smaller picture
+        j.ox = (width - w) / 2;
+        j.oy = (height - h) / 2;
+    }
     j.w = w;
     display_flush_wait();
     bp = band_buffer();
@@ -284,11 +309,24 @@ esp_err_t display_jpeg(const uint8_t *jpeg, size_t len, uint32_t *decode_ms)
         r = ESP_OK;
     }
     bp = NULL;
+    // Half drawn, it is no picture of Kiosko's; a whole frame at size is.
+    if (r != ESP_OK) picture = false;
+    else if (!pw) picture = s == 0 && w == width && h == height;
     if (decode_ms) *decode_ms = (uint32_t)((esp_timer_get_time() - t0) / 1000);
 out:
     power_busy_end();
     xSemaphoreGiveRecursive(app_gfx_lock);
     return r;
+}
+
+esp_err_t display_jpeg(const uint8_t *jpeg, size_t len, uint32_t *decode_ms)
+{
+    return jpeg_draw(jpeg, len, 0, 0, 0, 0, decode_ms);
+}
+
+esp_err_t display_part(const uint8_t *jpeg, size_t len, int x, int y, int w, int h, uint32_t *decode_ms)
+{
+    return w > 0 && h > 0 ? jpeg_draw(jpeg, len, x, y, w, h, decode_ms) : ESP_ERR_INVALID_SIZE;
 }
 
 // ---- text ----------------------------------------------------------------------

@@ -242,3 +242,73 @@ out:
     mbedtls_mpi_free(&mw); mbedtls_mpi_free(&my); mbedtls_mpi_free(&one); mbedtls_mpi_free(&negw);
     return r;
 }
+
+// ---- PATCH: parts of a frame in steps ----------------------------------------------------
+// The same checks as readPatch in packages/core/src/remote/patch.ts. Lengths are compared as
+// what is left, so a huge `len` can't wrap around on a 32-bit chip.
+
+#define PATCH_HEAD 10
+#define STEP_HEAD  9
+#define PART_HEAD  12
+
+static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
+static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+
+int ks_patch_step(ks_patch_t *pt, uint64_t *at, uint8_t *parts)
+{
+    if (pt->len - pt->off < STEP_HEAD) return -1;
+    const uint8_t *s = pt->p + pt->off;
+    *at = (uint64_t)be32(s) << 32 | be32(s + 4);
+    *parts = s[8];
+    pt->off += STEP_HEAD;
+    return 0;
+}
+
+int ks_patch_part(ks_patch_t *pt, ks_part_t *part)
+{
+    if (pt->len - pt->off < PART_HEAD) return -1;
+    const uint8_t *s = pt->p + pt->off;
+    part->x = be16(s);
+    part->y = be16(s + 2);
+    part->w = be16(s + 4);
+    part->h = be16(s + 6);
+    part->len = be32(s + 8);
+    pt->off += PART_HEAD;
+    if (!part->w || !part->h || part->x + part->w > pt->width || part->y + part->h > pt->height) return -1;
+    if (part->len > pt->len - pt->off) return -1;
+    part->data = pt->p + pt->off;
+    pt->off += part->len;
+    return 0;
+}
+
+int ks_patch_open(ks_patch_t *pt, const uint8_t *p, size_t len)
+{
+    memset(pt, 0, sizeof(*pt));
+    if (len < PATCH_HEAD) return -1;
+    pt->p = p;
+    pt->len = len;
+    pt->n = be32(p);
+    pt->width = be16(p + 4);
+    pt->height = be16(p + 6);
+    pt->reset = (p[8] & KS_PATCH_RESET) != 0;
+    pt->steps = p[9];
+    if (!pt->width || !pt->height || !pt->steps) return -1;
+    // All of it is read once before anything is shown: a PATCH goes whole or not at all.
+    pt->off = PATCH_HEAD;
+    for (int s = 0; s < pt->steps; s++) {
+        uint64_t at;
+        uint8_t parts;
+        ks_part_t part;
+        if (ks_patch_step(pt, &at, &parts)) return -1;
+        for (int k = 0; k < parts; k++) if (ks_patch_part(pt, &part)) return -1;
+    }
+    if (pt->off != len) return -1;
+    pt->off = PATCH_HEAD;
+    return 0;
+}
+
+int64_t ks_patch_due(uint64_t at, int64_t now_ms, int64_t came_ms)
+{
+    if (at == 0 || at > (uint64_t)came_ms + KS_PATCH_AHEAD_MS || (int64_t)at <= now_ms) return now_ms;
+    return (int64_t)at;
+}

@@ -55,6 +55,14 @@ void display_flush_wait(void);          // waits for the bands still on their wa
 // Decodes a baseline JPEG straight to the panel (centred, black around if smaller); the
 // last band may still be on its way when it returns.
 esp_err_t display_jpeg(const uint8_t *jpeg, size_t len, uint32_t *decode_ms);
+// A part of a frame (PATCH): a baseline JPEG of exactly w x h, drawn at (x, y) of the logical
+// picture, turned with the rest.
+esp_err_t display_part(const uint8_t *jpeg, size_t len, int x, int y, int w, int h, uint32_t *decode_ms);
+// Whether the glass shows Kiosko's picture whole, at its size, so parts can go over it: a whole
+// frame makes it so; the screen's own pages, a rotation and a frame half drawn undo it.
+bool display_has_picture(void);
+// A PATCH with RESET rebuilds the picture: what it draws from here on is Kiosko's again.
+void display_rebuild_picture(void);
 // Backlight 0..100 (perceived brightness; 0 = off), as shown now. It does not save:
 // app_settings.bright is the saved one; Kiosko's dimming (night, a paused screen) changes
 // only this, and main.c's UI loop picks which applies.
@@ -131,6 +139,10 @@ extern volatile bool app_server_up;
 void app_session_ok(void);       // an authenticated Kiosko session is up
 bool app_showing_frames(void);
 void app_frames_started(void);
+// The screen shows a page of its own (a pairing code, the BOOT hint, a message, an update, the
+// pairing window): Kiosko's frames are taken but not drawn, and asked for again when it goes.
+bool app_own_page(void);
+void app_frames_hidden(void);    // a frame came and wasn't drawn: ask for it when the page goes
 
 // Logs the heap (free, lowest since boot, largest block) at a moment worth knowing.
 void app_heap_note(const char *when);
