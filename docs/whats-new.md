@@ -15,6 +15,9 @@ ESP32 screen and about 30 plugins; yours will differ.
 - **Kiosko on macOS, tried for real** on an Apple Silicon Mac with a USB
   panel. Fixes from it: the service uses `launchctl bootstrap`, log times
   are local, and the restart hints fit each system.
+- **A dismissed alert stays dismissed.** An alert from an isolated plugin
+  (like disks' "It stopped without shutting down") came back every minute
+  after you marked it Seen.
 - **Plugin updates**: system 0.2.4 measures memory on macOS as Activity
   Monitor does; switchbot 0.2.0 reads SwitchBot sensors on macOS too.
 

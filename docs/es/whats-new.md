@@ -18,6 +18,9 @@ USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
   panel USB. Arreglos que salieron: el servicio usa `launchctl bootstrap`,
   el registro va en hora local y los avisos de reinicio son los de cada
   sistema.
+- **Una alerta descartada sigue descartada.** Las alertas de un plugin
+  aislado (como «Se paró sin apagarse», del plugin disks) volvían cada
+  minuto aunque las marcaras como Visto.
 - **Plugins actualizados**: system 0.2.4 mide la memoria en macOS como el
   Monitor de Actividad; switchbot 0.2.0 también lee los sensores SwitchBot
   en macOS.

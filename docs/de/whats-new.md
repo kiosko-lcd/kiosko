@@ -19,6 +19,9 @@ anders aus.
   und einem USB-Panel. Korrekturen daraus: Der Dienst nutzt `launchctl
   bootstrap`, Protokollzeiten sind lokal, und die Neustart-Hinweise passen
   zum jeweiligen System.
+- **Ein bestätigter Alarm bleibt bestätigt.** Alarme eines isolierten
+  Plugins (etwa „Ohne Herunterfahren stehen geblieben“ von disks) kamen
+  jede Minute wieder, auch nach „Gesehen“.
 - **Plugin-Updates**: system 0.2.4 misst den Speicher unter macOS wie die
   Aktivitätsanzeige; switchbot 0.2.0 liest SwitchBot-Sensoren auch unter
   macOS.

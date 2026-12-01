@@ -38,6 +38,12 @@ of it.
   network,** which a sandbox never does.
 - **Installing a plugin made for another system says so** ("kiosko-plugin-disks
   works on linux, not darwin") instead of failing with npm's raw log.
+- **A dismissed alert from an isolated plugin stays dismissed.** Each time
+  an isolated plugin's source read new data (the disks plugin, every
+  minute), its alerts went missing for a moment while its process
+  answered; Kiosko took them for gone, forgot they had been seen, and
+  showed them again as new. Until the new answer comes, the last one now
+  stands in (#115).
 
 ### Plugin releases
 
