@@ -1,8 +1,9 @@
-// Kiosko remote screen protocol, version 1: the crypto and the framing.
+// Kiosko remote screen protocol, version 1: the crypto, the framing and the
+// PATCH message.
 //
 // Pure C over mbedTLS (no ESP-IDF), so the same file builds on the host and is
 // checked there against the vectors the Kiosko driver writes
-// (test/vectors.json, from packages/core/src/remote/vectors.ts). The
+// (test/vectors.h, from packages/core/src/remote/vectors.ts). The
 // protocol itself is described in docs/remote-screen.md; keep both sides in
 // lockstep.
 #pragma once
@@ -21,7 +22,7 @@
 // JSON); after it, sealed (ChaCha20-Poly1305) with the type inside.
 enum {
     KS_HELLO        = 0x01, // K->D {"proto":1,"nonce":hex32,"want":"session"|"pair"|"info"}
-    KS_INFO         = 0x02, // D->K {"proto","uid","id","model","w","h","rot","fw","paired","pairing","nonce","max"}
+    KS_INFO         = 0x02, // D->K {"proto","uid","id","model","w","h","rot","fw","paired","pairing","nonce","max","patch"}
     KS_AUTH         = 0x03, // K->D {"mac":hex32}
     KS_AUTH_OK      = 0x04, // D->K {"mac":hex32}; from here on, everything is sealed
     KS_ERROR        = 0x05, // D->K {"code":"...","msg":"..."}; then the device closes
@@ -35,7 +36,7 @@ enum {
     KS_FRAME        = 0x10, // K->D u32 BE frame number, JPEG
     KS_ACK          = 0x11, // D->K {"n","ok","rx","dec","draw","err"?}
     KS_SET          = 0x12, // K->D {"rot"?,"id"?,"tz"?,"idle"?,"lang"?}
-    KS_STATE        = 0x13, // D->K {"uid","id","model","w","h","rot","fw","last","up","heap","rssi","ip","max"}
+    KS_STATE        = 0x13, // D->K {"uid","id","model","w","h","rot","fw","last","up","heap","rssi","ip","max","patch"}
     KS_LED          = 0x14, // K->D {"rgb":"rrggbb","blink":ms}
     KS_PING         = 0x15, // either way, {} ; answered with PONG
     KS_PONG         = 0x16,
@@ -46,7 +47,46 @@ enum {
     KS_OTA_END      = 0x1B, // K->D {}
     KS_OTA_DONE     = 0x1C, // D->K {"ok":true} ; the device reboots into it
     KS_LOGS         = 0x1D, // K->D {} ; D->K {"text":"..."}
+    KS_INPUT        = 0x1E, // reserved for touch screens
+    KS_PATCH        = 0x1F, // K->D parts of a frame in steps (below); answered with ACK
+    KS_TIME         = 0x20, // K->D {"k":id} ; D->K {"k":id,"d":ms since boot}
 };
+
+// PATCH (docs/remote-screen.md, "Frames in parts"), all big-endian:
+//   u32 n, u16 width, u16 height, u8 flags (bit 0 RESET), u8 steps (1..255),
+//   per step: u32 atHi, u32 atLo (the screen's clock, ms; 0: at once), u8 parts,
+//   per part: u16 x, y, w, h, u32 len, then len bytes (a baseline JPEG).
+#define KS_PATCH_RESET     1
+// A step's time further ahead than this, from when the PATCH came, is taken as "at once": a
+// clock Kiosko misjudged must not hold the screen (Kiosko sends steps up to 2 s ahead).
+#define KS_PATCH_AHEAD_MS  5000
+
+typedef struct {
+    uint32_t n;
+    uint16_t width, height;   // the whole picture: every part lies inside it
+    bool reset;               // forget the steps still waiting
+    uint8_t steps;
+    // Where ks_patch_step/ks_patch_part read next.
+    const uint8_t *p;
+    size_t len, off;
+} ks_patch_t;
+
+typedef struct {
+    uint16_t x, y, w, h;
+    const uint8_t *data;
+    uint32_t len;
+} ks_part_t;
+
+// Checks the whole payload first: 0 when it is well formed, -1 when it is cut short, has
+// bytes left over, no steps, a zero size, or a part that is empty or outside the picture.
+int ks_patch_open(ks_patch_t *pt, const uint8_t *p, size_t len);
+// Then, in order: each step's head (its time and how many parts), and each of its parts.
+int ks_patch_step(ks_patch_t *pt, uint64_t *at, uint8_t *parts);
+int ks_patch_part(ks_patch_t *pt, ks_part_t *part);
+// When to show a step whose time is `at`, now being `now_ms` and the PATCH having come at
+// `came_ms` (all on the screen's clock): `at`, or `now_ms` for 0, a time gone by, or one more
+// than KS_PATCH_AHEAD_MS after `came_ms`.
+int64_t ks_patch_due(uint64_t at, int64_t now_ms, int64_t came_ms);
 
 typedef struct {
     uint8_t key[KS_KEY_LEN];

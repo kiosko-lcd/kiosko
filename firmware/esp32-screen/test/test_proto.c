@@ -1,4 +1,5 @@
-// Host test of main/ks_proto.c against the vectors Kiosko's driver writes (vectors.h).
+// Host test of main/ks_proto.c against the vectors Kiosko's driver writes (vectors.h): the
+// crypto, and the PATCH reader.
 // Run with ./test/run.sh (builds against ESP-IDF's own mbedTLS, in the same Docker image).
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,79 @@ void ks_random(void *out, size_t len)
 }
 
 static void hx(const char *h, uint8_t *o, size_t n) { if (ks_hex_decode(h, o, n)) { printf("bad hex\n"); exit(2); } }
+
+// A vector's bytes, on the heap (the caller frees them).
+static uint8_t *bytes_of(const char *h, size_t *n)
+{
+    *n = strlen(h) / 2;
+    uint8_t *b = malloc(*n ? *n : 1);
+    hx(h, b, *n);
+    return b;
+}
+
+// What ks_patch_* read, written as patchDump in vectors.ts writes it; -1 if it does not read.
+static int patch_dump(const uint8_t *b, size_t n, char *out, size_t max)
+{
+    ks_patch_t pt;
+    if (ks_patch_open(&pt, b, n)) return -1;
+    size_t k = snprintf(out, max, "n=%lu %ux%u reset=%d", (unsigned long)pt.n, pt.width, pt.height, pt.reset);
+    for (int s = 0; s < pt.steps; s++) {
+        uint64_t at;
+        uint8_t parts;
+        if (ks_patch_step(&pt, &at, &parts)) return -1;
+        k += snprintf(out + k, max - k, "|at=%llu:", (unsigned long long)at);
+        for (int i = 0; i < parts; i++) {
+            ks_part_t p;
+            char h[2 * 32 + 1];
+            if (ks_patch_part(&pt, &p) || p.len > 32) return -1;
+            ks_hex_encode(p.data, p.len, h);
+            k += snprintf(out + k, max - k, "%s%u,%u,%ux%u=%s", i ? "," : "", p.x, p.y, p.w, p.h, h);
+        }
+    }
+    return pt.off == n ? 0 : -1;
+}
+
+static void test_patch(void)
+{
+    size_t n;
+    char dump[512];
+    uint8_t *b = bytes_of(V_PATCH, &n);
+    CHECK(patch_dump(b, n, dump, sizeof(dump)) == 0 && !strcmp(dump, V_PATCH_READ), "PATCH: read as Kiosko reads it");
+    if (strcmp(dump, V_PATCH_READ)) printf("     got  %s\n     want %s\n", dump, V_PATCH_READ);
+    // Cut anywhere, it doesn't read.
+    int cut = 0;
+    for (size_t i = 0; i < n; i++) cut += patch_dump(b, i, dump, sizeof(dump)) == 0;
+    CHECK(cut == 0, "PATCH: cut short anywhere, refused");
+    free(b);
+
+    b = bytes_of(V_PATCH_ONE, &n);
+    ks_patch_t pt;
+    CHECK(ks_patch_open(&pt, b, n) == 0 && pt.n == 7 && !pt.reset && pt.steps == 1, "PATCH: the one to break reads");
+    free(b);
+    const struct { const char *hex, *what; } bad[] = {
+        { V_PATCH_BAD_SHORT, "PATCH: a byte short, refused" },
+        { V_PATCH_BAD_LONG, "PATCH: a byte left over, refused" },
+        { V_PATCH_BAD_OUTSIDE, "PATCH: a part 1 px outside the picture, refused" },
+        { V_PATCH_BAD_EMPTY_PART, "PATCH: a part 0 px high, refused" },
+        { V_PATCH_BAD_HUGE_LEN, "PATCH: a part's length past the end, refused" },
+        { V_PATCH_BAD_NO_STEPS, "PATCH: no steps, refused" },
+        { V_PATCH_BAD_NO_WIDTH, "PATCH: a picture 0 px wide, refused" },
+        { V_PATCH_BAD_HEAD, "PATCH: shorter than its head, refused" },
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        b = bytes_of(bad[i].hex, &n);
+        CHECK(ks_patch_open(&pt, b, n) != 0, bad[i].what);
+        free(b);
+    }
+
+    // When a step shows: at its time, but at once for 0, a time gone by, or one too far ahead.
+    CHECK(ks_patch_due(0, 1000, 900) == 1000, "step at 0: at once");
+    CHECK(ks_patch_due(950, 1000, 900) == 1000 && ks_patch_due(1000, 1000, 900) == 1000, "step whose time has gone by: at once");
+    CHECK(ks_patch_due(1200, 1000, 900) == 1200, "step ahead: at its time");
+    CHECK(ks_patch_due(900 + KS_PATCH_AHEAD_MS, 1000, 900) == 900 + KS_PATCH_AHEAD_MS, "step 5 s after the PATCH came: at its time");
+    CHECK(ks_patch_due(900 + KS_PATCH_AHEAD_MS + 1, 1000, 900) == 1000 && ks_patch_due(UINT64_MAX, 1000, 900) == 1000,
+          "step further ahead: at once");
+}
 
 int main(void)
 {
@@ -80,6 +154,8 @@ int main(void)
     uint8_t exp[64];
     hx(V_D2K_0, exp, n);
     CHECK(!memcmp(hdr, exp, 4) && !memcmp(buf, exp + 4, n - 4), "the screen's sealed message matches");
+
+    test_patch();
 
     printf(fails ? "\n%d FAILED\n" : "\nall passed\n", fails);
     return fails ? 1 : 0;
