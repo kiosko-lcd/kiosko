@@ -713,9 +713,11 @@ Lo que cambia en el camino:
       API.
     - Recetas en la documentación: «el último backup», «el despliegue»,
       «la temperatura del acuario» con `curl`.
-19. **FPS del juego, ventiladores y refrigeración líquida.** Es lo primero
-    que enseña el software del fabricante (TRCC) y lo que espera quien
-    compra el panel para su PC.
+19. **FPS del juego, ventiladores y refrigeración líquida.** *Hecho*
+    (2026-11-21): `kiosko-plugin-gaming` 0.1.1, plugin opcional: fuentes
+    `frames` y `cooling`, widgets de FPS y de refrigeración, y la plantilla
+    de página «Juegos». Es lo primero que enseña el software del fabricante
+    (TRCC) y lo que espera quien compra el panel para su PC.
     - *FPS y tiempos de fotograma*: MangoHud (Linux, registro a fichero o su
       socket), PresentMon (Windows, la base de las métricas de Intel y AMD);
       FPS medios, 1 % bajos y una curva de tiempos de fotograma que delata
