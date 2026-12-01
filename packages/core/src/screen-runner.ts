@@ -11,7 +11,7 @@ import type { Canvas } from '@napi-rs/canvas';
 import { alertIntensity, alertStepMs, paintAlert } from './alert-paint.ts';
 import type { ShownAlert } from './alerts.ts';
 import { AnimationScheduler, type PlayablePlan } from './animation.ts';
-import { composePage, rotateCanvas, type Animatable, type ComposeResult, type TileCache } from './compositor.ts';
+import { composePage, rotateCanvas, type Animatable, type ComposeResult, type TileCache, type TileSize } from './compositor.ts';
 import { legibleCjkPx, paintTurn, type Config, type Page, type Screen } from './config/model.ts';
 import { choosePage, type ContextPick } from './context.ts';
 import type { TurnMemos } from './layout/stack.ts';
@@ -200,6 +200,8 @@ export interface RunnerHost {
   failedOf?(instanceId: string, types: readonly string[] | undefined, profile?: string | null): boolean;
   /** How long a widget took to paint on the panel. */
   paintTime(instance: string, type: string, ms: number, now: number): void;
+  /** The boxes of the widgets on the page that fetch at their tile's size (`fetchSize`), as laid out now. */
+  tileSizes?(sizes: TileSize[]): void;
   /** A frame painted, for the editor. */
   frame(info: FrameInfo): void;
   /** The page shown changed: what data counts as visible changes too. */
@@ -594,6 +596,9 @@ export class ScreenRunner implements Runner {
         const type = page.tiles.find((x) => x.id === t.id)?.widgets.find((w) => w.id === t.shown)?.type ?? '?';
         this.rt.paintTime(t.shown, type, t.renderMs, now);
       }
+      // The tile sizes of the widgets that fetch at them: their data follows the layout.
+      const sizes = result.tiles.flatMap((t) => t.sizes ?? []);
+      if (sizes.length) this.rt.tileSizes?.(sizes);
       // Pages and work hours change by the clock: check at least every minute.
     } else {
       // Black: already the panel's way round (it looks the same either way).

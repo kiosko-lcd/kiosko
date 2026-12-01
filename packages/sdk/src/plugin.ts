@@ -144,6 +144,21 @@ export interface FetchContext<O> extends BaseContext {
   timeoutMs: number;
   /** Latest data of the sources the widget declared. */
   sources: Record<string, unknown>;
+  /**
+   * With `fetchSize`: the size of the box `render` will get (`ctx.box`), and
+   * its `zoom`: the box is painted that many times bigger, so a picture
+   * `width * zoom` × `height * zoom` pixels fills it sharp. Missing until a
+   * screen has laid the tile out (the first fetch may come without it), and
+   * in Kiosko before 0.2.21: have a size of your own to fall back on.
+   */
+  size?: FetchSize;
+}
+
+/** The tile a `fetchSize` widget is shown in (see `FetchContext.size`). */
+export interface FetchSize {
+  width: number;
+  height: number;
+  zoom: number;
 }
 
 export interface StateContext<O, D> {
@@ -337,6 +352,13 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
   sources?: string[];
   /** Own data, per instance. Runs in Node, never blocks the panel. */
   fetch?: (ctx: FetchContext<Infer<OF>>) => Promise<D>;
+  /**
+   * `fetch` gets the size of the tile the widget is shown in (`ctx.size`)
+   * and runs again when it changes: for data made at a size, like a picture
+   * a server renders. The same widget with the same options in tiles of
+   * different sizes fetches once per size.
+   */
+  fetchSize?: boolean;
   /** How often `fetch` runs. Default: 10 minutes. The user can override it. */
   intervalMs?: number;
   /**

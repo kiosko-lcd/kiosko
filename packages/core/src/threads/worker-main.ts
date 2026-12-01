@@ -15,6 +15,7 @@ import type { Device, DeviceStatus } from '../devices.ts';
 import type { LogFn } from '../env.ts';
 import { Registry } from '../registry.ts';
 import { ScreenRunner, TICK_MS, type FrameInfo, type RunnerHost } from '../screen-runner.ts';
+import type { TileSize } from '../compositor.ts';
 import { installSdkResolver } from '../sdk-resolver.ts';
 import { keepTextWidths } from '../text-widths.ts';
 import { PictureCache } from './clone.ts';
@@ -147,6 +148,9 @@ class Host implements RunnerHost {
   }
   paintTime(instance: string, type: string, ms: number, now: number): void {
     this.post({ t: 'paintTime', instance, type, ms, now });
+  }
+  tileSizes(sizes: TileSize[]): void {
+    this.post({ t: 'tileSizes', sizes });
   }
   frame(info: FrameInfo): void {
     const { image: _, ...rest } = info;

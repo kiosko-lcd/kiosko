@@ -191,7 +191,7 @@ export async function runPluginProcess(): Promise<void> {
       const ac = new AbortController();
       controllers.set(id, ac);
       try {
-        const data = await w.fetch!({ ...base(a.now), options: a.options, canvas: CANVAS, signal: ac.signal, timeoutMs: a.timeoutMs, sources: takeAll(a.sources) });
+        const data = await w.fetch!({ ...base(a.now), options: a.options, canvas: CANVAS, signal: ac.signal, timeoutMs: a.timeoutMs, sources: takeAll(a.sources), ...(a.size ? { size: a.size } : {}) });
         let intervalMs: number | undefined;
         if (w.intervalOf) {
           try {

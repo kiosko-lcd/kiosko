@@ -349,6 +349,9 @@ async function roundTrips(def: PluginDefinition & { isolated: true }) {
   const ac = new AbortController();
   const data = await tile.fetch!({ ...ctxBase, now: Date.now(), options: { n: 12 }, canvas: {} as never, signal: ac.signal, timeoutMs: 5000, sources: {} });
   assert.deepEqual((data as { n: number }).n, 12);
+  // The tile size of a `fetchSize` widget reaches its process.
+  const sized = await tile.fetch!({ ...ctxBase, now: Date.now(), options: { n: 3 }, canvas: {} as never, signal: ac.signal, timeoutMs: 5000, sources: {}, size: { width: 300, height: 120, zoom: 1.5 } });
+  assert.deepEqual((sized as { size?: unknown }).size, { width: 300, height: 120, zoom: 1.5 });
   // Synchronous hooks: the defaults until the process answers, then its answers.
   const st = { options: { n: 12 }, data, sources: {}, now: Date.now(), working: true, workday: DEFAULT_WORKDAY };
   tile.alerts!(st);

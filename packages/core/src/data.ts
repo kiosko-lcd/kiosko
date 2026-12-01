@@ -3,7 +3,7 @@
  * pace, never blocking a frame. A change in any of them marks the screens
  * that show it as dirty (see Runtime).
  */
-import { errorMessage, validate, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
+import { errorMessage, validate, type FetchSize, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
 import type { Config, WidgetInstance } from './config/model.ts';
 import { parseSourceKey, sourceKeysOf, sourceOptionsOf } from './config/profiles.ts';
 import { DEFAULT_TIMEOUT_MS, sourceOptionsField, sourceTimes } from './config/sources.ts';
@@ -514,6 +514,8 @@ interface FetchState {
   abort: AbortController;
   error?: string;
   updatedAt?: number;
+  /** With `fetchSize`: the tile's, once a screen has laid it out (part of the key). */
+  size?: FetchSize;
 }
 
 /** Shortest interval a widget may ask for with `intervalOf`. */
@@ -531,6 +533,8 @@ export class FetchHost {
   private states = new Map<string, FetchState>();
   /** Instance id → its fetch key. */
   private keyOf = new Map<string, string>();
+  /** The tile sizes of the instances that fetch at them (`fetchSize`), as screens last laid them out. */
+  private sizes = new Map<string, FetchSize>();
   private readonly hub: SourceHub;
   private readonly log: LogFn;
   private readonly onChange: (instanceId: string) => void;
@@ -540,11 +544,28 @@ export class FetchHost {
     this.onChange = onChange;
   }
 
+  /**
+   * The tile sizes screens laid out (`fetchSize` widgets). True when one is
+   * new or changed: then `retain` again, and that instance fetches anew at
+   * its size (showing what it had meanwhile).
+   */
+  setSizes(sizes: readonly { id: string; width: number; height: number; zoom: number }[]): boolean {
+    let changed = false;
+    for (const { id, width, height, zoom } of sizes) {
+      const was = this.sizes.get(id);
+      if (was && was.width === width && was.height === height && was.zoom === zoom) continue;
+      this.sizes.set(id, { width, height, zoom });
+      changed = true;
+    }
+    return changed;
+  }
+
   retain(instances: { inst: WidgetInstance; def: WidgetDefinition<any, any> }[]): void {
     const keyOf = new Map<string, string>();
     for (const { inst, def } of instances) {
       if (!def.fetch) continue;
-      const key = JSON.stringify([inst.type, inst.options, inst.intervalMs, inst.profile ?? null]);
+      const size = def.fetchSize ? this.sizes.get(inst.id) : undefined;
+      const key = JSON.stringify([inst.type, inst.options, inst.intervalMs, inst.profile ?? null, ...(size ? [size.width, size.height, size.zoom] : [])]);
       keyOf.set(inst.id, key);
       const st = this.states.get(key);
       if (st) {
@@ -554,9 +575,10 @@ export class FetchHost {
       // Its options changed: what it showed stays until the new fetch comes, if it is the same widget.
       const old = this.states.get(this.keyOf.get(inst.id) ?? '');
       const options = def.options ? (validate(def.options, inst.options).value as Record<string, unknown>) : {};
-      this.states.set(key, { ids: new Set([inst.id]), type: inst.type, def, key, profile: inst.profile, options, data: old?.type === inst.type ? old.data : undefined, nextAt: 0, inflight: false, intervalMs: inst.intervalMs ?? def.intervalMs ?? DEFAULT_FETCH_MS, userIntervalMs: inst.intervalMs, timeoutMs: def.timeoutMs ?? DEFAULT_TIMEOUT_MS, abort: new AbortController() });
+      this.states.set(key, { ids: new Set([inst.id]), type: inst.type, def, key, profile: inst.profile, options, data: old?.type === inst.type ? old.data : undefined, nextAt: 0, inflight: false, intervalMs: inst.intervalMs ?? def.intervalMs ?? DEFAULT_FETCH_MS, userIntervalMs: inst.intervalMs, timeoutMs: def.timeoutMs ?? DEFAULT_TIMEOUT_MS, abort: new AbortController(), ...(size ? { size } : {}) });
     }
     this.keyOf = keyOf;
+    for (const id of this.sizes.keys()) if (!keyOf.has(id)) this.sizes.delete(id);
     for (const [key, st] of this.states) {
       for (const id of st.ids) if (keyOf.get(id) !== key) st.ids.delete(id);
       if (!st.ids.size) {
@@ -572,7 +594,7 @@ export class FetchHost {
       st.inflight = true;
       const [plugin] = st.type.split('/');
       const d = deadline(st.abort.signal, st.timeoutMs);
-      const ctx = { ...baseContext(cfg, plugin!, (_s, m) => this.log(st.type, m), now), options: st.options, canvas: CANVAS, signal: d.signal, timeoutMs: st.timeoutMs, sources: this.hub.pick(st.def.sources, cfg, st.profile) };
+      const ctx = { ...baseContext(cfg, plugin!, (_s, m) => this.log(st.type, m), now), options: st.options, canvas: CANVAS, signal: d.signal, timeoutMs: st.timeoutMs, sources: this.hub.pick(st.def.sources, cfg, st.profile), ...(st.size ? { size: { ...st.size } } : {}) };
       let run: Promise<unknown>;
       try {
         run = Promise.resolve(st.def.fetch!(ctx));

@@ -15,7 +15,7 @@ import { localize, themeById, validate, type AlertLevel, type PadEvent, type The
 import { AlertBoard, type ActiveAlert, type PluginAlert } from './alerts.ts';
 import { MAX_CONCURRENT } from './animation.ts';
 import { logClock } from './log-time.ts';
-import { composePage, composeWidget, type ComposeResult, tileState } from './compositor.ts';
+import { composePage, composeWidget, type ComposeResult, type TileSize, tileState } from './compositor.ts';
 import { ThemeClock, themeChoice } from './config/theme-schedule.ts';
 import { isWorking, widgetsOf, type Config, type Page, type Screen, type WidgetInstance, whenMatches } from './config/model.ts';
 import { ContextEngine, matchingPages, needsApps, ruleSources, type ContextEnv, type ContextPick, type ContextReason } from './context.ts';
@@ -243,6 +243,10 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   }
   paintTime(instance: string, type: string, ms: number, now: number): void {
     this.paintTimes.record(instance, type, ms, now, this.log);
+  }
+  /** A screen laid out widgets that fetch at their tile's size: a new size is a new fetch. */
+  tileSizes(sizes: TileSize[]): void {
+    if (this.fetches.setSizes(sizes)) this.refreshWanted();
   }
   frame(info: FrameInfo): void {
     this.emit('frame', info);

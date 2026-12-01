@@ -10,6 +10,7 @@ import type { Config, Screen } from '../config/model.ts';
 import type { ContextPick } from '../context.ts';
 import type { ScreenFrameStats } from '../frame-stats.ts';
 import type { FrameInfo } from '../screen-runner.ts';
+import type { TileSize } from '../compositor.ts';
 
 /** What a thread starts with (its `workerData`). */
 export interface ThreadInit {
@@ -77,6 +78,7 @@ export type FromThread =
   | { t: 'ready'; problems: string[] }
   | { t: 'log'; scope: string; message: string; level?: 'debug' }
   | { t: 'paintTime'; instance: string; type: string; ms: number; now: number }
+  | { t: 'tileSizes'; sizes: TileSize[] }
   | { t: 'frame'; info: Omit<FrameInfo, 'image'> }
   | { t: 'state'; state: ThreadState }
   /** A frame for the panel; answered with `sent`. */
