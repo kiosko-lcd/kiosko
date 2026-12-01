@@ -428,7 +428,8 @@ export class ScreenRunner implements Runner {
         return { r, sub };
       });
       parts = await Promise.all(cuts.map(async ({ r, sub }) => ({ ...r, data: await encode(sub, kind, quality) })));
-      this.partsSince += parts.reduce((n, p) => n + p.data.length, 0);
+      // An animation's parts don't count either: covered by the next frame, they don't stay in what a returning screen is sent.
+      if (o.budget !== false) this.partsSince += parts.reduce((n, p) => n + p.data.length, 0);
     }
     this.stats.painted(paintMs + readMs, performance.now() - t0 - readMs);
     return { width, height, parts };
