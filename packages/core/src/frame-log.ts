@@ -95,13 +95,17 @@ export class FrameLog {
   }
 
   /**
-   * Adds what the runner painted. A whole frame (or a new size) replaces
-   * everything: the screen forgets what it still had waiting. Parts are
-   * returned as false when they can't be applied (nothing whole to apply
-   * them to): the driver then asks the runner for a whole frame.
+   * Adds what the runner painted. A whole frame due now (or a new size)
+   * replaces everything: the screen forgets what it still had waiting. A
+   * whole frame with its moment still to come (a frame of an animation sent
+   * ahead that changed a lot) is not that: it goes in the queue like any
+   * part, after the frames due before it. Parts are returned as false when
+   * they can't be applied (nothing whole to apply them to): the driver then
+   * asks the runner for a whole frame.
    */
   push(u: FrameUpdate, now = Date.now()): boolean {
-    const full = isFull(u);
+    const later = (u.at ?? 0) > now && this.entries.length > 0 && u.width === this.width && u.height === this.height;
+    const full = isFull(u) && !later;
     if (full || u.width !== this.width || u.height !== this.height) {
       if (!full) return false;
       this.width = u.width;
