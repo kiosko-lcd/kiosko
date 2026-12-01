@@ -427,8 +427,9 @@ Pasa más de lo que parece:
 - **Alertas.** Lo peor: una alerta que sale justo cuando alguien iba a tocar
   se descartaría sin leerla.
 
-**La regla: lo que cambió solo hace menos de `settleMs` (0,7 s por defecto)
-antes de apoyar el dedo no se toca; se recupera lo de antes.**
+**La regla (decidida el 2026-12-01): lo que cambió solo hace menos de
+`settleMs` (0,7 s por defecto) antes de apoyar el dedo no se toca; se
+recupera lo de antes.**
 
 | Qué cambió solo en esa ventana | Qué hace el toque |
 |---|---|
@@ -1032,7 +1033,8 @@ Cada fase se puede probar y publicar sola.
 8. **Título y margen de la tarjeta**: ¿son de la tesela (propuesto: siguiente
    widget de la pila, §3.4) o se le dan también al widget?
 9. **Ventana de cambio** (§3.5): ¿0,7 s, y recuperar lo anterior
-   (propuesto), o solo ignorar el toque?
+   (propuesto), o solo ignorar el toque? *Decidido (2026-12-01): recuperar
+   lo anterior. Los 0,7 s, a medir en T1.*
 
 ---
 
