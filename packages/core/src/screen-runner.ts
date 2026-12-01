@@ -166,9 +166,6 @@ async function waitUntil(at: number, abort: () => boolean): Promise<boolean> {
   return true;
 }
 
-/** Parts since the last whole frame beyond this many whole frames' worth: a whole one again (what a returning screen is sent stays small). */
-const PARTS_PER_WHOLE = 2;
-
 /** Lowest JPEG quality `encodeFit` goes down to. */
 const MIN_FIT_QUALITY = 20;
 
@@ -294,9 +291,6 @@ export class ScreenRunner implements Runner {
   private partsPrev: { pixels: Uint8ClampedArray; width: number; height: number } | null = null;
   /** Whether the device took parts when last asked: a change starts again with a whole frame. */
   private partsMode = false;
-  /** Bytes of parts since the last whole frame, and that frame's. */
-  private partsSince = 0;
-  private partsWhole = 0;
   /**
    * After an animation sent in parts: the area it changed. The next frame
    * sends it again in one piece, which covers every part of the animation,
@@ -417,13 +411,15 @@ export class ScreenRunner implements Runner {
 
   /**
    * What changed in `c` since the last frame given to the device, encoded:
-   * the changed rectangles, or the whole frame (the first, a new size, most
-   * of it changed, or the parts since the last whole one added up to a few
-   * whole frames). Null when nothing changed. The pixels are read before the
-   * first `await`, so calls made one after another compare in that order
-   * even while their encoding overlaps (the frames of an animation).
+   * the changed rectangles, or the whole frame (the first, a new size, or
+   * most of it changed). Null when nothing changed. The pixels are read
+   * before the first `await`, so calls made one after another compare in
+   * that order even while their encoding overlaps (the frames of an
+   * animation, `anim`). How much the driver keeps is the driver's to watch:
+   * it knows what later parts covered, and asks for a whole frame when what
+   * it keeps adds up to a few (`DeviceOwner.fullWanted`).
    */
-  private async partsOf(c: Canvas, kind: 'png' | 'jpeg', quality: number, paintMs: number, o: { budget?: boolean } = {}): Promise<FrameUpdate | null> {
+  private async partsOf(c: Canvas, kind: 'png' | 'jpeg', quality: number, paintMs: number, o: { anim?: boolean } = {}): Promise<FrameUpdate | null> {
     const t0 = performance.now();
     const { width, height } = c;
     const pixels = c.getContext('2d').getImageData(0, 0, width, height).data;
@@ -431,7 +427,7 @@ export class ScreenRunner implements Runner {
     let plan: PartsPlan | null = planParts(this.partsPrev, pixels, width, height);
     this.partsPrev = { pixels, width, height };
     // Right after an animation: its whole area again, with whatever else changed outside it.
-    const cover = o.budget !== false ? this.partsCover : null;
+    const cover = o.anim ? null : this.partsCover;
     if (cover) {
       this.partsCover = null;
       const inside = (r: Rect) => r.x >= cover.x && r.y >= cover.y && r.x + r.w <= cover.x + cover.w && r.y + r.h <= cover.y + cover.h;
@@ -439,15 +435,11 @@ export class ScreenRunner implements Runner {
       else if (!plan.full) plan = { full: cover.w * cover.h > width * height * 0.5, rects: [cover, ...plan.rects.filter((r) => !inside(r))] };
     }
     if (!plan) return null;
-    // The frames of an animation don't count against the budget: they are on their way out, and a whole one among them would be just a bigger part.
-    const whole = plan.full || (o.budget !== false && this.partsSince > this.partsWhole * PARTS_PER_WHOLE);
     let parts: FramePart[];
-    if (whole) {
+    if (plan.full) {
       const raster = { ms: 0 };
       const r = await encodeFit(c, kind, quality, this.screen.maxBytes, raster);
       parts = [{ x: 0, y: 0, w: width, h: height, data: r.out }];
-      this.partsWhole = r.out.length;
-      this.partsSince = 0;
     } else {
       // Cut out now (drawn at once), encoded off the thread.
       const cuts = plan.rects.map((r) => {
@@ -456,8 +448,6 @@ export class ScreenRunner implements Runner {
         return { r, sub };
       });
       parts = await Promise.all(cuts.map(async ({ r, sub }) => ({ ...r, data: await encode(sub, kind, quality) })));
-      // An animation's parts don't count either: covered by the next frame, they don't stay in what a returning screen is sent.
-      if (o.budget !== false) this.partsSince += parts.reduce((n, p) => n + p.data.length, 0);
     }
     this.stats.painted(paintMs + readMs, performance.now() - t0 - readMs);
     return { width, height, parts };
@@ -1136,7 +1126,7 @@ export class ScreenRunner implements Runner {
         into: (into = this.animCanvases.take(swap ? screen.height : screen.width, swap ? screen.width : screen.height, into)),
       });
       // Encoding goes on in the thread pool while the next frame is painted.
-      if (parts) updates.push(this.partsOf(result.canvas, kind, screen.jpegQuality || 85, performance.now() - t0, { budget: false }));
+      if (parts) updates.push(this.partsOf(result.canvas, kind, screen.jpegQuality || 85, performance.now() - t0, { anim: true }));
       else sent.push({ out: this.fit(result.canvas, kind, screen.jpegQuality || 85, screen, performance.now() - t0), snap: s % 3 === 1 });
       // Let the loop breathe: a long animation must not freeze the timers and the other screens.
       await new Promise((r) => setImmediate(r));

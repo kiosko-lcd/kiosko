@@ -433,7 +433,7 @@ test('sync: off, each Kiosko on its own as before: its own numbers, now when ask
   assert.ok(lead >= 200 && lead < 400, `the first frame a little after it was sent (${lead} ms), as before`);
 });
 
-test('parts: after an animation, the next change is a part, not a whole frame (its frames do not count against the budget)', async (t) => {
+test('parts: after an animation, the next change is a part, not a whole frame', async (t) => {
   let played = 0;
   let version = 0;
   const reg = new Registry();
@@ -510,4 +510,19 @@ test('parts: after an animation, one piece covers all it changed, so the driver 
     if (b) log.acked(b, true);
   }
   assert.ok(log.size <= 3, `what is kept stays small (${log.size} entries)`);
+});
+
+test('parts: a clock ticking for long never sends a whole frame again (each tick covers the last)', async (t) => {
+  const rt = setup('never');
+  rt.start();
+  t.after(() => rt.stop());
+  const p = rt.panel;
+  await until(() => !!feed.color && p.updates.length >= 1);
+  // Many small changes, all in the same place: far more bytes than two whole frames, all covered.
+  for (let k = 0; k < 40; k++) {
+    feed.color!({ color: k % 2 ? '#ff0000' : '#00ff00' });
+    const n = p.updates.length;
+    await until(() => p.updates.length > n, 4000);
+  }
+  assert.equal(p.updates.slice(1).filter((u) => isFull(u)).length, 0, 'no whole frame after the first');
 });
