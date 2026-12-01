@@ -48,7 +48,10 @@ en §10. Ningún dispositivo se ha probado todavía.
 3. **El dispositivo detecta el toque; Kiosko decide qué hace.** La pantalla
    manda `{k:"tap", x, y, n}`: dónde, en píxeles del fotograma que mostraba,
    y qué fotograma era. Kiosko localiza la tesela **en ese fotograma** (no en
-   el actual: la página pudo cambiar mientras viajaba el toque).
+   el actual: la página pudo cambiar mientras viajaba el toque). El toque no
+   es de «toda la pantalla»: se distingue la tesela tocada y, dentro de ella,
+   el punto exacto, así que un widget puede tener varias zonas o botones
+   (§3.4).
 4. **Qué hace un toque, por orden** (§3.1): si hay alerta, descartarla; si la
    pantalla duerme, despertarla; si pasa un interludio, cortarlo; si el
    widget tocado sabe responder, él; si no, el siguiente widget de la pila;
@@ -260,7 +263,9 @@ Un toque en la pantalla `S`, en el punto `(x, y)` del fotograma `n`:
 4. **Interludio.** Si pasa un interludio (que no se está jugando desde la
    página Jugar), el toque lo corta y vuelve a la página.
 5. **Tesela.** Se busca la tesela bajo el dedo en el fotograma `n` (§3.3) y
-   el widget que enseñaba:
+   el widget que enseñaba. Si el dedo cae en el título o el margen de la
+   tarjeta (dentro de la tesela, fuera de la caja del widget), no se llama a
+   su `tap`: va directo al paso 5.2 (§3.4).
    1. Si el widget tiene `tap` y la pantalla se lo permite (§6.2), se le
       llama (§4.2). Si devuelve `pass`, sigue al paso 5.2.
    2. Si la tesela tiene más de un widget visible, enseña el siguiente y se
@@ -315,7 +320,90 @@ Lo detecta el dispositivo, que es quien ve el dedo:
   widget recibe el punto en las mismas coordenadas en que pinta (`ctx.box`),
   y también como fracción de su caja (§4.2).
 
-### 3.4 Lo que hace un toque se deshace solo
+### 3.4 Pantalla, tesela o parte de la tesela
+
+El toque no llega «a la pantalla» sin más: llega con su punto, y cada nivel
+se queda con lo suyo.
+
+| Nivel | Quién decide | Qué hace | Ejemplo |
+|---|---|---|---|
+| Pantalla | Kiosko (§3.1, pasos 1–4 y 6) | Descartar la alerta, despertar, cortar el interludio, pasar de página | Una alerta se descarta toques donde toques. |
+| Tesela | Kiosko (paso 5.2) | El siguiente widget de **esa** pila; las demás teselas siguen igual | Una pila tiempo / agenda / noticias en una esquina. |
+| Parte de la tesela | El widget (`tap`, paso 5.1) | Lo que quiera, según el punto | Dos botones, tres días, una fila de una lista. |
+
+**Dentro de la tesela, el widget ve el punto exacto**, de dos formas
+(§4.1):
+
+- `ctx.event.x`, `ctx.event.y`: en las mismas coordenadas en que pinta
+  (las de `ctx.box`), con su zoom ya deshecho;
+- `ctx.event.fx`, `ctx.event.fy`: la fracción de su caja, de 0 a 1.
+
+Así puede repartir su caja en zonas como quiera. La forma recomendada es
+**una sola función de maquetación** para `render` y para `tap`: lo que se
+dibuja y lo que se toca no pueden separarse.
+
+Dos botones en una tesela (una luz de Home Assistant):
+
+```ts
+const layout = (box: Box) => {
+  const gap = box.w * 0.1, w = (box.w - gap) / 2;
+  return { on: { ...box, w }, off: { ...box, x: box.x + w + gap, w } };
+};
+const inside = (r: Box, e: { x: number; y: number }) =>
+  e.x >= r.x && e.x < r.x + r.w && e.y >= r.y && e.y < r.y + r.h;
+
+defineWidget({
+  id: 'light',
+  tapActs: true,
+  render(g, ctx) {
+    const l = layout(ctx.box);
+    drawButton(g, l.on, ctx.t({ en: 'On', es: 'Encender' }), ctx.data?.on === true);
+    drawButton(g, l.off, ctx.t({ en: 'Off', es: 'Apagar' }), ctx.data?.on === false);
+  },
+  async tap(ctx) {
+    const l = layout(ctx.box);
+    if (inside(l.on, ctx.event)) await turn(ctx.options, 'on', ctx.signal);
+    else if (inside(l.off, ctx.event)) await turn(ctx.options, 'off', ctx.signal);
+    else return { pass: true }; // between the buttons: what the tile does
+    return { refresh: true };
+  },
+});
+```
+
+Tres días de previsión, con fracciones:
+
+```ts
+tap: ({ event, view }) => {
+  const day = Math.min(2, Math.floor(event.fx * 3));
+  return { view: view === day ? null : day }; // the same day again: back to the summary
+},
+```
+
+Una fila de una lista (noticias, agentes): `Math.floor((event.y - box.y) /
+rowHeight)` con el mismo `rowHeight` que usa `render`, y la fila elegida como
+vista.
+
+Reglas que lo hacen previsible:
+
+- **Fuera de la caja del widget no es del widget.** El título y el margen de
+  la tarjeta son de Kiosko: un toque ahí es «la tesela» (siguiente widget de
+  la pila). Así toda tarjeta tiene una zona que hace lo mismo en todas, aunque
+  el widget llene su caja de botones, y `fx`, `fy` están siempre entre 0 y 1.
+  En una tesela sin marco (`chrome: "bare"`) no hay título ni margen: toda la
+  tesela es del widget.
+- **`pass` devuelve el resto a la tesela.** Un widget puede responder solo en
+  sus botones y dejar que el espacio entre ellos haga lo de la tesela.
+- **Un widget sin `tap` es una sola zona**: la tesela entera (paso 5.2; sin
+  pila, la página siguiente).
+
+Hasta dónde se puede afinar no lo pone la interfaz sino el dedo: unos 9 mm
+por zona (§6.4). En una pantalla de 1,47″ eso son unas 2 × 3 zonas en toda
+la pantalla; desde 2,8″ caben botones dentro de una tesela. En una resistiva
+mal calibrada, unos milímetros más. Con `screen.diagonalIn`, el editor puede
+avisar cuando una zona queda por debajo, y `checkPlugin` (§4.10) puede tocar
+cada zona en las medidas mínima y preferida del widget.
+
+### 3.5 Lo que hace un toque se deshace solo
 
 Un panel siempre encendido lo mira mucha gente y lo toca poca. Por eso:
 
@@ -327,7 +415,7 @@ Un panel siempre encendido lo mira mucha gente y lo toca poca. Por eso:
 - Lo que no se deshace: descartar una alerta (es su propósito) y lo que un
   widget que actúa haga fuera del panel (encender una luz).
 
-### 3.5 Respuesta inmediata
+### 3.6 Respuesta inmediata
 
 Entre el dedo y el fotograma nuevo pasan varios cientos de milisegundos en
 una ESP32 (§2.3, §10): sin respuesta, la persona vuelve a tocar. Por eso el
@@ -369,7 +457,11 @@ export const INPUT_KINDS: readonly InputKind[] = ['tap'];
 /** A tap as a widget gets it (see `WidgetDefinition.tap`). */
 export interface TapEvent {
   kind: 'tap';
-  /** Where, in the coordinates `render` paints in (those of `ctx.box`). */
+  /**
+   * Where, in the coordinates `render` paints in (those of `ctx.box`), the
+   * widget's zoom undone. Always inside the box: a tap on the card's title
+   * or padding goes to the tile, not to the widget.
+   */
   x: number;
   y: number;
   /** The same, as fractions of the widget's box: 0 left/top … 1 right/bottom. */
@@ -467,7 +559,7 @@ Decisiones:
   El widget pinta según la vista; no hay callbacks ni elementos de interfaz.
   Una «interfaz» de varios botones es un `render` que dibuja botones y un
   `tap` que mira en cuál cayó el punto, con la misma función de maquetación
-  para los dos.
+  para los dos (ejemplo en §3.4).
 - **La vista entra en la clave de la caché de teselas** (`compositor.ts`:
   hoy la forman opciones, datos, tamaño, tema…). Sin eso, el toque no se
   vería hasta el siguiente cambio de datos.
@@ -569,7 +661,8 @@ coordenadas son las del `DeviceFrame` que recibió, y `seq` es el suyo.
 
 - **`ScreenRunner`:**
   - guarda las teselas de los fotogramas de ~2 s por número de envío;
-  - localiza tesela y widget (§3.3);
+  - localiza tesela y widget, y si el punto cae en la caja del widget o en
+    el título o el margen (§3.3, §3.4);
   - llama a `tap` del widget, con su tiempo límite y descartando toques
     mientras hay uno en curso en esa tesela (§3.2);
   - guarda `view` por instancia con su caducidad y la pasa a `compose`;
@@ -594,7 +687,7 @@ subir `proto` (sigue en 1):
 | type | name | dir | payload |
 |---|---|---|---|
 | 02/13 | INFO, STATE | S→K | **nuevo campo** `"input":["tap"]` si la placa tiene táctil |
-| 12 | SET | K→S | **nuevas claves** `"input":true\|false` (mandar toques o no) y `"ring":true\|false` (la marca local, §3.5) |
+| 12 | SET | K→S | **nuevas claves** `"input":true\|false` (mandar toques o no) y `"ring":true\|false` (la marca local, §3.6) |
 | 1E | **INPUT** | S→K | `{"k":"tap","x","y","n"}`: punto en píxeles del fotograma `n`, ya sin el giro de la pantalla |
 
 - La pantalla **no manda toques hasta que Kiosko le pone `input: true`**. Un
@@ -649,7 +742,7 @@ touch?: {
   wakeMs?: number;
   /** dismiss (default): a tap dismisses a dismissible alert (critical: two taps). none: alerts ignore taps. */
   alerts?: 'dismiss' | 'none';
-  /** The device's mark where it was touched (§3.5). Default true. */
+  /** The device's mark where it was touched (§3.6). Default true. */
   feedback?: boolean;
 }
 ```
@@ -682,6 +775,8 @@ anuncian `input` (o virtuales, para probar), en la tarjeta de la pantalla.
   - comprueba que un widget con `tap` pinta sin `view` y con la vista que
     devuelve un toque en el centro;
   - que esa vista es JSON y cabe en 4 KB;
+  - que el `tap` no lanza al tocar en las esquinas y en el centro de la
+    caja, en las medidas mínima y preferida;
   - y avisa si `tapActs` está sin permisos de red ni de procesos (¿qué
     actúa, entonces?).
 
@@ -789,7 +884,7 @@ Cada fase se puede probar y publicar sola.
 - **T0. Núcleo sin hardware.**
   - Tipos del SDK (§4.1, §4.2 sin `tap` aún).
   - `runtime.tap` con los pasos 1–6 de §3.1, el registro de teselas por
-    fotograma y la vuelta sola (§3.4).
+    fotograma y la vuelta sola (§3.5).
   - `screen.touch` y `POST /api/screens/<id>/tap`.
   - «Tocar» en la imagen en vivo del editor.
   - Pruebas del orden de decisión, del giro, de la caducidad y del
@@ -840,6 +935,8 @@ Cada fase se puede probar y publicar sola.
 6. **Hardware para el estudio**: qué comprar de la lista corta de §2.4.
 7. **Antes de emparejar**: ¿usamos el táctil de la placa para algo local
    (repetir el código, ver la IP, calibrar) o se queda para después?
+8. **Título y margen de la tarjeta**: ¿son de la tesela (propuesto: siguiente
+   widget de la pila, §3.4) o se le dan también al widget?
 
 ---
 
