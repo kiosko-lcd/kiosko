@@ -13,6 +13,19 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.20: auf einem Mac ausprobiert
+
+- **Kiosko unter macOS, echt ausprobiert** auf einem Mac mit Apple Silicon
+  und einem USB-Panel. Korrekturen daraus: Der Dienst nutzt `launchctl
+  bootstrap`, Protokollzeiten sind lokal, und die Neustart-Hinweise passen
+  zum jeweiligen System.
+- **Ein bestätigter Alarm bleibt bestätigt.** Alarme eines isolierten
+  Plugins (etwa „Ohne Herunterfahren stehen geblieben“ von disks) kamen
+  jede Minute wieder, auch nach „Gesehen“.
+- **Plugin-Updates**: system 0.2.4 misst den Speicher unter macOS wie die
+  Aktivitätsanzeige; switchbot 0.2.0 liest SwitchBot-Sensoren auch unter
+  macOS.
+
 ## 0.2.19: Das Design folgt der Tageszeit
 
 - **Das Design kann mit der Tageszeit wechseln**: in den **Einstellungen**,

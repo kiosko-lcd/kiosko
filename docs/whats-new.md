@@ -10,6 +10,17 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.20: tried on a Mac
+
+- **Kiosko on macOS, tried for real** on an Apple Silicon Mac with a USB
+  panel. Fixes from it: the service uses `launchctl bootstrap`, log times
+  are local, and the restart hints fit each system.
+- **A dismissed alert stays dismissed.** An alert from an isolated plugin
+  (like disks' "It stopped without shutting down") came back every minute
+  after you marked it Seen.
+- **Plugin updates**: system 0.2.4 measures memory on macOS as Activity
+  Monitor does; switchbot 0.2.0 reads SwitchBot sensors on macOS too.
+
 ## 0.2.19: the theme follows the time of day
 
 - **The theme can change with the time of day**: in **Settings**, below the
