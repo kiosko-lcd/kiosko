@@ -6,8 +6,8 @@
 
 ## 0.2.21：把你的監控指標放上面板
 
-- **新外掛 metrics**：Prometheus、Alertmanager 與 Grafana。任意 PromQL 查詢可顯示為大號數字、圖表或紅綠燈；正在觸發的警報，嚴重的全螢幕顯示；Grafana 面板由 Grafana 本身依方格的精確尺寸繪製。用 `kiosko plugins add metrics` 安裝。
-- **給外掛作者**：`fetchSize` 會把方格尺寸告訴小工具的 `fetch`，適合在別處依尺寸產生的圖片。
+- **新外掛 metrics**：Prometheus、Alertmanager 與 Grafana。任意 PromQL 查詢可顯示為大號數字、圖表或紅綠燈；正在觸發的警報，嚴重的全螢幕顯示；Grafana 面板由 Grafana 本身依方格的精確尺寸繪製，並隨你的主題使用淺色或深色。用 `kiosko plugins add metrics` 安裝。
+- **給外掛作者**：`fetchSize` 會把方格尺寸以及螢幕主題是否為深色告訴小工具的 `fetch`，適合在別處產生、需要與之相符的圖片。
 
 ## 0.2.20：在 Mac 上實測
 

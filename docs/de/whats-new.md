@@ -18,11 +18,11 @@ anders aus.
 - **Neues Plugin, metrics**: Prometheus, Alertmanager und Grafana. Eine
   PromQL-Abfrage als große Zahl, Diagramm oder Ampel; die aktiven Alarme,
   die kritischen im Vollbild; und Grafana-Panels, von Grafana selbst in der
-  genauen Größe ihrer Kachel gezeichnet. Installieren mit `kiosko plugins
+  genauen Größe ihrer Kachel gezeichnet, hell oder dunkel wie dein Design. Installieren mit `kiosko plugins
   add metrics`.
 - **Für Plugin-Autoren**: `fetchSize` teilt dem `fetch` eines Widgets die
-  Größe seiner Kachel mit, für Bilder, die anderswo in einer Größe
-  entstehen.
+  Größe seiner Kachel mit und ob das Design seines Bildschirms dunkel ist,
+  für Bilder, die anderswo entstehen und passen sollen.
 
 ## 0.2.20: auf einem Mac ausprobiert
 

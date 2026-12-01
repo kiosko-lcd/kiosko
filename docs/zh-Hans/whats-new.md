@@ -6,8 +6,8 @@
 
 ## 0.2.21：把你的监控指标放上面板
 
-- **新插件 metrics**：Prometheus、Alertmanager 和 Grafana。任意 PromQL 查询可显示为大号数字、图表或红绿灯；正在触发的警报，严重的全屏显示；Grafana 面板由 Grafana 本身按格子的精确尺寸绘制。用 `kiosko plugins add metrics` 安装。
-- **给插件作者**：`fetchSize` 会把格子尺寸告诉小组件的 `fetch`，适合在别处按尺寸生成的图片。
+- **新插件 metrics**：Prometheus、Alertmanager 和 Grafana。任意 PromQL 查询可显示为大号数字、图表或红绿灯；正在触发的警报，严重的全屏显示；Grafana 面板由 Grafana 本身按格子的精确尺寸绘制，并随你的主题使用浅色或深色。用 `kiosko plugins add metrics` 安装。
+- **给插件作者**：`fetchSize` 会把格子尺寸以及屏幕主题是否为深色告诉小组件的 `fetch`，适合在别处生成、需要与之匹配的图片。
 
 ## 0.2.20：在 Mac 上实测
 

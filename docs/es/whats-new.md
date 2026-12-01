@@ -17,11 +17,12 @@ USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 - **Plugin nuevo, metrics**: Prometheus, Alertmanager y Grafana. Una
   consulta PromQL como número grande, gráfica o semáforo; las alertas
   activas, las críticas a pantalla completa; y paneles de Grafana dibujados
-  por la propia Grafana al tamaño exacto de su tesela. Se instala con
+  por la propia Grafana al tamaño exacto de su tesela, claros u oscuros
+  según tu tema. Se instala con
   `kiosko plugins add metrics`.
 - **Para quien escribe plugins**: `fetchSize` le dice al `fetch` de un
-  widget el tamaño de su tesela, para imágenes que se hacen fuera a un
-  tamaño.
+  widget el tamaño de su tesela y si el tema de su pantalla es oscuro,
+  para imágenes que se hacen fuera y deben encajar.
 
 ## 0.2.20: probado en un Mac
 

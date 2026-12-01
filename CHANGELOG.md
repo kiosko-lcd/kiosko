@@ -19,15 +19,18 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ### Added
 
-- **A widget can fetch at its tile's size** (SDK, `fetchSize`). Its
-  `fetch` gets `ctx.size`: the box `render` will get and its zoom, as the
-  screen laid the tile out (from a screen's thread too, and in an isolated
-  plugin's process). A new size (the tile resized, its zoom or the
-  screen's text size changed) is a new fetch, showing the old data
-  meanwhile; the same widget in tiles of two sizes fetches once for each.
-  For data made at a size elsewhere, like a picture a server renders: the
-  Grafana panel of `metrics` uses it. See `fetchSize` in
-  [Writing plugins](docs/plugins.md) (#117).
+- **A widget can fetch at its tile's size and in its screen's look** (SDK,
+  `fetchSize`). Its `fetch` gets `ctx.size`: the box `render` will get, its
+  zoom and whether the screen's theme is dark (`isDarkTheme`, new, from the
+  theme's background), as the screen laid the tile out and paints it (from
+  a screen's thread too, and in an isolated plugin's process). A new size
+  (the tile resized, its zoom or the screen's text size changed) or a
+  theme switch, by the time of day too, is a new fetch, showing the old
+  data meanwhile; the same widget in tiles of two sizes, or on screens of
+  two themes, fetches once for each. For data made elsewhere at a size and
+  in a look, like a picture a server renders: the Grafana panel of
+  `metrics` uses it. See `fetchSize` in [Writing plugins](docs/plugins.md)
+  (#117, #119).
 
 ### Plugin releases
 
@@ -36,8 +39,10 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   traffic lights with thresholds (also VictoriaMetrics, Thanos and Mimir,
   several servers at once); the alerts firing, the critical ones full
   screen, and a dismissed one stays dismissed; Grafana panels as Grafana
-  draws them, at the tile's own size and zoom (with Kiosko 0.2.21; 480 ×
-  300 before). Install it with `kiosko plugins add metrics`.
+  draws them, at the tile's own size and zoom and in Grafana's light or
+  dark theme as the screen's (with Kiosko 0.2.21; 480 × 300 and dark
+  before); under the image renderer's minimum, drawn at it in the tile's
+  shape and shrunk. Install it with `kiosko plugins add metrics`.
 
 ## [0.2.20] - 2026-11-30
 

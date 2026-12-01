@@ -15,10 +15,11 @@ ESP32 screen and about 30 plugins; yours will differ.
 - **New plugin, metrics**: Prometheus, Alertmanager and Grafana. A PromQL
   query as a big number, a chart or traffic lights; the alerts firing, the
   critical ones full screen; and Grafana panels drawn by Grafana itself at
-  the exact size of their tile. Install it with `kiosko plugins add
+  the exact size of their tile, light or dark as your theme. Install it with `kiosko plugins add
   metrics`.
 - **For plugin authors**: `fetchSize` tells a widget's `fetch` the size of
-  its tile, for pictures made elsewhere at a size.
+  its tile and whether its screen's theme is dark, for pictures made
+  elsewhere to fit it.
 
 ## 0.2.20: tried on a Mac
 
