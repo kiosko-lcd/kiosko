@@ -1322,7 +1322,8 @@ Lo que cambia en el camino:
       preparada la capa de placa.
     - *Entrada desde el dispositivo*: el botón (BOOT u otros) para cambiar de
       página o descartar una alerta; el táctil donde lo haya. El protocolo
-      hoy solo va de Kiosko a la pantalla.
+      hoy solo va de Kiosko a la pantalla. El táctil está diseñado en el
+      punto 71.
     - *Imágenes más rápidas*: enviar solo la región que cambió (Kiosko sabe
       qué tesela cambia) o imagen en bruto con compresión ligera en pantallas
       pequeñas, en vez de JPEG (decodificar cuesta ~95 ms y limita a ~6–8
@@ -1488,6 +1489,24 @@ Lo que cambia en el camino:
     `eval` o variables de entorno que no declara en sus permisos. En el CI de
     la tienda y como `kiosko plugins audit`. Complementa al 69: lo que el
     aislamiento impide, la auditoría lo avisa antes de instalar.
+71. **Pantallas táctiles: un toque.** Estudio y diseño en
+    [estudio-tactil.md](estudio-tactil.md) (2026-12-01); sin código todavía.
+    - *Qué*: una pantalla táctil manda «me han tocado aquí» y Kiosko
+      descarta la alerta, despierta la pantalla, corta el interludio, deja
+      responder al widget tocado o pasa al siguiente widget de la pila o a la
+      página siguiente. Solo el toque simple en esta iteración; lo que hace
+      un toque se deshace solo al minuto.
+    - *Hardware*: el visor del navegador (punto 60) en un móvil o tableta
+      viejos, una Raspberry Pi o un monitor táctil, y ESP32 con táctil con
+      el firmware propio (punto 59).
+    - *Interfaces*: `tap`, `view`, `viewMs` y `tapActs` en los widgets;
+      `capabilities.input` y `ctx.input` en los dispositivos de plugins;
+      mensaje `INPUT` (0x1E) en los protocolos de las ESP32 y del visor;
+      `screen.touch`; `POST /api/screens/<id>/tap` y «Tocar» en el editor;
+      capacidad `touch` (punto 65). Todo opcional: los plugins y firmwares de
+      hoy siguen igual.
+    - *Orden*: núcleo y editor sin hardware (T0), visor (T1), widgets (T2),
+      firmware (T3), dispositivos de plugins (T4).
 
 ### Decisiones abiertas para ti
 
