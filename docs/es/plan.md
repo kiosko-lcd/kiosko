@@ -1378,7 +1378,25 @@ Lo que cambia en el camino:
     la pantalla sigue el tamaño y la orientación del navegador, revocar desde
     la tarjeta. Mantener encendida: Wake Lock si hay contexto seguro (modo
     cable con `adb reverse`), si no un vídeo mudo propio. Guía en
-    docs/browser-screens.md (5 idiomas). Lo que sigue era el plan.
+    docs/browser-screens.md (5 idiomas).
+    *Preparado para un móvil o una tableta viejos como pantalla fija*
+    (2026-12-02), sin aparato: medido en emulación (Chrome sin cabeza por
+    CDP; móvil 720×1280 y tableta 1200×1920, CPU ×4 y ×6, Wi-Fi de
+    8 Mbit/s; reloj, página cargada, animación en tesela, interludio).
+    Arreglado: las animaciones enviadas por adelantado ya no se cortan (el
+    driver pedía un fotograma entero contando lo que aún no tocaba: 0,6 fps
+    en vez de 12); el visor pinta directo en la pantalla y solo lo que
+    cambia; Poly1305 en enteros; pasos descodificados con un tope de 8 Mpx
+    (185 MB → 26 MB con una tesela animada grande en la tableta); reintento
+    si la conexión no abre en 10 s, con algo de azar; suelta la conexión si
+    está oculta 10 s; recarga una vez cuando Kiosko se actualiza (HELLO
+    lleva `viewer`, el hash de la página). Guía «Un móvil o una tableta
+    viejos como pantalla»: aparatos, Chrome o Fully Kiosk, ajustes de
+    Android, batería (límite de carga o enchufe con Home Assistant entre 30
+    y 80 %), AMOLED, montaje. *Falta*, con el aparato real: que el vídeo
+    mudo lo mantenga encendido días, Fully Kiosk, la GPU y el decodificador
+    de verdad (la emulación solo frena el hilo principal), la batería.
+    Lo que sigue era el plan.
     Una tableta o un móvil viejo que
     muestra una pantalla de Kiosko a pantalla completa por la red local, con
     el mismo emparejamiento que las ESP32 (código en pantalla, sesión
