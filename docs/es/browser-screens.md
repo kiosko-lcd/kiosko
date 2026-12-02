@@ -71,6 +71,59 @@ tableta dormida o fuera de la red), Kiosko no pinta nada para ella, como
 con un panel desenchufado; cuando vuelve un navegador, recibe al momento
 una imagen nueva.
 
+## Táctil
+
+Un toque en la imagen va a Kiosko, que decide qué hace, por este orden:
+
+1. **Una alerta** en la pantalla: se descarta, en todas las pantallas (como
+   **Visto** en el editor). Una crítica pide un segundo toque en 3 segundos
+   («Toca otra vez para descartar»). Una que no se puede descartar se queda.
+2. **Una pantalla dormida** (*Panel a negro cuando todo está en reposo*):
+   despierta 30 segundos, y el toque no hace nada más.
+3. **Un interludio**: se corta y vuelve la página (no uno que se juega desde
+   **Jugar**).
+4. **Una tesela con más de un widget**: su siguiente widget.
+5. Lo demás: **la página siguiente**.
+
+Lo que elige un toque se queda un minuto, y mientras tanto las páginas no
+rotan: alguien está mirando. Luego vuelven a rotar (y vuelve la página
+fijada, si la hay).
+
+Si lo que había bajo el dedo acababa de cambiar solo (el widget de la
+tesela turnó, la página cambió o salió una alerta menos de 0,7 s antes), el
+toque no actúa sobre lo nuevo: recupera lo que había o, en una alerta, no
+hace nada. El toque siguiente ya cuenta.
+
+En la página:
+
+- Mientras no está a pantalla completa, el primer toque solo la pone a
+  pantalla completa, como antes. Mantener pulsado sigue abriendo su menú, y
+  la esquina superior derecha sigue siendo de la página.
+- Un toque es apoyar y levantar el dedo en menos de medio segundo, sin
+  moverlo: arrastrar o mantener pulsado no se manda. Un clic de ratón
+  cuenta.
+- Un anillo marca el punto al momento; la imagen nueva llega un instante
+  después.
+- Los toques en las bandas negras alrededor de la imagen se ignoran.
+
+Cada pantalla puede cambiarlo en el fichero de configuración (todos los
+campos son opcionales):
+
+```json
+"touch": { "mode": "navigate", "holdMs": 60000, "wakeMs": 30000, "settleMs": 700, "alerts": "dismiss", "feedback": true }
+```
+
+`"mode": "off"` ignora los toques; `"alerts": "none"` deja las alertas en
+paz; `"feedback": false` quita el anillo; `"settleMs": 0` quita la regla de
+los 0,7 s.
+
+En el editor, **Tocar** en la imagen en vivo de una pantalla (Pantallas)
+toca cualquier pantalla con el ratón y dice qué hizo el toque: sirve para
+probarlo sin tableta.
+
+Solo un navegador emparejado puede tocar: los toques viajan cifrados, en la
+misma sesión que la imagen.
+
 ## Tamaño y orientación
 
 Con **Seguir el tamaño del navegador** activado (lo predeterminado), la

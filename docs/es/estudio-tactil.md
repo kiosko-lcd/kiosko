@@ -3,7 +3,8 @@
 Fecha: 2026-12-01. Amplía el punto 59 del [plan](plan.md#pendiente)
 («Entrada desde el dispositivo» de las pantallas ESP32), el 60 (cualquier
 navegador como pantalla) y el 68 (plugins que aportan tipos de pantalla).
-Es un estudio: no hay código todavía.
+Era un estudio; las fases T0 y T1 (§8) están hechas desde el 2026-12-02 con
+las decisiones de §9.
 
 **Objetivo:** que una pantalla táctil le diga a Kiosko «me han tocado aquí» y
 que Kiosko haga algo útil con ello: descartar una alerta, despertar la
@@ -820,6 +821,13 @@ coordenadas son las del `DeviceFrame` que recibió, y `seq` es el suyo.
     compositor ya entiende) y «página elegida hasta T»;
   - y pinta en el acto.
 
+- *Hecho así en T0 (2026-12-02)*: el hilo principal hace el filtro (paso
+  1) y lo que solo él puede (descartar la alerta en todas las pantallas, el
+  brillo de noche); los pasos 2–6 los decide el `ScreenRunner`, porque la
+  ventana de cambio de cada uno necesita saber qué enseñaba cada fotograma
+  y cuándo llegó al cristal, y eso lo guarda él. Sin `widget` en el
+  resultado hasta T2.
+
 - **Hilos** (`threads/protocol.ts`): `ToThread` gana `{ t: 'tap'; e }` y
   `FromThread` gana `{ t: 'tapped'; outcome }` y `{ t: 'refresh'; instance }`
   (el refresco lo hace el hilo principal, dueño de las fuentes).
@@ -863,7 +871,9 @@ subir `proto` (sigue en 1):
   `{"k":"tap","x","y","n","age"}`, como en §4.6. El hub ya pasa al *sink* los tipos que no
   maneja; el `BrowserDevice` lo convierte en `DeviceInput`.
 - `STATE` del visor gana `"input":["tap"]` (todo navegador lo manda: el
-  ratón cuenta).
+  ratón cuenta). *Hecho en T1 en el `INFO`*, como `patch`: es de la
+  conexión. Y Kiosko le manda `SET {input, ring}` como a las ESP32 (§4.6),
+  para apagar los toques o la marca.
 - En el visor (`viewer.ts`):
   - el **primer** toque sin pantalla completa sigue siendo solo para
     ponerla (no se manda);
@@ -1033,7 +1043,7 @@ Primeros candidatos, por utilidad y porque ya tienen los datos:
 
 Cada fase se puede probar y publicar sola.
 
-- **T0. Núcleo sin hardware.**
+- **T0. Núcleo sin hardware.** *Hecha (2026-12-02).*
   - Tipos del SDK (§4.1, §4.2 sin `tap` aún).
   - `runtime.tap` con los pasos 1–6 de §3.1, el registro de teselas por
     fotograma y la vuelta sola (§3.6).
@@ -1044,7 +1054,9 @@ Cada fase se puede probar y publicar sola.
     antirrebote.
 
   Se prueba con pantallas virtuales.
-- **T1. Visor del navegador.**
+- **T1. Visor del navegador.** *Hecha (2026-12-02), probada con Chrome sin
+  pantalla (toque y ratón); falta probarla en un Android o una Fire de
+  verdad y medir los 0,7 s.*
   - `INPUT` en el protocolo, la conversión de coordenadas, la marca local y
     `touch-action`.
   - Guía en `docs/browser-screens.md` (5 idiomas).
@@ -1075,21 +1087,27 @@ Cada fase se puede probar y publicar sola.
 
 ## 9. Preguntas para ti
 
+Decididas el 2026-12-02 con las propuestas (las 1–5, 8 y 9 ya están en el
+código de T0 y T1); quedan abiertas la 6 y la 7.
+
 1. **Modo por defecto** de una pantalla táctil nueva: `navigate` (propuesto,
-   lo seguro) o `all`.
+   lo seguro) o `all`. *Decidido: `navigate`.*
 2. **Alertas críticas**: ¿dos toques para descartarlas (propuesto), uno, o
-   ninguno (solo desde el editor)?
+   ninguno (solo desde el editor)? *Decidido: dos toques en 3 s; el primero
+   pinta «Toca otra vez para descartar» en el idioma de la pantalla.*
 3. **Descartar en una pantalla**: ¿en todas (como hoy el editor, propuesto)
-   o solo esconderla en esa?
+   o solo esconderla en esa? *Decidido: en todas (`ackAlert`).*
 4. **Toque en un widget sin `tap` y sin pila**: ¿página siguiente
-   (propuesto) o nada?
+   (propuesto) o nada? *Decidido: página siguiente.*
 5. **Página fijada**: ¿un toque puede moverla un rato (propuesto) o una
-   página fijada no se mueve con el dedo?
+   página fijada no se mueve con el dedo? *Decidido: la mueve `holdMs` y
+   luego vuelve la fijada.*
 6. **Hardware para el estudio**: qué comprar de la lista corta de §2.4.
 7. **Antes de emparejar**: ¿usamos el táctil de la placa para algo local
    (repetir el código, ver la IP, calibrar) o se queda para después?
 8. **Título y margen de la tarjeta**: ¿son de la tesela (propuesto: siguiente
-   widget de la pila, §3.4) o se le dan también al widget?
+   widget de la pila, §3.4) o se le dan también al widget? *Decidido: de la
+   tesela (cuenta desde T2, cuando los widgets tengan `tap`).*
 9. **Ventana de cambio** (§3.5): ¿0,7 s, y recuperar lo anterior
    (propuesto), o solo ignorar el toque? *Decidido (2026-12-01): recuperar
    lo anterior. Los 0,7 s, a medir en T1.*

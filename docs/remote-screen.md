@@ -78,7 +78,7 @@ The screen rejects messages over its `max` (98 304 bytes on the C6), and over
 | type | name | dir | payload |
 |---|---|---|---|
 | 01 | HELLO | K→S | `{"proto":1,"nonce":hex32,"want":"session"\|"pair"\|"info"}` |
-| 02 | INFO | S→K | `{"proto","uid","id","model","w","h","rot","fw","max","nonce":hex32,"paired","pairing","patch"?}` |
+| 02 | INFO | S→K | `{"proto","uid","id","model","w","h","rot","fw","max","nonce":hex32,"paired","pairing","patch"?,"input"?}` |
 | 03 | AUTH | K→S | `{"mac":hex32}` |
 | 04 | AUTH_OK | S→K | `{"mac":hex32}` (everything after this is sealed) |
 | 05 | ERROR | S→K | `{"code","msg"}`; the screen then closes |
@@ -90,7 +90,7 @@ The screen rejects messages over its `max` (98 304 bytes on the C6), and over
 | 0B | PAIR_OK | S→K | `{}` |
 | 10 | FRAME | K→S | `u32 BE frame number`, then a baseline JPEG |
 | 11 | ACK | S→K | `{"n","ok","rx":ms,"dec":ms,"err"?}` |
-| 12 | SET | K→S | `{"rot"?,"id"?,"tz"?,"lang"?,"idle"?,"bright"?,"dim"?}`; answered with STATE |
+| 12 | SET | K→S | `{"rot"?,"id"?,"tz"?,"lang"?,"idle"?,"bright"?,"dim"?,"input"?,"ring"?}`; answered with STATE |
 | 13 | STATE | S→K | `{"uid","id","model","w","h","rot","fw","max","last","up","heap","rssi","ip","part","resend"?,"bright"?,"dim"?,"tempC"?,"heapMin"?,"heapLargest"?,"patch"?}` |
 | 14 | LED | K→S | `{"rgb":"rrggbb","blink":ms}` (`000000` = off) |
 | 15/16 | PING/PONG | both | `{}` |
@@ -101,7 +101,7 @@ The screen rejects messages over its `max` (98 304 bytes on the C6), and over
 | 1B | OTA_END | K→S | `{}` |
 | 1C | OTA_DONE | S→K | `{"ok":true}` or `{"ok":false,"err"}`; on success it restarts into the new image |
 | 1D | LOGS | both | K→S `{}`; S→K `{"text"}` (the last ~6 KB of its log; from 0.1.2, then the time in each power mode) |
-| 1E | INPUT | S→K | reserved for touch screens ([docs/es/estudio-tactil.md](es/estudio-tactil.md)); not used yet |
+| 1E | INPUT | S→K | `{"k":"tap","x","y","n","age"}`: a tap ([Touch](#touch)); only from a screen that says `"input":["tap"]` |
 | 1F | PATCH | K→S | parts of a frame in steps, each shown at its time ([Frames in parts](#frames-in-parts)); only to a screen that says `"patch":1` |
 | 20 | TIME | both | K→S `{"k":id}`; S→K `{"k":id,"d":its clock, ms}` ([A shared clock](#a-shared-clock)) |
 
@@ -282,6 +282,36 @@ it gives:
   limit: a change sent a little before its moment, to each screen when its
   link allows, is shown everywhere at that moment. Kiosko on two NTP-synced
   machines share the timeline too.
+
+## Touch
+
+A screen with touch says so in its INFO (`"input":["tap"]`) and sends each
+tap as `INPUT`, sealed, from Kiosko 0.2.23
+([docs/es/estudio-tactil.md](es/estudio-tactil.md)):
+
+```json
+{"k":"tap","x":120,"y":48,"n":57,"age":180}
+```
+
+- `x`, `y`: where, in pixels of the frame it showed (its own turning undone:
+  the picture as Kiosko sent it).
+- `n`: the number of the FRAME or PATCH that frame came in, the one on the
+  glass when the finger went down (not when it came up).
+- `age`: ms from the finger going down to sending it.
+
+The screen decides what a tap is (down and up within 500 ms, moving less
+than ~3 % of its short side) and sends it when the finger comes up; Kiosko
+decides what it does. A tap naming a frame Kiosko didn't send in the last
+10 s, or one that isn't a tap, is left out.
+
+Kiosko answers with `SET {"input":true|false,"ring":true|false}` when the
+session starts and whenever the screen's `touch` settings change: whether
+to send taps at all, and whether to mark the point at once. A screen sends
+none until told `input: true`; a firmware that doesn't know the keys ignores
+them, and one that doesn't say `input` is a screen without touch.
+
+Browser screens speak the same `INPUT` and `SET` (`packages/web/src/viewer/`).
+No ESP32 firmware sends `INPUT` yet.
 
 ## Brightness and temperature
 
