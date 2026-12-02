@@ -329,14 +329,43 @@ export interface BrowserWaiting {
 }
 
 /** The network-screens server, and the browsers waiting at it (GET /api/browser). */
+/** A certificate the network-screens server serves (or Kiosko's authority). */
+export interface BrowserCert {
+  subject: string;
+  issuer: string;
+  validFrom: number;
+  validTo: number;
+  /** The names and addresses it is for. */
+  names: string[];
+  /** SHA-256, `AB:CD:…`. */
+  fingerprint: string;
+}
+
+/** The network-screens server's HTTPS (server/src/screens-tls.ts `TlsState`). */
+export interface BrowserTls {
+  mode: 'self-signed' | 'files';
+  redirect: boolean;
+  cert: BrowserCert | null;
+  authority: (BrowserCert & { created: number }) | null;
+  /** Addresses and names browsers may open the page by that the certificate doesn't cover. */
+  uncovered: string[];
+  problem: { code: string; message: string; params: Record<string, string | number> } | null;
+  warnings: { code: string; params: Record<string, string | number> }[];
+  refused: { at: number; address: string; reason: string; count: number } | null;
+}
+
 export interface BrowserState {
   enabled: boolean;
   host: string;
   port: number;
   listening: boolean;
+  /** Over HTTPS. */
+  secure: boolean;
   error: string | null;
   /** Where to open the viewer from the LAN. */
   urls: string[];
+  /** HTTPS (null: plain http). */
+  tls: BrowserTls | null;
   waiting: BrowserWaiting[];
   /** A wrong code makes the next try wait this many seconds. */
   waitSeconds: number;
@@ -556,6 +585,8 @@ export const api = {
   /** Browser screens: the network-screens server and who waits at it; pairing one with its code; revoking one. */
   browserState: () => fetch('/api/browser').then((r) => ok<BrowserState>(r)),
   browserPair: (uid: string, code: string, screenId?: string) => fetch('/api/browser/pair', { method: 'POST', headers: H, body: JSON.stringify({ uid, code, ...(screenId ? { screenId } : {}) }) }).then((r) => ok<{ ok: true; screenId: string }>(r)),
+  /** A new certificate authority of Kiosko's own for the network screens. */
+  browserNewAuthority: () => fetch('/api/browser/tls/authority', { method: 'POST', headers: H }).then((r) => ok<{ ok: true; tls: BrowserTls }>(r)),
   unpairBrowser: (screenId: string) => fetch(`/api/screens/${encodeURIComponent(screenId)}/browser/unpair`, { method: 'POST', headers: H }).then((r) => ok<{ ok: true; told: boolean }>(r)),
   remoteFirmware: (screenId: string) => fetch(`/api/screens/${encodeURIComponent(screenId)}/remote/firmware`, { method: 'POST', headers: { 'x-kiosko': '1' } }).then((r) => ok<{ ok: true; version: string; sha256: string }>(r)),
   remoteLogs: (screenId: string) => fetch(`/api/screens/${encodeURIComponent(screenId)}/remote/logs`).then((r) => ok<{ text: string }>(r)),

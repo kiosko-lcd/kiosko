@@ -5,11 +5,12 @@
  * reaches these controls: the server writes it into the config.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { DEFAULT_NETWORK_SCREENS, type DeviceConfig, type Screen } from '@kiosko/core/model';
-import { api, type BrowserLink, type BrowserState } from '../api.ts';
+import { DEFAULT_NETWORK_SCREENS, type DeviceConfig, type NetworkScreens, type NetworkScreensTls, type Screen } from '@kiosko/core/model';
+import { api, type BrowserLink, type BrowserState, type BrowserTls } from '../api.ts';
 import { Toggle } from '../forms/SchemaForm.tsx';
 import { Icon } from '../icons.tsx';
-import { browserGuideUrl, clock, errorText, t, tr } from '../i18n.ts';
+import { browserGuideUrl, clock, dateTime, errorText, listOf, t, tr } from '../i18n.ts';
+import { en, type Key } from '../lang/index.ts';
 import { config, edit, followServerConfig, notify } from '../store.ts';
 import { qrcodegen } from '../vendor/qrcodegen.ts';
 
@@ -111,14 +112,163 @@ export function NetworkScreensCard() {
           <p class="small exposure">
             <Icon name="shield-check" size={14} /> {tr('browser.exposes')}
           </p>
-          <p class="muted small">{net.host === '127.0.0.1' ? t('browser.cableHelp', { port: net.port }) : tr('browser.lanHelp')}</p>
+          <p class="muted small">{net.host === '127.0.0.1' ? t('browser.cableHelp', { port: String(net.port), url: `${net.tls && net.tls.mode !== 'off' ? 'https' : 'http'}://127.0.0.1:${net.port}` }) : tr('browser.lanHelp')}</p>
         </div>
       </div>
+      <HttpsSettings net={net} st={st} set={set} />
       {st?.listening && <Addresses st={st} />}
       <a class="btn ghost small" href={browserGuideUrl()} target="_blank" rel="noreferrer">
         <Icon name="book-open" size={13} /> {tr('browser.guide')}
       </a>
     </section>
+  );
+}
+
+/** A problem or warning of the HTTPS state, in the editor's language (dates as dates). */
+function tlsText(x: { code: string; message?: string; params: Record<string, string | number> }): string {
+  const key = `browser.tls.${x.code}`;
+  const params: Record<string, string | number> = { ...x.params };
+  if (typeof params.date === 'number') params.date = dateTime(params.date);
+  return key in en ? t(key as Key, params) : (x.message ?? x.code);
+}
+
+/** What a certificate is for, without the names every one of them has (this computer to itself). */
+const shownNames = (names: string[]) => names.filter((n) => !['localhost', '127.0.0.1', '::1', '0:0:0:0:0:0:0:1'].includes(n));
+
+/**
+ * HTTPS for the network screens (docs/browser-screens.md, "HTTPS"): off, Kiosko's own certificate
+ * or the user's; what it serves now, what a browser would warn at, and Kiosko's authority to install.
+ */
+function HttpsSettings({ net, st, set }: { net: NetworkScreens; st: BrowserState | null; set: (patch: Partial<NetworkScreens>) => void }) {
+  const cur: NetworkScreensTls = net.tls ?? { mode: 'off' };
+  const setTls = (patch: Partial<NetworkScreensTls>) => set({ tls: { ...cur, ...patch } });
+  const [showCaQr, setShowCaQr] = useState(false);
+  const pickMode = (mode: NetworkScreensTls['mode']) => {
+    const was = cur.mode !== 'off';
+    setTls({ mode });
+    // The page's address changes scheme: to the browser that is another site, with storage (and so a pairing) of its own.
+    const paired = config.value?.screens.some((x) => x.device.driver === 'browser' && x.device.key);
+    if (paired && was !== (mode !== 'off')) notify(t('browser.httpsRepair', { scheme: mode === 'off' ? 'http' : 'https' }), 'info');
+  };
+  const info: BrowserTls | null = st?.tls ?? null;
+  const help = cur.mode === 'off' ? 'browser.httpsOffHelp' : cur.mode === 'self-signed' ? 'browser.httpsSelfHelp' : 'browser.httpsFilesHelp';
+  const newAuthority = async () => {
+    if (!confirm(tr('browser.httpsNewAuthorityConfirm'))) return;
+    try {
+      await api.browserNewAuthority();
+      notify(tr('browser.httpsNewAuthorityDone'), 'ok');
+    } catch (err) {
+      notify(errorText(err), 'error');
+    }
+  };
+  const caUrl = st?.listening && st.urls[0] ? new URL('ca.crt', st.urls[0]).href : null;
+  return (
+    <div class="net-https">
+      <label class="field-label">
+        <Icon name={cur.mode === 'off' ? 'lock-open' : 'lock'} size={13} /> {tr('browser.https')}
+      </label>
+      <select class="input" value={cur.mode} onChange={(e) => pickMode((e.target as HTMLSelectElement).value as NetworkScreensTls['mode'])}>
+        <option value="off">{tr('browser.httpsOff')}</option>
+        <option value="self-signed">{tr('browser.httpsSelf')}</option>
+        <option value="files">{tr('browser.httpsFiles')}</option>
+      </select>
+      <p class="muted small">{tr(help)}</p>
+      {cur.mode === 'files' && (
+        <div class="grid-2">
+          <div>
+            <label class="field-label">{tr('browser.httpsCert')}</label>
+            <input class="input mono" value={cur.cert ?? ''} placeholder="/etc/ssl/kiosko/fullchain.pem" onChange={(e) => setTls({ cert: (e.target as HTMLInputElement).value.trim() || undefined })} aria-label={tr('browser.httpsCert')} />
+            <label class="field-label">{tr('browser.httpsKey')}</label>
+            <input class="input mono" value={cur.key ?? ''} placeholder={tr('browser.httpsKeyHint')} onChange={(e) => setTls({ key: (e.target as HTMLInputElement).value.trim() || undefined })} aria-label={tr('browser.httpsKey')} />
+          </div>
+          <div>
+            <label class="field-label">{tr('browser.httpsPass')}</label>
+            <input class="input" type="password" autocomplete="off" value={cur.passphrase ?? ''} onChange={(e) => setTls({ passphrase: (e.target as HTMLInputElement).value || undefined })} aria-label={tr('browser.httpsPass')} />
+          </div>
+        </div>
+      )}
+      {cur.mode === 'self-signed' && (
+        <>
+          <label class="field-label">{tr('browser.httpsNames')}</label>
+          <input
+            class="input mono"
+            value={(cur.names ?? []).join(', ')}
+            placeholder="screens.example.lan"
+            onChange={(e) => {
+              const names = (e.target as HTMLInputElement).value.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+              setTls({ names: names.length ? names : undefined });
+            }}
+            aria-label={tr('browser.httpsNames')}
+          />
+          <p class="muted small">{tr('browser.httpsNamesHelp')}</p>
+        </>
+      )}
+      {cur.mode !== 'off' && (
+        <>
+          <div class="row">
+            <Toggle checked={cur.redirect === true} onChange={(v) => setTls({ redirect: v || undefined })} />
+            <span class="small">{tr('browser.httpsRedirect')}</span>
+          </div>
+          <p class="muted small">{tr('browser.httpsRedirectHelp')}</p>
+        </>
+      )}
+      {info && cur.mode === info.mode && (
+        <div class="https-state">
+          {info.problem && (
+            <p class="small wiz-warn" role="alert">
+              <Icon name="triangle-alert" size={13} /> {tlsText(info.problem)} {st?.listening ? tr('browser.tls.stillOld') : tr('browser.tls.noListen')}
+            </p>
+          )}
+          {info.warnings.map((w) => (
+            <p class="small wiz-warn" role="status">
+              <Icon name="triangle-alert" size={13} /> {tlsText(w)}
+            </p>
+          ))}
+          {info.cert && (
+            <p class="small">
+              <Icon name="shield-check" size={13} /> {t('browser.httpsFor', { names: listOf(shownNames(info.cert.names)) || info.cert.names.join(', ') })} · {t('browser.httpsUntil', { date: dateTime(info.cert.validTo) })}
+              {info.mode === 'files' && <> · {t('browser.httpsIssuer', { issuer: info.cert.issuer })}</>}
+              <br />
+              <span class="mono muted fingerprint">SHA-256 {info.cert.fingerprint}</span>
+            </p>
+          )}
+          {info.uncovered.length > 0 && (
+            <p class="small wiz-warn">
+              <Icon name="triangle-alert" size={13} /> {t(info.mode === 'self-signed' ? 'browser.httpsUncoveredSelf' : 'browser.httpsUncovered', { list: listOf(info.uncovered) })}
+            </p>
+          )}
+          {info.refused && (
+            <p class="muted small">
+              <Icon name="shield-alert" size={13} /> {t('browser.httpsRefused', { address: info.refused.address, time: clock(info.refused.at), n: info.refused.count })}
+            </p>
+          )}
+          {info.authority && (
+            <div class="https-authority">
+              <p class="small">
+                <b>{tr('browser.httpsAuthority')}</b>
+                <br />
+                <span class="mono muted fingerprint">SHA-256 {info.authority.fingerprint}</span>
+              </p>
+              <p class="muted small">{t('browser.httpsInstall', { url: caUrl ?? 'https://…/ca.crt' })}</p>
+              {showCaQr && caUrl && <QrCode text={caUrl} size={120} />}
+              <div class="row wrap">
+                <a class="btn small" href="/api/browser/ca.crt" download="kiosko-ca.crt">
+                  <Icon name="download" size={13} /> {tr('browser.httpsDownload')}
+                </a>
+                {caUrl && (
+                  <button class="btn ghost small" onClick={() => setShowCaQr(!showCaQr)} aria-pressed={showCaQr}>
+                    <Icon name="qr-code" size={13} /> {tr('browser.httpsQr')}
+                  </button>
+                )}
+                <button class="btn ghost small" onClick={() => void newAuthority()}>
+                  <Icon name="refresh-cw" size={13} /> {tr('browser.httpsNewAuthority')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
