@@ -381,7 +381,7 @@ export interface ContextInfo {
 }
 
 export interface Status {
-  screens: { id: string; name: string; page: string | null; pinned: string | null; context?: ContextInfo | null; interlude: string | null; playing?: boolean; device: { driver: string; ok: boolean; message: string; code?: string; params?: Record<string, string | number>; framesSent: number; lastSentAt: number | null; detected?: { width: number; height: number; rotate?: number }; remote?: RemoteLink; browser?: BrowserLink }; lastFrameAt: number | null; sleeping: boolean; paused?: boolean; presence?: { state: 'present' | 'absent' | 'unknown'; why: string } | null; alert?: string | null; frames?: ScreenFrames; thread?: ScreenThread }[];
+  screens: { id: string; name: string; page: string | null; pinned: string | null; context?: ContextInfo | null; interlude: string | null; playing?: boolean; device: { driver: string; ok: boolean; message: string; code?: string; params?: Record<string, string | number>; framesSent: number; lastSentAt: number | null; detected?: { width: number; height: number; rotate?: number }; remote?: RemoteLink; browser?: BrowserLink }; lastFrameAt: number | null; sleeping: boolean; paused?: boolean; presence?: { state: 'present' | 'absent' | 'unknown'; why: string } | null; alert?: string | null; frames?: ScreenFrames; thread?: ScreenThread; touch?: ScreenTouchStatus }[];
   /** Painting in threads: the setting, the cores, the main thread's heap and the whole process' memory. */
   threads?: { mode: 'auto' | 'always' | 'never'; cores: number; heapBytes: number; rssBytes: number };
   /** How busy the main thread is (0–1). */
@@ -398,6 +398,29 @@ export interface Status {
   homeassistant?: { enabled: boolean; state: 'off' | 'connecting' | 'connected' | 'error' | 'closed'; error: string | null; broker?: string };
   /** Push names (POST /api/push/<name>) and when each last got something. */
   push?: { name: string; at: number | null }[];
+}
+
+/** Touch on a screen (core's touch.ts): what its device sends (`['tap']` for a touch screen), its mode and the last tap. */
+export interface ScreenTouchStatus {
+  input: string[];
+  mode: 'off' | 'navigate' | 'all';
+  last: TapOutcome | null;
+}
+
+/** What a tap did (core's touch.ts `TapOutcome`). */
+export interface TapOutcome {
+  result: 'ignored' | 'alert' | 'wake' | 'interlude' | 'stack' | 'page';
+  why?: string;
+  at: number;
+  x?: number;
+  y?: number;
+  tile?: string;
+  from?: string | null;
+  to?: string;
+  back?: boolean;
+  alert?: string;
+  confirm?: boolean;
+  until?: number;
 }
 
 /** What a screen really does: frames sent per second, ms painting (on its thread) and encoding each one. */
@@ -510,6 +533,8 @@ export const api = {
   pin: (screenId: string, pageId: string | null) => fetch(`/api/screens/${encodeURIComponent(screenId)}/pin`, { method: 'POST', headers: H, body: JSON.stringify({ pageId }) }).then((r) => ok(r)),
   playInterlude: (screenId: string, slotId: string, play = false) => fetch(`/api/screens/${encodeURIComponent(screenId)}/interlude`, { method: 'POST', headers: H, body: JSON.stringify({ slotId, ...(play ? { play: true } : {}) }) }).then((r) => ok(r)),
   stopInterlude: (screenId: string) => fetch(`/api/screens/${encodeURIComponent(screenId)}/interlude`, { method: 'POST', headers: H, body: JSON.stringify({ stop: true }) }).then((r) => ok(r)),
+  /** A tap on a screen's live picture, in its pixels, on the frame it shows (`at`): what it did. */
+  tap: (screenId: string, x: number, y: number, frame?: number) => fetch(`/api/screens/${encodeURIComponent(screenId)}/tap`, { method: 'POST', headers: H, body: JSON.stringify({ x, y, ...(frame !== undefined ? { frame } : {}) }) }).then((r) => ok<{ ok: true; outcome: TapOutcome }>(r)),
   /** The Play page's buttons, for the interlude being played on that screen. */
   press: (screenId: string, events: { key: string; pressed: boolean }[]) => fetch(`/api/screens/${encodeURIComponent(screenId)}/input`, { method: 'POST', headers: H, body: JSON.stringify({ events }), keepalive: true }).then((r) => ok(r)),
   /** "Seen". */
