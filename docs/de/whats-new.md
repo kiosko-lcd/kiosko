@@ -13,6 +13,23 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.23: ein altes Handy, das man antippen kann
+
+- **Einen Browser-Bildschirm antippen**: Ein Tippen schließt die Warnung,
+  weckt einen schlafenden Bildschirm, zeigt das nächste Widget einer Kachel
+  oder geht zur nächsten Seite, die dann eine Minute bleibt. Mit der Maus
+  ausprobieren: **Tippen** im Livebild des Bildschirms im Editor. Siehe
+  „Berührung“ in [Browser-Bildschirme](browser-screens.md).
+- **Ein altes Handy oder Tablet als Bildschirm**: ein leichterer Viewer (ein
+  Sechstel des Speichers auf einem langsamen Tablet), der nach einem
+  Netzausfall oder Neustart von selbst zurückkommt, und eine Anleitung:
+  „Ein altes Handy oder Tablet als Bildschirm“ in
+  [Browser-Bildschirme](browser-screens.md).
+- **Behoben**: Animationen in einer Kachel wurden auf Browser- und
+  WLAN-Bildschirmen abgeschnitten, vor allem auf einem Handy im Hochformat.
+- **Einmal nach dem Update** die offenen Browser-Bildschirme neu laden,
+  damit sie den neuen Viewer bekommen. Ab jetzt tun sie das selbst.
+
 ## 0.2.22: nur, was sich ändert, und pünktlich
 
 - **Browser- und WLAN-Bildschirme bekommen nur, was sich geändert hat**:
