@@ -222,6 +222,12 @@ export class BrowserHub extends EventEmitter {
   private sweeper: ReturnType<typeof setInterval> | null = null;
   private nextPairAt = 0;
   private on_ = false;
+  /**
+   * What tells the viewer code the server serves from another (a hash of
+   * it), said in HELLO: a page left open across an update of Kiosko sees it
+   * change and loads again. Null: not said.
+   */
+  viewerTag: string | null = null;
 
   /** `keyOf`: the key of the screen with that viewer id in the config now, if any. */
   constructor(keyOf: (uid: string) => Buffer | null, o: HubOptions = {}) {
@@ -291,7 +297,7 @@ export class BrowserHub extends EventEmitter {
         if (!VIEWER_UID.test(uid) || nd.length !== NONCE_LEN) return refuse('bad');
         info = { uid, id: String(j.id ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 32) || 'Browser', w: clampSide(j.w), h: clampSide(j.h), address: link.address, since: this.o.now(), ...(num(j.patch) >= 1 ? { patch: Math.floor(num(j.patch)) } : {}), ...(inputKinds(j.input).length ? { input: inputKinds(j.input) } : {}) };
         nk = randomBytes(NONCE_LEN);
-        link.send(plain(BT.HELLO, { proto: BROWSER_PROTO, nonce: nk.toString('hex') }));
+        link.send(plain(BT.HELLO, { proto: BROWSER_PROTO, nonce: nk.toString('hex'), ...(this.viewerTag ? { viewer: this.viewerTag } : {}) }));
         if (j.want === 'pair') {
           stage = 'waiting';
           clearTimeout(timer);

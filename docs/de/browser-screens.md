@@ -144,8 +144,9 @@ zu tun. Die Seite tut, was sie kann:
   oder `http://127.0.0.1`, siehe [Kabelmodus](#kabelmodus-android-per-usb)).
   Eine Seite unter `http://192.168.x.x` gehört nicht dazu.
 - Sonst ein **winziges stummes Video**, das ständig läuft und die meisten
-  mobilen Browser wach hält. Manche zählen ein stummes Video nicht: dann nimm
-  eine der Möglichkeiten unten.
+  mobilen Browser wach hält (Chrome zählt es, egal wie klein: es spielt einen
+  Stream, den die Seite selbst erzeugt). Manche zählen ein stummes Video
+  nicht: dann nimm eine der Möglichkeiten unten.
 
 Das Menü der Seite zeigt, was gerade wirkt. Zuverlässiger, egal welcher
 Browser:
@@ -173,6 +174,148 @@ als sichere Seite (Wake Lock funktioniert also):
 `adb reverse` hält, bis das Kabel abgezogen wird oder das Tablet neu startet:
 dann erneut ausführen (ein kleines Skript oder eine udev-Regel kann das
 übernehmen).
+
+## Ein altes Handy oder Tablet als Bildschirm
+
+Ein Handy oder Tablet, das du nicht mehr nutzt, ist ein guter Bildschirm an
+der Wand oder auf dem Schreibtisch, den ganzen Tag an. Was du wissen solltest,
+bevor du eins dort monatelang hängen lässt.
+
+### Welche Geräte gehen
+
+Die Seite braucht Chrome 80, Firefox 78 oder Safari 14 oder neuer (ihre
+Kryptografie ist einfaches JavaScript, das ältere Browser nicht ausführen).
+
+- **Android 5 oder neuer, mit aktuellem Chrome** aus Play: das neueste
+  Chrome für Android 5 ist 95, für 6 ist es 106, für 7 ist es 119, für 8 und
+  9 ist es 138. Unter Android 4.4 reicht nur die Chrome-App (81): lohnt sich
+  nicht.
+- **Fire-Tablets** mit Fire OS 7 oder neuer (Silk ist Chromium).
+- **iPad Air 2, iPad mini 4, iPad (5. Generation)** oder neuer. Nicht das
+  iPad 4 und nicht das iPad mini 2 und 3 (iOS 12).
+
+Gemessen auf einem emulierten Handy (720×1280) und Tablet (1200×1920), mit
+einer 4- bis 6-mal langsameren CPU als die eines Desktops und einem WLAN mit
+8 Mbit/s: was über das Netz geht, wie sehr die Seite das Gerät beschäftigt
+und was Kiosko fürs Malen ausgibt.
+
+| Seite | Netz | Das Gerät | Kiosko |
+|---|---|---|---|
+| Eine Uhr mit Sekunden | 3–5 KB/s | 1–2 % | 2–7 % eines Kerns |
+| Eine volle Seite (vier Grafiken jede Sekunde) | 75–130 KB/s | 2–10 % | 6–20 % |
+| Eine Animation in einer kleinen Kachel | 30–50 KB/s | 4–10 % | 10–20 % |
+| Eine Animation über fast den ganzen Bildschirm | 160–240 KB/s | 5–10 % | 20–45 % |
+| Ein Interludium im Vollbild, 12 fps | 230–430 KB/s | 12–38 % | 40 % (Handy) bis 110 % (Tablet) |
+
+Ein großes Tablet kostet Kiosko am meisten, solange sich etwas bewegt: senke
+**Max. Animations-fps** seines Bildschirms, wenn Kioskos Computer ein kleiner
+ist.
+
+### Chrome oder ein Kiosk-Browser
+
+**Chrome** geht: Adresse öffnen, koppeln, für Vollbild tippen, und *Zum
+Startbildschirm hinzufügen*, um sie ohne Adressleiste zu öffnen. Aber nach
+einem Neustart des Handys startet es nicht von selbst, und eine
+Benachrichtigung kann die Seite verdecken.
+
+**Fully Kiosk Browser** (Android 6 oder neuer) ist dafür gemacht. Trag die
+Adresse der Seite als *Start URL* ein und schalte *Keep Screen On* und
+*Launch on Boot* ein; der *Kiosk Mode* (in der kostenpflichtigen Version)
+hält Leute vom Rest des Handys fern. Er zeigt die Seite in der System-WebView:
+halte *Android System WebView* über Play aktuell.
+
+Auf dem iPad: *Geführter Zugriff* (*Einstellungen → Bedienungshilfen*) hält
+es in Safari, und *Einstellungen → Anzeige & Helligkeit → Automatische
+Sperre: Nie* hält es an.
+
+### Android-Einstellungen
+
+- *Entwickleroptionen → Aktiv lassen*: der Bildschirm bleibt beim Laden an.
+  (Um die Entwickleroptionen zu sehen, tippe in *Über das Telefon* siebenmal
+  auf *Build-Nummer*.)
+- *Display → Bildschirm-Zeitlimit*: das längste.
+- *Displaysperre*: keine, damit es nach einem Neustart gleich zum Browser
+  geht.
+- *Akku* (oder *Apps → der Browser → Akku*): *Uneingeschränkt* oder *Nicht
+  optimieren* für den Browser, damit das Energiesparen ihm nicht das Netz
+  abdreht.
+- Android 7 und älter: *WLAN → Erweitert → WLAN im Ruhemodus aktiviert
+  lassen: Immer*.
+- *Automatisch drehen* aus bei einem Handy fest an der Wand: der Bildschirm
+  folgt dem Gerät und soll sich nicht drehen, wenn jemand dagegenstößt.
+
+### Den Akku schonen
+
+Ein Handy, das monatelang Tag und Nacht am Strom hängt, **bläht seinen Akku
+auf**, und ein aufgeblähter Akku kann brennen. Zwei Auswege:
+
+- **Eine Ladegrenze**, wo das Gerät eine hat: *Akku schützen* von Samsung
+  (85 %), *Battery Care* von Sony, der Akkuschutzmodus der Lenovo-Tablets.
+  Einschalten und angesteckt lassen.
+- **Eine smarte Steckdose**, die es zwischen etwa 30 und 80 % lädt. Home
+  Assistant kann sie schalten: die App *Home Assistant Companion* auf dem
+  Handy meldet seinen Akkustand, und eine Automatisierung schaltet die
+  Steckdose:
+
+```yaml
+- alias: "Küchenhandy: zwischen 30 und 80 % laden"
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.kuchenhandy_battery_level
+      below: 30
+      id: low
+    - platform: numeric_state
+      entity_id: sensor.kuchenhandy_battery_level
+      above: 80
+      id: full
+  action:
+    - service: "switch.turn_{{ 'on' if trigger.id == 'low' else 'off' }}"
+      target:
+        entity_id: switch.ladegerat_kuchenhandy
+```
+
+Ein Akku, der schon aufgebläht ist (die Rückseite wölbt sich, der Bildschirm
+hebt sich): Handy abstecken und nicht mehr benutzen.
+
+### AMOLED-Bildschirme
+
+Ein AMOLED-Bildschirm (die meisten Handys der letzten Jahre, wenige Tablets)
+**brennt ein**, was monatelang stillsteht: Kachelränder, Titel, eine Uhr. Ein
+LCD nicht; für einen Bildschirm, der den ganzen Tag läuft, lieber eins davon.
+
+- *Pixelverschiebung (gegen Einbrennen)* in den Einstellungen des
+  Bildschirms verschiebt das Bild alle 8 Minuten ein wenig. Auf einem Handy
+  sind 2 Pixel wenig: gib ihr in der Konfigurationsdatei mehr,
+  `"pixelShift": { "enabled": true, "amplitude": 6, "periodMs": 480000 }`.
+- Ein dunkles Theme: auf AMOLED sind schwarze Pixel aus.
+- Nachts aus: eine Automatisierung auf dem Schalter *Display* des
+  Bildschirms in Home Assistant (siehe [homeassistant.md](../homeassistant.md))
+  macht ihn schwarz.
+- Die Helligkeit nicht höher, als der Raum braucht.
+
+### Montage und Platz
+
+- Lass den Ladeanschluss erreichbar, mit einem Kabel, das im rechten Winkel
+  abgeht, und einem guten 5-V-Ladegerät.
+- Lass es atmen: keine geschlossene Hülle, keine direkte Sonne, weg von der
+  Heizung. Wärme und Laden zusammen verschleißen den Akku am schnellsten.
+- In gutem WLAN-Empfang: ein schwaches Signal zeigt sich als Pausen in den
+  Animationen, nicht in der Uhr.
+
+### Was die Seite von selbst tut
+
+- Zurück nach einem WLAN-Ausfall oder einem Neustart von Kiosko, mit dem
+  Bild und ohne Neuladen: sie versucht es nach etwa 2 s wieder, dann
+  seltener, bis alle 15 s, und sofort, wenn das Gerät wieder online ist; eine
+  Verbindung, die sich in 10 s nicht öffnet, wird neu versucht.
+- 10 s verborgen (Bildschirm aus, eine andere App davor): sie gibt die
+  Verbindung frei, also malt Kiosko nicht mehr für sie und das Handy nimmt
+  keine Bilder mehr an. Wieder vorn, kommt das Bild sofort.
+- Wird Kiosko aktualisiert, lädt eine offen gebliebene Seite einmal neu, wenn
+  sich auf ihr nichts bewegt, um die neue Seite zu holen.
+- Die Bilder einer vorab gesendeten Animation werden ein paar auf einmal
+  dekodiert (höchstens 32 MB), damit eine große animierte Kachel den Speicher
+  eines alten Tablets nicht erschöpft.
 
 ## Sicherheit
 

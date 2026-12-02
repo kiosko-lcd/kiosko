@@ -288,7 +288,7 @@ export class RemoteDevice {
       this.latestSeq = seq;
       this.fresh = true;
     } else if (this.connected && !this.parts()) this.owner?.fullWanted();
-    if (this.channel.tooBig) this.owner?.fullWanted();
+    if (this.channel.tooBig()) this.owner?.fullWanted();
     this.modeCheck();
     this.notify('frame');
   }

@@ -447,3 +447,44 @@ for (const parts of [true, false]) {
     await until(() => v.sets.some((x) => x.input === false && x.ring === false), 5000);
   });
 }
+
+test('browser screens: a page left open across an update hears that Kiosko serves another viewer, once', async (t) => {
+  const port = await freePort();
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port });
+  await k.srv.networkScreensReady();
+  let updates = 0;
+  const states: ViewerState[] = [];
+  const v = new ViewerClient({
+    url: `ws://127.0.0.1:${port}/ws`,
+    store: new MemStore(),
+    WebSocket: WebSocket as unknown as new (url: string) => WsLike,
+    id: 'Old tablet',
+    size: () => ({ w: 800, h: 1280 }),
+    onState: (s) => states.push(s),
+    onFrame: (_n, _b, done) => done(true),
+    onUpdate: () => updates++,
+    retryMs: 50,
+    maxRetryMs: 200,
+  });
+  v.start();
+  t.after(() => v.stop());
+  await until(() => v.state.kind === 'pairing');
+  // Kiosko restarts its network screens with the same viewer: nothing to do.
+  const turn = async (enabled: boolean) => {
+    const cur = (await k.call('GET', '/api/state')).body;
+    const cfg = structuredClone(cur.config);
+    cfg.networkScreens = { enabled, host: '127.0.0.1', port };
+    assert.equal((await k.call('PUT', '/api/config', { config: cfg, baseRev: cur.rev })).status, 200);
+    await k.srv.networkScreensReady();
+  };
+  const pairings = () => states.filter((s) => s.kind === 'pairing').length;
+  await turn(false);
+  await turn(true);
+  await until(() => pairings() >= 2);
+  assert.equal(updates, 0);
+  // Updated: another viewer served.
+  writeFileSync(join(k.dir, 'viewer', 'viewer.js'), 'console.log(2)');
+  await turn(false);
+  await turn(true);
+  await until(() => updates === 1);
+});

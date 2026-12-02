@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createCipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { vectors } from '../remote/vectors.ts';
 import { SpakeA } from '../remote/crypto.ts';
-import { aeadOpen, aeadSeal, authMac, fromHex, hkdf, hmac, open, LABEL_AUTH_D, LABEL_AUTH_K, plain, readPlain, seal, sessionKeys, sha256, spakeRespond, toHex } from './portable.ts';
+import { aeadOpen, aeadSeal, authMac, fromHex, hkdf, hmac, open, LABEL_AUTH_D, LABEL_AUTH_K, plain, poly1305, readPlain, seal, sessionKeys, sha256, spakeRespond, toHex } from './portable.ts';
 
 const SIZES = [0, 1, 15, 16, 17, 55, 56, 63, 64, 65, 127, 128, 1000, 4095, 100_003];
 
@@ -40,6 +40,37 @@ test('portable ChaCha20-Poly1305: as Node seals, and refuses anything changed', 
     badTag[badTag.length - 1]! ^= 0x80;
     assert.equal(aeadOpen(key, nonce, badTag, aad), null);
   }
+});
+
+/** Poly1305 as RFC 8439 §2.5 writes it, in BigInts: each part zero-padded to 16 bytes, as the AEAD does. */
+function polyRef(key: Uint8Array, parts: Uint8Array[]): string {
+  const le = (b: Uint8Array) => b.reduceRight((n, x) => (n << 8n) | BigInt(x), 0n);
+  const r = le(key.subarray(0, 16)) & 0x0ffffffc0ffffffc0ffffffc0fffffffn;
+  const p = (1n << 130n) - 5n;
+  let acc = 0n;
+  for (const m of parts) for (let o = 0; o < m.length; o += 16) {
+    const block = new Uint8Array(16);
+    block.set(m.subarray(o, o + 16));
+    acc = ((acc + le(block) + (1n << 128n)) * r) % p;
+  }
+  let tag = (acc + le(key.subarray(16))) & ((1n << 128n) - 1n);
+  return Array.from({ length: 16 }, () => {
+    const b = Number(tag & 0xffn);
+    tag >>= 8n;
+    return b.toString(16).padStart(2, '0');
+  }).join('');
+}
+
+test('portable Poly1305: as the RFC computes it, limbs at their largest too', () => {
+  const ff = (n: number) => new Uint8Array(n).fill(0xff);
+  const cases: [Uint8Array, Uint8Array[]][] = [
+    [ff(32), [ff(16)]],
+    [ff(32), [ff(1000)]],
+    [ff(32), [ff(13), ff(64), new Uint8Array(16)]],
+    [new Uint8Array(32), [ff(48)]],
+  ];
+  for (let i = 0; i < 300; i++) cases.push([randomBytes(32), [randomBytes(i % 37), randomBytes(i * 7), randomBytes(16)]]);
+  for (const [key, parts] of cases) assert.equal(toHex(poly1305(key, parts)), polyRef(key, parts), `${parts.map((x) => x.length)}`);
 });
 
 test('portable SPAKE2 and session: the firmware vectors, byte for byte', () => {

@@ -80,6 +80,15 @@ export class FrameLog {
     return this.entries.reduce((n, e) => n + e.part.data.length, 0);
   }
 
+  /**
+   * The bytes kept that are due by `now`: what is left once the steps still
+   * to come (an animation sent ahead) have been shown and the covered ones
+   * pruned.
+   */
+  bytesDue(now = Date.now()): number {
+    return this.entries.reduce((n, e) => (e.at <= now ? n + e.part.data.length : n), 0);
+  }
+
   /** Entries not sent yet. */
   get pending(): number {
     return this.entries.filter((e) => e.state === 'new').length;

@@ -208,7 +208,7 @@ export class BrowserDevice implements ViewerSink {
       this.latestSeq = seq;
       this.fresh = true;
     } else if (this.session && !this.parts()) this.owner?.fullWanted();
-    if (this.channel.tooBig) this.owner?.fullWanted();
+    if (this.channel.tooBig()) this.owner?.fullWanted();
     this.pump();
   }
 

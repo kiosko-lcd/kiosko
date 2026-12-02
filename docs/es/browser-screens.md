@@ -144,8 +144,9 @@ lo contrario. La página hace lo que puede:
   Una página en `http://192.168.x.x` no lo es.
 - En los demás casos, un **vídeo diminuto y sin sonido** que no deja de
   reproducirse, lo que mantiene despiertos a la mayoría de los navegadores
-  móviles. Algunos no cuentan un vídeo silenciado: entonces usa una de las
-  opciones de abajo.
+  móviles (Chrome lo cuenta sea cual sea su tamaño: reproduce un flujo que
+  hace la propia página). Algunos no cuentan un vídeo silenciado: entonces
+  usa una de las opciones de abajo.
 
 El menú de la página dice cuál está funcionando. Más fiable, sea cual sea el
 navegador:
@@ -175,6 +176,149 @@ red, y como página segura (así que Wake Lock funciona):
 `adb reverse` dura hasta que se desenchufa el cable o se reinicia la tableta:
 entonces vuelve a ejecutarlo (puede hacerlo un pequeño script o una regla de
 udev).
+
+## Un móvil o una tableta viejos como pantalla
+
+Un móvil o una tableta que ya no usas sirven de pantalla en una pared o en la
+mesa, encendidos todo el día. Lo que conviene saber antes de dejarlos ahí
+durante meses.
+
+### Qué aparatos sirven
+
+La página necesita Chrome 80, Firefox 78 o Safari 14 o posteriores (su
+cifrado es JavaScript sin más, que un navegador más viejo no puede ejecutar).
+
+- **Android 5 o posterior, con Chrome actualizado** desde Play: el último
+  Chrome para Android 5 es el 95, para el 6 el 106, para el 7 el 119, para el
+  8 y el 9 el 138. En Android 4.4 solo vale la app de Chrome (la 81): no
+  compensa.
+- **Tabletas Fire** con Fire OS 7 o posterior (Silk es Chromium).
+- **iPad Air 2, iPad mini 4, iPad (5.ª generación)** o posteriores. No el
+  iPad 4 ni los iPad mini 2 y 3 (iOS 12).
+
+Medido en un móvil (720×1280) y una tableta (1200×1920) emulados, con una CPU
+de 4 a 6 veces más lenta que la de un ordenador de mesa y una Wi-Fi de
+8 Mbit/s: lo que pasa por la red, cuánto ocupa la página al aparato y lo que
+gasta Kiosko en pintar para él.
+
+| Página | Red | El aparato | Kiosko |
+|---|---|---|---|
+| Un reloj con segundos | 3–5 KB/s | 1–2 % | 2–7 % de un núcleo |
+| Una página cargada (cuatro gráficas cada segundo) | 75–130 KB/s | 2–10 % | 6–20 % |
+| Una animación en una tesela pequeña | 30–50 KB/s | 4–10 % | 10–20 % |
+| Una animación en casi toda la pantalla | 160–240 KB/s | 5–10 % | 20–45 % |
+| Un interludio a pantalla completa, 12 fps | 230–430 KB/s | 12–38 % | 40 % (móvil) a 110 % (tableta) |
+
+Una tableta grande es lo que más le cuesta a Kiosko mientras algo se mueve:
+baja los **Fps máximos de animación** de su pantalla si el ordenador de Kiosko
+es pequeño.
+
+### Chrome o un navegador de quiosco
+
+**Chrome** sirve: abre la dirección, empareja, toca para pantalla completa y
+*Añadir a pantalla de inicio* para abrirla sin la barra de direcciones. Pero
+no arranca solo cuando el móvil se reinicia, y una notificación puede tapar
+la página.
+
+**Fully Kiosk Browser** (Android 6 o posterior) está hecho para esto. Pon en
+su *Start URL* la dirección de la página y activa *Keep Screen On* y *Launch
+on Boot*; el *Kiosk Mode* (en la versión de pago) impide salir al resto del
+móvil. Muestra la página en la WebView del sistema: mantén *Android System
+WebView* actualizada desde Play.
+
+En un iPad: *Acceso guiado* (*Ajustes → Accesibilidad*) lo deja en Safari, y
+*Ajustes → Pantalla y brillo → Bloqueo automático: Nunca* lo mantiene
+encendido.
+
+### Ajustes de Android
+
+- *Opciones para desarrolladores → Pantalla activa*: la pantalla no se apaga
+  mientras carga. (Para ver las opciones para desarrolladores, toca siete
+  veces *Número de compilación* en *Información del teléfono*.)
+- *Pantalla → Tiempo de espera de la pantalla*: el más largo.
+- *Bloqueo de pantalla*: ninguno, para que tras un reinicio vaya directo al
+  navegador.
+- *Batería* (o *Aplicaciones → el navegador → Batería*): *Sin restricciones*
+  o *No optimizar* para el navegador, para que el ahorro de energía no le
+  corte la red.
+- Android 7 y anteriores: *Wi-Fi → Avanzado → Mantener la Wi-Fi activa
+  durante la suspensión: Siempre*.
+- *Girar automáticamente* desactivado en un móvil fijo en la pared: la
+  pantalla sigue al aparato, y no debe girar si alguien lo roza.
+
+### Cuidar la batería
+
+Un móvil enchufado día y noche durante meses **acaba con la batería
+hinchada**, y una batería hinchada puede arder. Dos salidas:
+
+- **Un límite de carga**, si el aparato lo tiene: *Proteger batería* de
+  Samsung (85 %), *Battery Care* de Sony, el modo de protección de batería de
+  las tabletas Lenovo. Actívalo y déjalo enchufado.
+- **Un enchufe inteligente** que lo cargue entre, por ejemplo, el 30 y el
+  80 %. Home Assistant puede manejarlo: la app *Home Assistant Companion* del
+  móvil informa de su nivel de batería y una automatización enciende y apaga
+  el enchufe:
+
+```yaml
+- alias: "Móvil de la cocina: cargar entre el 30 y el 80 %"
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.movil_cocina_battery_level
+      below: 30
+      id: low
+    - platform: numeric_state
+      entity_id: sensor.movil_cocina_battery_level
+      above: 80
+      id: full
+  action:
+    - service: "switch.turn_{{ 'on' if trigger.id == 'low' else 'off' }}"
+      target:
+        entity_id: switch.cargador_movil_cocina
+```
+
+Una batería que ya se ha hinchado (la tapa se abomba, la pantalla se
+levanta): desenchufa el móvil y deja de usarlo.
+
+### Pantallas AMOLED
+
+Una pantalla AMOLED (la mayoría de los móviles de los últimos años, pocas
+tabletas) **se quema** con lo que está quieto durante meses: bordes de
+teselas, títulos, un reloj. Una LCD no; para una pantalla encendida todo el
+día, mejor una LCD.
+
+- El *Desplazamiento de píxel (anti quemado)*, en los ajustes de la
+  pantalla, mueve la imagen un poco cada 8 minutos. En un móvil, 2 píxeles es
+  poco: en el archivo de configuración dale más, `"pixelShift": { "enabled":
+  true, "amplitude": 6, "periodMs": 480000 }`.
+- Un tema oscuro: en una AMOLED, los píxeles negros están apagados.
+- Apagada de noche: una automatización sobre el interruptor *Display* de la
+  pantalla en Home Assistant (mira [homeassistant.md](../homeassistant.md)) la
+  pone en negro.
+- El brillo, no más alto de lo que pide la habitación.
+
+### Montaje y sitio
+
+- Deja el conector de carga a mano, con un cable que salga en ángulo recto,
+  y un buen cargador de 5 V.
+- Que respire: sin funda cerrada, sin sol directo y lejos de un radiador. El
+  calor y la carga juntos son lo que más gasta la batería.
+- Con buena cobertura de la Wi-Fi: una señal débil se nota en pausas de las
+  animaciones, no en el reloj.
+
+### Lo que hace la página por su cuenta
+
+- Vuelve tras una caída de la Wi-Fi o un reinicio de Kiosko, con la imagen y
+  sin recargar: reintenta al cabo de unos 2 s y después cada vez menos, hasta
+  cada 15 s, y enseguida cuando el aparato dice que vuelve a tener red; una
+  conexión que no se abre en 10 s se reintenta.
+- Oculta 10 s (la pantalla apagada, otra app delante): suelta la conexión,
+  así que Kiosko deja de pintar para ella y el móvil deja de recibir
+  fotogramas. Al volver delante, la imagen llega enseguida.
+- Cuando Kiosko se actualiza, una página que se quedó abierta se recarga una
+  vez, cuando no se mueve nada en ella, para coger la página nueva.
+- Los fotogramas de una animación enviada por adelantado se descodifican unos
+  pocos cada vez (32 MB como mucho), así que una tesela animada grande no
+  agota la memoria de una tableta vieja.
 
 ## Seguridad
 
