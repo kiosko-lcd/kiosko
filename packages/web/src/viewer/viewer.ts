@@ -231,6 +231,7 @@ async function decode(bytes: Uint8Array): Promise<ImageBitmap | HTMLImageElement
 function show(s: ViewerState): void {
   document.body.dataset.state = s.kind;
   const offline = s.kind === 'offline';
+  if (offline && s.tries >= 3) movedToHttps();
   dot.hidden = !(offline && hasFrame);
   card.hidden = (s.kind === 'live' || offline || s.kind === 'connecting') && hasFrame;
   code.hidden = steps.hidden = s.kind !== 'pairing';
@@ -387,6 +388,22 @@ async function keepAwake(): Promise<void> {
 // ---- a newer Kiosko -----------------------------------------------------------------
 
 const RELOADED = 'kiosko.viewer.reloaded';
+
+let askedHttps = 0;
+/**
+ * Kiosko may have switched this server to HTTPS, with plain http redirected, while this page
+ * stayed open over http: its WebSocket then fails for good. A plain request tells (a redirect, not
+ * a page): the page loads again, so it comes back over https, where it is paired again (a page
+ * at https:// is another site to the browser, with storage of its own). Asked at most every 30 s.
+ */
+function movedToHttps(): void {
+  if (location.protocol !== 'http:' || Date.now() - askedHttps < 30_000) return;
+  askedHttps = Date.now();
+  fetch(location.pathname, { redirect: 'manual', cache: 'no-store' }).then(
+    (r) => void (r.type === 'opaqueredirect' && reloadWhenIdle()),
+    () => undefined,
+  );
+}
 
 /**
  * Kiosko was updated while this page stayed open (it serves another
