@@ -257,6 +257,8 @@ part given to the screen, newest last, minus those covered later. So:
   rebuilt from what was kept, at once, after a RESET: the last whole frame
   and the parts since, minus those covered. When the parts kept add up to a
   few whole frames, Kiosko paints a whole one again, so this stays small.
+  Steps still to come don't count: a whole frame then would make the screen
+  drop an animation sent ahead.
 
 ## A shared clock
 

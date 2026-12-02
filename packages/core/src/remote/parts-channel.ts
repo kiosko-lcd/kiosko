@@ -36,9 +36,14 @@ export class PartsChannel {
     return ok;
   }
 
-  /** The parts kept add up to a few whole frames: time for a new whole one (what a returning screen is sent stays small). */
-  get tooBig(): boolean {
-    return this.wholeBytes > 0 && this.log.bytes > this.wholeBytes * 4 + 64 * 1024;
+  /**
+   * The parts kept add up to a few whole frames: time for a new whole one
+   * (what a returning screen is sent stays small). Steps still to come (an
+   * animation sent ahead) don't count: a whole frame now would cut them off
+   * at the screen, and once shown they are pruned.
+   */
+  tooBig(now = Date.now()): boolean {
+    return this.wholeBytes > 0 && this.log.bytesDue(now) > this.wholeBytes * 4 + 64 * 1024;
   }
 
   get busy(): boolean {
