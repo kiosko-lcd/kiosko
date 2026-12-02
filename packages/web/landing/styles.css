@@ -119,7 +119,6 @@ html.no3d .only3d { display: none; }
 /* The game at 4:3 in the middle, black around it, as the plugin paints the panel. */
 .slab video.doom { display: none; position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; image-rendering: pixelated; background: #000; }
 html.no3d[data-step='doom'] .slab video.doom { display: block; }
-.slab span { position: absolute; left: 0; right: 0; bottom: 0.9%; text-align: center; color: #2a2d32; font-weight: 650; font-size: clamp(6px, 0.9vw, 11px); letter-spacing: 0.32em; }
 
 .step { position: relative; z-index: 1; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; padding: 96px clamp(20px, 6vw, 96px); pointer-events: none; }
 .step a, .step .button { pointer-events: auto; }
@@ -133,6 +132,9 @@ html.no3d[data-step='doom'] .slab video.doom { display: block; }
 /* The promise on a line of its own. */
 .step.hero h1 em { display: block; }
 .step.hero .lede { max-width: 640px; }
+/* Then the panel alone, the other screens gone: a few words above it, as in the first view. */
+.step.focus { align-items: flex-start; justify-content: center; text-align: center; padding-top: clamp(96px, 15vh, 170px); }
+.step.focus .copy { max-width: 660px; justify-items: center; }
 .hint { position: absolute; left: 0; right: 0; bottom: 22px; display: grid; justify-items: center; gap: 6px; color: var(--faint); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
 .hint i { width: 1px; height: 26px; background: linear-gradient(var(--faint), transparent); animation: hint 1.8s ease-in-out infinite; }
 @keyframes hint { 0%, 100% { transform: scaleY(0.4); transform-origin: top; opacity: 0.4; } 50% { transform: scaleY(1); transform-origin: top; opacity: 1; } }

@@ -6,6 +6,10 @@
  * they show. The pictures on them are painted live by Kiosko's runtime (the
  * demo's renderer.js), started once the page itself is up.
  *
+ * It opens on all the screens Kiosko shows on, the panel among them: a TV, a
+ * tablet, a phone, a liquid cooler's screen and an ESP32 (crowd.ts). The first
+ * turn of the wheel sends them back into the dark and leaves the panel alone.
+ *
  * One of the sections shows the editor at work: the real one, in a frame,
  * driving itself (src/demo/tour.ts). It announces what it is composing, and
  * the panel here shows it as it happens.
@@ -17,26 +21,30 @@ import { onRendererEvent, renderer } from '../src/demo/client.ts';
 import { DEMO_CONFIG_KEY, TOUR_CHANNEL, type StageChannel, type TourMessage, type TourOrder } from '../demo/protocol.ts';
 import { Scene3D, type Direction } from '../panel3d/scene.ts';
 import { readConfig, screensToShow, stackFor, type Problem, type ShownScreen } from './config.ts';
+import { crowdChannels, withCrowd } from './crowd.ts';
 
 /** Where the visitor's choice of language is kept (pages.mjs: the English page reads it). */
 const LANG_KEY = 'kiosko.lang';
 
-type StepId = 'hero' | 'editor' | 'plugins' | 'always' | 'many' | 'cable' | 'yours' | 'doom';
+type StepId = 'hero' | 'focus' | 'editor' | 'plugins' | 'always' | 'many' | 'cable' | 'yours' | 'doom';
 
 /** Where the scene is while each section is in the middle of the window. */
 const POSES: Record<StepId, Direction> = {
-  hero: { azimuth: 22, elevation: 10, zoom: 0.8, shiftX: 0, shiftY: 0.25, stack: 0 },
+  // Every kind of screen, the panel in the middle: almost from the front, a little from above.
+  hero: { azimuth: 7, elevation: 10, zoom: 0.84, shiftX: 0, shiftY: 0.29, stack: 0, crowd: 1 },
+  // The others gone, the panel alone and close.
+  focus: { azimuth: 22, elevation: 10, zoom: 0.8, shiftX: 0, shiftY: 0.25, stack: 0, crowd: 0 },
   // Small, to the right and low: under the words, beside the editor's window.
-  editor: { azimuth: -14, elevation: 8, zoom: 0.43, shiftX: 0.325, shiftY: 0.2, stack: 0 },
-  plugins: { azimuth: -24, elevation: 8, zoom: 0.9, shiftX: 0.2, shiftY: 0.02, stack: 0 },
-  always: { azimuth: 24, elevation: 6, zoom: 0.9, shiftX: -0.2, shiftY: 0.02, stack: 0 },
-  many: { azimuth: -20, elevation: 9, zoom: 0.94, shiftX: 0.2, shiftY: 0, stack: 1 },
+  editor: { azimuth: -14, elevation: 8, zoom: 0.43, shiftX: 0.325, shiftY: 0.2, stack: 0, crowd: 0 },
+  plugins: { azimuth: -24, elevation: 8, zoom: 0.9, shiftX: 0.2, shiftY: 0.02, stack: 0, crowd: 0 },
+  always: { azimuth: 24, elevation: 6, zoom: 0.9, shiftX: -0.2, shiftY: 0.02, stack: 0, crowd: 0 },
+  many: { azimuth: -20, elevation: 9, zoom: 0.94, shiftX: 0.2, shiftY: 0, stack: 1, crowd: 0 },
   // From behind: the magnet and the cables.
-  cable: { azimuth: 152, elevation: 15, zoom: 0.94, shiftX: -0.2, shiftY: 0, stack: 1 },
+  cable: { azimuth: 152, elevation: 15, zoom: 0.94, shiftX: -0.2, shiftY: 0, stack: 1, crowd: 0 },
   // Back to the front, for the visitor's own config: as many panels as it has screens (poseOf).
-  yours: { azimuth: -17, elevation: 9, zoom: 0.78, shiftX: 0.22, shiftY: 0.02, stack: 0 },
+  yours: { azimuth: -17, elevation: 9, zoom: 0.78, shiftX: 0.22, shiftY: 0.02, stack: 0, crowd: 0 },
   // One panel, close, playing Doom (a recording: see doom() below).
-  doom: { azimuth: 22, elevation: 6, zoom: 0.88, shiftX: -0.2, shiftY: 0.02, stack: 0 },
+  doom: { azimuth: 22, elevation: 6, zoom: 0.88, shiftX: -0.2, shiftY: 0.02, stack: 0, crowd: 0 },
 };
 
 const smooth = (x: number) => {
@@ -101,7 +109,7 @@ if (view) new ResizeObserver(() => view.style.setProperty('--k', String(view.cli
 
 let scene: Scene3D | null = null;
 try {
-  scene = new Scene3D(document.querySelector<HTMLCanvasElement>('#panel')!, { panels: 3, brand: true, orbit: false, quality: 'auto', mirror: true, directed: true });
+  scene = new Scene3D(document.querySelector<HTMLCanvasElement>('#panel')!, { panels: 3, brand: false, orbit: false, quality: 'auto', mirror: true, directed: true, crowd: !card });
 } catch (err) {
   // No WebGL here: the picture of the panel stays, and the page reads the same.
   console.warn('Kiosko: no 3D on this browser:', err instanceof Error ? err.message : err);
@@ -118,9 +126,11 @@ function poseOf(id: StepId): Direction {
   // A phone's window is narrow for a bar-shaped panel: it gets nearly all of its width.
   const close = innerWidth < 600 ? 1.3 : 1;
   if (id === 'editor') return innerWidth <= 1000 ? { ...p, azimuth: 4, zoom: 0.8 * close, shiftX: 0, shiftY: 0.36 } : p;
-  // On the card the panel is most of the picture.
-  if (id === 'hero' && card) return { ...p, azimuth: 20, zoom: 0.97, shiftY: 0.175 };
-  if (id === 'hero') return { ...p, zoom: p.zoom * close * (close > 1 ? 1.1 : 1) };
+  // On the card the panel is most of the picture, alone.
+  if (id === 'hero' && card) return { ...POSES.focus, azimuth: 20, zoom: 0.97, shiftY: 0.175 };
+  // Upright windows get the narrow arrangement (crowd.ts): its rows, behind the panel, are seen from higher.
+  if (id === 'hero') return innerWidth / innerHeight < 1 ? { ...p, elevation: 17, shiftY: close > 1 ? 0.3 : 0.25 } : p;
+  if (id === 'focus') return { ...p, zoom: p.zoom * close * (close > 1 ? 1.1 : 1) };
   if (!narrow()) return p;
   // The visitor's section has more to read, and buttons: its panels sit lower, and small enough to fit under them.
   if (id === 'yours') return { ...p, shiftX: 0, shiftY: [0.3, 0.33, 0.34][Math.max(0, mine - 1)]!, zoom: [p.zoom * 0.95, 0.66, 0.51][Math.max(0, mine - 1)]! * close };
@@ -183,6 +193,9 @@ function channels(): StageChannel[] {
   const above = stacked ? [on('p1', [PAGE.cats], { firstAnimationMs: 2500, animateMs: [4000, 7000] }), on('p2', [PAGE.dashboard])] : [];
   switch (active) {
     case 'hero':
+      // The panel and every other screen around it, each with its own pages.
+      return [on('p0', [PAGE.cats], { firstAnimationMs: 1800, animateMs: [3500, 6000] }), ...crowdChannels()];
+    case 'focus':
       return [on('p0', [PAGE.cats], { firstAnimationMs: 1800, animateMs: [3500, 6000] })];
     case 'editor':
       // The page the editor is composing; until it says which, the one from before.
@@ -216,7 +229,8 @@ const feed = () => then(async () => api?.stage(channels()));
 const show = () =>
   then(async () => {
     if (!api || !base) return;
-    await api.apply(active === 'yours' && yours ? yours.config : { ...base, locale: panelLocale() });
+    // The sample comes with a screen for each of the other devices (crowd.ts).
+    await api.apply(active === 'yours' && yours ? yours.config : withCrowd({ ...base, locale: panelLocale() }));
     await api.stage(channels());
     slides();
   });
@@ -273,6 +287,11 @@ tourChannel?.addEventListener('message', (e: MessageEvent<TourMessage>) => {
 
 onRendererEvent((e) => {
   if (e.name !== 'stage') return;
+  // One of the other devices: `c-<kind>`.
+  if (e.data.channel.startsWith('c-')) {
+    if (!scene?.crowd?.show(e.data.channel.slice(2), e.data.bitmap)) e.data.bitmap.close();
+    return;
+  }
   const panel = active === 'doom' ? null : scene?.panels[Number(e.data.channel.slice(1))];
   if (panel) panel.show(e.data, performance.now());
   else e.data.bitmap.close();
