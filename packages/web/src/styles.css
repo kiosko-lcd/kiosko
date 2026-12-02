@@ -509,6 +509,10 @@ span.day { display: inline-grid; place-items: center; cursor: default; flex: non
 
 .live-thumb { position: relative; margin: 12px 0 4px; border-radius: 10px; overflow: hidden; background: #000; box-shadow: 0 0 0 6px #15181d, 0 0 0 7px var(--line-2); }
 .live-thumb img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.live-thumb.tapping img { cursor: crosshair; }
+.live-tap { position: absolute; right: 8px; bottom: 8px; opacity: 0.85; }
+.live-tap.on { opacity: 1; background: var(--accent); color: #fff; }
+.live-tapped { position: absolute; left: 10px; bottom: 10px; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(10, 13, 19, 0.85); color: #fff; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; pointer-events: none; }
 
 .popover.keys { right: 0; left: auto; min-width: 280px; }
 .key-row { display: flex; align-items: center; gap: 10px; padding: 5px 10px; font-size: 13px; }

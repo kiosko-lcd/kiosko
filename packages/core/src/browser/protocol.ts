@@ -9,7 +9,7 @@
  * as associated data). The difference: the browser can't listen, so it
  * connects, and it speaks first.
  *
- *   viewer → INFO {proto, uid, id, w, h, want: "pair" | "session", nonce: nd}
+ *   viewer → INFO {proto, uid, id, w, h, want: "pair" | "session", nonce: nd, patch?, input?: ["tap"]}
  *   Kiosko → HELLO {proto, nonce: nk, viewer}
  *            `viewer`: a tag of the viewer code the server serves; a page
  *            that sees it change (Kiosko was updated) loads again
@@ -21,9 +21,14 @@
  *     then sealed: Kiosko → FRAME (u32 BE number, JPEG or PNG), PING, UNPAIR,
  *                           and to a viewer that said `patch: 1` in its INFO:
  *                           PATCH (parts of a frame, remote/patch.ts) and
- *                           TIME {k} (its clock, remote/clock.ts)
+ *                           TIME {k} (its clock, remote/clock.ts);
+ *                           to one that said `input`: SET {input, ring}
+ *                           (send taps or not, mark them or not)
  *                  viewer → STATE {w, h}, ACK {n, ok, dec}, PONG, PING,
- *                           TIME {k, d: performance.now()}
+ *                           TIME {k, d: performance.now()},
+ *                           INPUT {k: "tap", x, y, n, age} (a tap: where,
+ *                           in pixels of frame n, the one it showed when
+ *                           the finger went down, and ms since then)
  *
  *   want "pair" (it shows a 6-digit code; the editor lists it as waiting):
  *     Kiosko → PAIR_X {X}                    when someone types the code in the editor
@@ -49,10 +54,12 @@ export const BT = {
   PAIR_OK: 0x0b,
   FRAME: 0x10,
   ACK: 0x11,
+  SET: 0x12,
   STATE: 0x13,
   PING: 0x15,
   PONG: 0x16,
   UNPAIR: 0x17,
+  INPUT: 0x1e,
   PATCH: 0x1f,
   TIME: 0x20,
 } as const;

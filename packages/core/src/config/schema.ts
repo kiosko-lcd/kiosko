@@ -660,6 +660,19 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
           textScale: { type: 'number', minimum: 0.75, maximum: 2, default: 1, description: "Every widget's text size times this." },
           diagonalIn: { type: 'number', minimum: 0.5, maximum: 60, description: "The panel's diagonal in inches, when it isn't a known model." },
           thread: { enum: ['always', 'never'], description: 'Paint this screen in a thread of its own (always) or on the main thread (never), whatever the config\'s "threads" says. Missing: as it says.' },
+          touch: {
+            type: 'object',
+            additionalProperties: false,
+            description: 'What a tap does on this screen, when it has touch (a browser showing it, a touch panel): dismiss an alert, wake it, the next widget of the tapped tile, the next page. Screens without touch ignore it. Missing: the defaults.',
+            properties: {
+              mode: { enum: ['off', 'navigate', 'all'], default: 'navigate', description: 'off: taps are ignored. navigate: a tap only changes what is seen (alerts, pages, the widgets of a stack). all: also widgets whose tap acts outside the panel.' },
+              holdMs: { type: 'integer', minimum: 1_000, maximum: 3_600_000, default: 60_000, description: 'How long a page or widget chosen by a tap stays, and the pages wait after a tap, in ms; then they take turns again (a pinned page comes back).' },
+              wakeMs: { type: 'integer', minimum: 1_000, maximum: 3_600_000, default: 30_000, description: 'How long a tap wakes a screen asleep ("sleepWhenIdle") or dimmed for the night, in ms.' },
+              settleMs: { type: 'integer', minimum: 0, maximum: 3_000, default: 700, description: 'A tap this soon after what it lands on changed by itself (a stack turned, the page changed, an alert came) does not act on it: it brings back what was there, or does nothing. 0: off.' },
+              alerts: { enum: ['dismiss', 'none'], default: 'dismiss', description: 'dismiss: a tap dismisses an alert that can be, everywhere (a critical one takes a second tap within 3 s). none: alerts ignore taps.' },
+              feedback: { type: 'boolean', default: true, description: 'The screen marks where it was touched at once (a ring that fades), before the new frame comes.' },
+            },
+          },
           alerts: {
             type: 'object',
             additionalProperties: false,

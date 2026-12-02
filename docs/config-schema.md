@@ -54,6 +54,7 @@ Settings every widget or source shares, whatever its plugin:
 | a screen | `theme`, `themeSchedule` | this screen's own theme, or theme by time of day; they go before the top-level ones |
 | top level | `bootAnimation` | `false` turns off the short animation of the Kiosko mark on every panel at start (on by default) |
 | a screen | `thread` | `"always"` or `"never"`: this screen in a thread of its own or on the main thread, whatever `threads` says |
+| a screen | `touch` | what a tap does on a screen with touch (a browser): `mode` (`"navigate"` default, `"off"`, `"all"`), `holdMs` (60000: how long a page or widget a tap chose stays), `wakeMs` (30000), `settleMs` (700: a tap right after what it lands on changed by itself brings back what was there; 0 off), `alerts` (`"dismiss"` or `"none"`), `feedback` (`true`: the screen marks the point). See [Browser screens](browser-screens.md#touch) |
 | `workday` | `days`, `start`, `end` | working days (0 = Sunday) and hours, for `"when": "work"`/`"off"` and for plugins |
 | `workday` | `hours` | hours due on a working day (timesheets), default 8 |
 | `workday` | `holidays` | days off, `"YYYY-MM-DD"` |

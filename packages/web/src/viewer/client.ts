@@ -4,8 +4,9 @@
  * server, proves the key it keeps or waits to be paired with a code it shows,
  * then takes frames and ACKs them: whole (FRAME), or in parts with the time
  * each is shown (PATCH, answering Kiosko's TIME with its clock so it knows
- * when "then" is). No DOM here (viewer.ts draws): the tests
- * run this same code in Node, against a real Kiosko server.
+ * when "then" is). Taps go back to Kiosko (INPUT), when it wants them (SET).
+ * No DOM here (viewer.ts draws): the tests run this same code in Node,
+ * against a real Kiosko server.
  *
  * Pure-JS crypto (viewer-kit): a page at http://192.168.x.x has no
  * `crypto.subtle`. The key lives in the browser's localStorage.
@@ -57,6 +58,10 @@ export interface ViewerOptions {
   onPatch?: (p: Patch, done: (ok: boolean, decodeMs?: number) => void) => void;
   /** Its clock, for TIME (a browser's `performance.now()`). */
   now?: () => number;
+  /** It sends taps (`tap`): said in its INFO, so Kiosko tells it whether to (SET). */
+  input?: boolean;
+  /** Kiosko says whether it wants taps and the mark where it was touched (`touch.mode`, `touch.feedback`). */
+  onSet?: (s: { input?: boolean; ring?: boolean }) => void;
   /**
    * Kiosko serves another viewer than the one running (it was updated while
    * the page stayed open), or speaks a protocol this one doesn't: the page
@@ -145,6 +150,17 @@ export class ViewerClient {
     if (s.w === this.lastSize.w && s.h === this.lastSize.h) return;
     this.lastSize = s;
     this.sendSealed(BT.STATE, { w: s.w, h: s.h });
+  }
+
+  /**
+   * A tap (docs/es/estudio-tactil.md): where, in pixels of the frame number
+   * `n` (the one drawn when the finger went down), and `age` ms after it
+   * went down. False when there is no session to send it on.
+   */
+  tap(x: number, y: number, n: number, age: number): boolean {
+    if (!this.session || !this.ws || this.ws.readyState !== 1) return false;
+    this.sendSealed(BT.INPUT, { k: 'tap', x: Math.round(x), y: Math.round(y), n: n >>> 0, age: Math.max(0, Math.round(age)) });
+    return true;
   }
 
   /** Back in front (the tab was hidden, the tablet slept): the current picture again, or a new connection if it went. */
@@ -241,7 +257,7 @@ export class ViewerClient {
       if (this.opening) clearTimeout(this.opening);
       this.opening = null;
       this.alive();
-      ws.send(plain(BT.INFO, { proto: BROWSER_PROTO, uid, id: this.o.id, w: size.w, h: size.h, want: key ? 'session' : 'pair', nonce: toHex(nd), ...(this.o.onPatch ? { patch: PATCH_VERSION } : {}) }));
+      ws.send(plain(BT.INFO, { proto: BROWSER_PROTO, uid, id: this.o.id, w: size.w, h: size.h, want: key ? 'session' : 'pair', nonce: toHex(nd), ...(this.o.onPatch ? { patch: PATCH_VERSION } : {}), ...(this.o.input ? { input: ['tap'] } : {}) }));
     };
     ws.onclose = ws.onerror = () => {
       if (this.ws !== ws) return;
@@ -349,6 +365,14 @@ export class ViewerClient {
         return;
       }
       this.sendSealed(BT.TIME, { k: j.k, d: (this.o.now ?? (() => performance.now()))() });
+    } else if (m.type === BT.SET) {
+      // Whether Kiosko wants taps, and the mark.
+      try {
+        const j = JSON.parse(new TextDecoder().decode(m.payload)) as Record<string, unknown>;
+        this.o.onSet?.({ ...(typeof j.input === 'boolean' ? { input: j.input } : {}), ...(typeof j.ring === 'boolean' ? { ring: j.ring } : {}) });
+      } catch {
+        /* not for us */
+      }
     } else if (m.type === BT.PING) this.sendSealed(BT.PONG, {});
     else if (m.type === BT.UNPAIR) {
       // Revoked in the editor: forget the key, show a code again.

@@ -23,6 +23,9 @@ import type { ScreenFrameStats } from '../frame-stats.ts';
 import type { Registry } from '../registry.ts';
 import type { FrameInfo, Runner } from '../screen-runner.ts';
 import type { TileSize } from '../compositor.ts';
+import type { TapInput, TapOutcome } from '../touch.ts';
+import { SEQS_KEEP_MS } from '../remote/screen-input.ts';
+import type { DeviceInput } from '@kiosko/sdk';
 import { Unclonable, pack } from './clone.ts';
 import { isolatedRef } from '../isolation/stub.ts';
 import type { DeviceMode, FromThread, ThreadInit, ThreadState, ToThread } from './protocol.ts';
@@ -65,7 +68,12 @@ export interface ThreadOwner {
   openDevice(screen: Screen, log: (m: string) => void): Device;
   /** The screen can't paint in a thread (`reason`): it goes back to the main thread. */
   threadFailed(screenId: string, reason: string): void;
+  /** Its device says someone touched it (touch.ts): the runtime decides. */
+  deviceInput?(screenId: string, e: DeviceInput): void;
 }
+
+/** A tap the thread doesn't answer in this long did nothing. */
+const TAP_WAIT_MS = 2_000;
 
 /** The thread's entry point that comes with core: plugins from their modules only. Compiled (.js) or not (.ts). */
 export function defaultThreadEntry(): URL {
@@ -100,6 +108,13 @@ export class ThreadRunner implements Runner {
   parked = false;
   private parkTimer: NodeJS.Timeout | null = null;
   private nextReq = 0;
+  /** The device's number for each frame the thread sent lately, and the thread's (touch.ts): taps name frames by the first. */
+  private seqs: { dev: number; thread: number; at: number }[] = [];
+  /** Taps waiting for the thread's answer. */
+  private tapping = new Map<number, (o: TapOutcome | null) => void>();
+  private nextTap = 0;
+  /** Stops hearing the device's taps. */
+  private unlisten: (() => void) | null = null;
   readonly stats = { read: (): ScreenFrameStats => this.state.stats };
   private readonly owner: ThreadOwner;
   private readonly entry: URL;
@@ -144,6 +159,22 @@ export class ThreadRunner implements Runner {
   /** Its device's requests go to the thread that paints for it (see `DeviceOwner`). */
   private adopt(d: Device): void {
     d.owner = { fullWanted: () => this.post({ t: 'full' }), modeChanged: () => this.post({ t: 'device', ...this.modeOf() }) };
+    // Its taps go to the runtime, which decides; frames numbered by another device mean nothing to this one.
+    this.unlisten?.();
+    this.unlisten = d.input?.on((e) => this.owner.deviceInput?.(this.screen.id, e)) ?? null;
+    this.seqs = [];
+  }
+
+  /** The thread sent the frame it numbers `thread`, and it went to the device: the device's number for it. */
+  private handed(thread: number): void {
+    const dev = this.device.seq;
+    if (dev === undefined) return;
+    const now = Date.now();
+    this.seqs.push({ dev, thread, at: now });
+    let i = 0;
+    while (i + 1 < this.seqs.length && this.seqs[i + 1]!.at <= now - SEQS_KEEP_MS) i++;
+    if (i) this.seqs.splice(0, i);
+    if (this.seqs.length > 600) this.seqs.splice(0, this.seqs.length - 600);
   }
 
   private start(): void {
@@ -264,19 +295,26 @@ export class ThreadRunner implements Runner {
       case 'send': {
         const frame = Buffer.from(m.frame.buffer, m.frame.byteOffset, m.frame.byteLength);
         const seq = m.seq;
-        void this.device.send(frame).finally(() => this.post({ t: 'sent', seq }));
+        const sent = this.device.send(frame);
+        this.handed(seq);
+        void sent.finally(() => this.post({ t: 'sent', seq }));
         return;
       }
       case 'update': {
         const seq = m.seq;
         const d = this.device;
         // Taken by a device that changed meanwhile (whole frames only): a whole one goes as a frame, parts ask for one.
-        const done = d.update
-          ? d.update(m.update)
-          : m.update.parts.length === 1 && m.update.parts[0]!.w === m.update.width && m.update.parts[0]!.h === m.update.height
-            ? d.send(Buffer.from(m.update.parts[0]!.data))
-            : Promise.resolve(this.post({ t: 'full' }));
+        const whole = m.update.parts.length === 1 && m.update.parts[0]!.w === m.update.width && m.update.parts[0]!.h === m.update.height;
+        const done = d.update ? d.update(m.update) : whole ? d.send(Buffer.from(m.update.parts[0]!.data)) : Promise.resolve(this.post({ t: 'full' }));
+        // Only what reached the device has a number there.
+        if (d.update || whole) this.handed(seq);
         void done.finally(() => this.post({ t: 'sent', seq }));
+        return;
+      }
+      case 'tapped': {
+        const done = this.tapping.get(m.id);
+        this.tapping.delete(m.id);
+        done?.(m.outcome);
         return;
       }
       case 'image': {
@@ -311,6 +349,8 @@ export class ThreadRunner implements Runner {
     this.generation++;
     for (const done of this.images.values()) done(null);
     this.images.clear();
+    for (const done of this.tapping.values()) done(null);
+    this.tapping.clear();
     if (!w) return;
     try {
       w.postMessage({ t: 'close' } satisfies ToThread);
@@ -361,6 +401,8 @@ export class ThreadRunner implements Runner {
     const d = this.device;
     this.deviceKey = '';
     d.owner = null;
+    this.unlisten?.();
+    this.unlisten = null;
     return d;
   }
 
@@ -470,9 +512,44 @@ export class ThreadRunner implements Runner {
     return true;
   }
 
+  /**
+   * The thread has what each frame showed and decides (touch.ts). The
+   * device names frames by its own numbers: they go as the thread's, with
+   * when each reached the glass (the device's ACKs), which only this side
+   * knows.
+   */
+  tap(input: TapInput): Promise<TapOutcome> {
+    const at = Date.now();
+    const busy: TapOutcome = { result: 'ignored', why: 'busy', at };
+    if (!this.worker || this.failed) return Promise.resolve(busy);
+    const d = this.device;
+    let seq = input.seq;
+    if (seq !== undefined && d.seq !== undefined) seq = [...this.seqs].reverse().find((e) => e.dev === seq)?.thread ?? -1;
+    const shown = d.shownAt ? this.seqs.map((e): [number, number | null] => [e.thread, d.shownAt!(e.dev)]) : null;
+    return new Promise((resolve) => {
+      const id = ++this.nextTap;
+      const timer = setTimeout(() => {
+        this.tapping.delete(id);
+        resolve(busy);
+      }, TAP_WAIT_MS);
+      timer.unref?.();
+      this.tapping.set(id, (o) => {
+        clearTimeout(timer);
+        resolve(o ?? busy);
+      });
+      this.post({ t: 'tap', id, input: { ...input, ...(seq !== undefined ? { seq } : {}) }, shown });
+    });
+  }
+
+  paintSoon(): void {
+    this.post({ t: 'paint' });
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.unlisten?.();
+    this.unlisten = null;
     this.unpark();
     this.stopWorker();
     if (this.deviceKey) this.device.close();

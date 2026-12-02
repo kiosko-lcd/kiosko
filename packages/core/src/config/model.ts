@@ -299,6 +299,8 @@ export interface Screen {
   diagonalIn?: number;
   /** How alerts take this panel over (see `ScreenAlerts`). Missing = every level, at any hour. */
   alerts?: ScreenAlerts;
+  /** What a tap on this screen does, if it has touch (see `ScreenTouch`). Missing: the defaults. */
+  touch?: ScreenTouch;
   /**
    * Paint this screen in a thread of its own (`always`) or on the main
    * thread (`never`), whatever the config's `threads` says. Missing: as it
@@ -335,6 +337,40 @@ export interface ScreenAlerts {
 /** What a screen does with alerts, with the defaults filled in. */
 export function screenAlerts(s: Pick<Screen, 'alerts'>): ScreenAlerts {
   return { minLevel: s.alerts?.minLevel ?? 'info', ...(s.alerts?.quiet ? { quiet: s.alerts.quiet } : {}) };
+}
+
+/**
+ * Per screen: what a tap does on a screen with touch (a browser, a touch
+ * panel; docs/es/estudio-tactil.md). Every field is optional: missing ones
+ * take `TOUCH_DEFAULTS`. A screen without touch ignores it.
+ */
+export interface ScreenTouch {
+  /**
+   * `off`: taps are ignored. `navigate` (the default): a tap only changes
+   * what is seen (alerts, pages, the widgets of a stack). `all`: also
+   * widgets whose tap acts outside the panel (none yet).
+   */
+  mode?: TouchMode;
+  /** How long a page or a widget chosen by a tap stays, and the page rotation waits after a tap (ms). */
+  holdMs?: number;
+  /** How long a tap wakes a screen asleep (`sleepWhenIdle`) or dimmed for the night (ms). */
+  wakeMs?: number;
+  /** A tap this soon after what it lands on changed by itself doesn't act on it: it brings back what was there (ms; 0: off). */
+  settleMs?: number;
+  /** `dismiss` (the default): a tap dismisses an alert that can be (a critical one, two taps); `none`: alerts ignore taps. */
+  alerts?: 'dismiss' | 'none';
+  /** The screen marks where it was touched, at once (a ring). Default true. */
+  feedback?: boolean;
+}
+
+export type TouchMode = 'off' | 'navigate' | 'all';
+export const TOUCH_MODES: readonly TouchMode[] = ['off', 'navigate', 'all'];
+
+export const TOUCH_DEFAULTS: Required<ScreenTouch> = { mode: 'navigate', holdMs: 60_000, wakeMs: 30_000, settleMs: 700, alerts: 'dismiss', feedback: true };
+
+/** What a tap does on a screen, with the defaults filled in. */
+export function screenTouch(s: Pick<Screen, 'touch'>): Required<ScreenTouch> {
+  return { ...TOUCH_DEFAULTS, ...Object.fromEntries(Object.entries(s.touch ?? {}).filter(([, v]) => v !== undefined)) };
 }
 
 const minutesOf = (hhmm: string) => {

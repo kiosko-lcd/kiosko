@@ -13,7 +13,7 @@ import { threadText } from './Others.tsx';
 import { openWizard } from '../wizard/Wizard.tsx';
 import { RemoteFoundItem, RemoteSettings } from './Remote.tsx';
 import { AddBrowserItem, BrowserSettings, NetworkScreensCard } from './Browser.tsx';
-import type { JsonSchema, PluginDeviceInfo, RemoteFound, UsbSeen } from '../api.ts';
+import type { JsonSchema, PluginDeviceInfo, RemoteFound, TapOutcome, UsbSeen } from '../api.ts';
 
 export function Screens() {
   const cfg = config.value!;
@@ -550,20 +550,63 @@ function AlertSettings({ s, set }: { s: Screen; set: (fn: (x: Screen) => void, k
   );
 }
 
-/** What the panel is showing right now, refreshed with every new frame. */
+/** What the panel is showing right now, refreshed with every new frame. With "Tap", a click taps the screen there. */
 function LiveThumb({ s }: { s: Screen }) {
   const f = lastFrame.value[s.id];
-  const at = f?.at ?? status.value?.screens.find((x) => x.id === s.id)?.lastFrameAt ?? null;
+  const st = status.value?.screens.find((x) => x.id === s.id);
+  const at = f?.at ?? st?.lastFrameAt ?? null;
+  const [tapping, setTapping] = useState(false);
+  const [mine, setMine] = useState<TapOutcome | null>(null);
+  // The last tap, the editor's or a finger's on the screen, for a few seconds.
+  const last = [mine, st?.touch?.last ?? null].filter((x): x is TapOutcome => !!x).sort((a, b) => b.at - a.at)[0];
+  const shown = last && Date.now() - last.at < 8000 ? last : null;
+  const tap = async (e: MouseEvent) => {
+    const img = e.currentTarget as HTMLImageElement;
+    const r = img.getBoundingClientRect();
+    if (!tapping || !at || !r.width || !r.height) return;
+    try {
+      const o = await api.tap(s.id, ((e.clientX - r.left) / r.width) * (img.naturalWidth || s.width), ((e.clientY - r.top) / r.height) * (img.naturalHeight || s.height), at);
+      setMine(o.outcome);
+    } catch (err) {
+      notify(errorText(err), 'error');
+    }
+  };
   return (
     // A portrait panel stays at most 420 px tall, so the settings under it stay in view.
-    <div class="live-thumb" style={{ aspectRatio: `${s.width} / ${s.height}`, maxWidth: s.width >= s.height ? '100%' : `${Math.round(Math.min(320, (420 * s.width) / s.height))}px` }}>
-      {KIOSKO_DEMO ? <DemoFrame screen={s} pageId={f?.pageId} at={at} /> : at ? <img src={api.liveFrameUrl(s.id, at)} alt="" /> : <div class="panel-loading" />}
+    <div class={`live-thumb${tapping ? ' tapping' : ''}`} style={{ aspectRatio: `${s.width} / ${s.height}`, maxWidth: s.width >= s.height ? '100%' : `${Math.round(Math.min(320, (420 * s.width) / s.height))}px` }}>
+      {KIOSKO_DEMO ? <DemoFrame screen={s} pageId={f?.pageId} at={at} /> : at ? <img src={api.liveFrameUrl(s.id, at)} alt="" onClick={(e) => void tap(e)} /> : <div class="panel-loading" />}
+      {!KIOSKO_DEMO && at && (
+        <button class={`btn small live-tap${tapping ? ' on' : ''}`} aria-pressed={tapping} title={tr('tap.toggleHint')} onClick={() => setTapping(!tapping)}>
+          <Icon name="pointer" size={13} /> {tr('tap.toggle')}
+        </button>
+      )}
+      {shown && <span class="live-tapped">{tapText(shown, s)}</span>}
       {f?.alert && <span class="live-badge alert"><Icon name="siren" size={13} /> {tr('stage.alert')}</span>}
       {f?.interlude && <span class="live-badge"><Icon name="clapperboard" size={13} /> {tr('stage.interlude')}</span>}
       {f?.sleeping && <span class="live-badge"><Icon name="moon" size={13} /> {tr('stage.sleeping')}</span>}
       {status.value?.screens.find((x) => x.id === s.id)?.paused && <span class="live-badge"><Icon name="usb" size={13} /> {tr('screens.paused')}</span>}
     </div>
   );
+}
+
+/** What a tap did, in a few words: the page or widget it went to by name. */
+function tapText(o: TapOutcome, s: Screen): string {
+  const page = (id: string | undefined) => s.pages.find((p) => p.id === id)?.name || id || '';
+  const widget = (id: string | undefined) => {
+    const w = s.pages.flatMap((p) => p.tiles.flatMap((t) => t.widgets)).find((x) => x.id === id);
+    return w?.title || w?.type.split('/').pop() || id || '';
+  };
+  const to = o.result === 'page' ? page(o.to) : widget(o.to);
+  if (o.back && (o.result === 'page' || o.result === 'stack')) return t('tap.back', { to });
+  if (o.result === 'page') return t('tap.page', { to });
+  if (o.result === 'stack') return t('tap.stack', { to });
+  if (o.result === 'alert') return tr(o.confirm ? 'tap.confirm' : 'tap.alert');
+  if (o.result === 'wake') return tr('tap.wake');
+  if (o.result === 'interlude') return tr('tap.interlude');
+  if (o.why === 'settle') return tr('tap.settle');
+  if (o.why === 'onePage') return tr('tap.onePage');
+  if (o.why === 'off') return tr('tap.off');
+  return tr('tap.ignored');
 }
 
 type FileDevice = Extract<DeviceConfig, { driver: 'file' }>;

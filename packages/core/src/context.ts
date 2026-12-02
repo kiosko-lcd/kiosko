@@ -237,12 +237,13 @@ export function inRotation(p: Pick<Page, 'showWhen' | 'inRotation'>): boolean {
  * with `inRotation`), each taking its turn against the wall clock. With
  * nothing left to rotate (every page has rules, none holds) every page
  * rotates rather than leaving the panel black. Without any `showWhen` this is
- * exactly the rotation Kiosko always had.
+ * exactly the rotation Kiosko always had. `held`: a page the rotation stops
+ * at for a while (someone tapped the screen, touch.ts).
  */
-export function choosePage(screen: Pick<Screen, 'pages'>, now: number, working: boolean, pinned: string | null, context: string | null): Page | null {
+export function choosePage(screen: Pick<Screen, 'pages'>, now: number, working: boolean, pinned: string | null, context: string | null, held: string | null = null): Page | null {
   const eligible = screen.pages.filter((p) => whenMatches(p.when, working));
   const on = (id: string | null) => (id ? eligible.find((p) => p.id === id && p.enabled !== false) : undefined);
-  const fixed = on(pinned) ?? on(context);
+  const fixed = on(pinned) ?? on(context) ?? on(held);
   if (fixed) return fixed;
   const rotation = eligible.filter(inRotation);
   return pickPage(rotation.some((p) => p.enabled !== false) ? rotation : eligible, now);

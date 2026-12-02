@@ -7,7 +7,7 @@ import { TIME_FORMATS } from '@kiosko/sdk/format';
 import { DEFAULT_WORKDAY } from '@kiosko/sdk/workday';
 import { suggestGrid } from '../layout/grid.ts';
 import { isProfileId, normalizeProfiles } from './profiles.ts';
-import { ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, type Config, type NetworkScreens, type Screen, type ScreenAlerts, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
+import { ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, TOUCH_MODES, type Config, type NetworkScreens, type Screen, type ScreenAlerts, type ScreenTouch, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
 
 /**
  * Fills gaps of a config written by hand or by an older version. Never throws.
@@ -116,6 +116,7 @@ function normalizeScreen(s: Partial<Screen>, i: number): Screen {
     ...(typeof s.textScale === 'number' && Number.isFinite(s.textScale) && s.textScale !== 1 ? { textScale: Math.min(TEXT_SCALE.max, Math.max(TEXT_SCALE.min, s.textScale)) } : {}),
     ...(typeof s.diagonalIn === 'number' && s.diagonalIn > 0 ? { diagonalIn: s.diagonalIn } : {}),
     ...normalizeAlerts(s.alerts),
+    ...normalizeTouch(s.touch),
     // `auto` (or anything else) is the same as leaving it out: as the config's `threads` says.
     ...(s.thread === 'always' || s.thread === 'never' ? { thread: s.thread } : {}),
   };
@@ -187,6 +188,24 @@ export function normalizeAlerts(raw: unknown): { alerts?: ScreenAlerts } {
   const quiet = q && typeof q === 'object' && HHMM.test(String(q.start)) && HHMM.test(String(q.end)) && q.start !== q.end ? { start: q.start, end: q.end } : undefined;
   if (minLevel === 'info' && !quiet) return {};
   return { alerts: { minLevel, ...(quiet ? { quiet } : {}) } };
+}
+
+/** Bounds of a screen's touch times, ms (see `ScreenTouch`). */
+export const TOUCH_LIMITS = { holdMs: [1_000, 3_600_000], wakeMs: [1_000, 3_600_000], settleMs: [0, 3_000] } as const;
+
+/** A screen's touch settings: only the fields that are right, each kept as written; none left, no `touch`. */
+export function normalizeTouch(raw: unknown): { touch?: ScreenTouch } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const t = raw as Record<string, unknown>;
+  const out: ScreenTouch = {};
+  if (TOUCH_MODES.includes(t.mode as never)) out.mode = t.mode as ScreenTouch['mode'];
+  for (const k of ['holdMs', 'wakeMs', 'settleMs'] as const) {
+    const v = t[k];
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = Math.min(TOUCH_LIMITS[k][1], Math.max(TOUCH_LIMITS[k][0], Math.round(v)));
+  }
+  if (t.alerts === 'dismiss' || t.alerts === 'none') out.alerts = t.alerts;
+  if (typeof t.feedback === 'boolean') out.feedback = t.feedback;
+  return Object.keys(out).length ? { touch: out } : {};
 }
 
 /** The jobs turned on (`plugins.jobs`): only `true` is kept, and only when there is one. */

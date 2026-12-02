@@ -1,0 +1,255 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { TOUCH_DEFAULTS, screenTouch } from './config/model.ts';
+import { normalize } from './config/store.ts';
+import { normalizeTouch } from './config/normalize.ts';
+import { FrameSeqs, readTap } from './remote/screen-input.ts';
+import { CONFIRM_MS, GlassRing, TAP_GAP_MS, TapGate, decideTap, describeTap, tileAt, toPage, type FrameLook, type GlassRecord, type TapScene } from './touch.ts';
+
+// ---------- coordinates ----------
+
+const SHIFTLESS = { x: 0, y: 0 };
+
+test('toPage: a point of the frame as sent, back on the page, for every turn Kiosko paints at', () => {
+  const look = { width: 100, height: 50, shift: SHIFTLESS };
+  // The page's top-left corner, a point near it, and one near its bottom-right, as each turn puts them on the frame.
+  assert.deepEqual(toPage(10, 5, { ...look, turn: 0 }, 'frame'), { x: 10, y: 5 });
+  // 90°: the page's top-left goes to the frame's top-right (the frame is 50 × 100).
+  assert.deepEqual(toPage(45, 10, { ...look, turn: 90 }, 'frame'), { x: 10, y: 5 });
+  assert.deepEqual(toPage(90, 45, { ...look, turn: 180 }, 'frame'), { x: 10, y: 5 });
+  // 270°: the page's top-left goes to the frame's bottom-left.
+  assert.deepEqual(toPage(5, 90, { ...look, turn: 270 }, 'frame'), { x: 10, y: 5 });
+  // Off the frame: none (a 90° frame is 50 wide).
+  assert.equal(toPage(60, 10, { ...look, turn: 90 }, 'frame'), null);
+  assert.equal(toPage(-1, 10, { ...look, turn: 0 }, 'frame'), null);
+  assert.equal(toPage(Number.NaN, 10, { ...look, turn: 0 }, 'frame'), null);
+});
+
+test('toPage: the anti burn-in shift is taken away; the editor\'s picture is the page, not turned', () => {
+  const look = { width: 100, height: 50, turn: 90, shift: { x: 2, y: -1 } };
+  // The editor's picture: the turn is not undone, only the shift.
+  assert.deepEqual(toPage(10, 5, look, 'page'), { x: 8, y: 6 });
+  assert.equal(toPage(100, 5, look, 'page'), null, 'the page is 100 wide');
+  assert.deepEqual(toPage(45, 10, look, 'frame'), { x: 8, y: 6 });
+});
+
+test('tileAt: the tile whose rectangle has the point; none in a gap', () => {
+  const tiles = [
+    { id: 'a', rect: { x: 0, y: 0, w: 50, h: 50 }, shown: 'w1' },
+    { id: 'b', rect: { x: 60, y: 0, w: 40, h: 50 }, shown: 'w2' },
+  ];
+  assert.equal(tileAt({ tiles }, { x: 49.9, y: 10 })?.id, 'a');
+  assert.equal(tileAt({ tiles }, { x: 55, y: 10 }), null);
+  assert.equal(tileAt({ tiles }, { x: 60, y: 49 })?.id, 'b');
+});
+
+// ---------- the frames kept ----------
+
+const look = (o: Partial<FrameLook> = {}): FrameLook => ({ kind: 'page', page: 'p1', tiles: [], shift: SHIFTLESS, width: 100, height: 50, turn: 0, taps: 0, ...o });
+const rec = (seq: number, at: number, o: Partial<FrameLook> = {}, infoAt = at): GlassRecord => ({ seq, look: look(o), handedAt: at, sentAt: at, infoAt });
+
+test('GlassRing: the frames of the last seconds and the one before them, however old; found by number or by the editor\'s frame', () => {
+  const ring = new GlassRing(2000);
+  ring.push(rec(1, 0));
+  ring.push(rec(2, 100_000));
+  // A still page: the only frame, kept for minutes.
+  ring.prune(500_000);
+  assert.deepEqual(ring.records.map((r) => r.seq), [2]);
+  ring.push(rec(3, 500_000));
+  ring.push(rec(4, 501_000));
+  ring.push(rec(5, 503_500));
+  // 3 went more than 2 s ago, but 4 was on the glass then: kept.
+  assert.deepEqual(ring.records.map((r) => r.seq), [4, 5]);
+  assert.equal(ring.indexOf(5), 1);
+  assert.equal(ring.indexOf(3), -1);
+  assert.equal(ring.indexAt(501_000), 0);
+  // Two frames with one number (a device that skipped an equal frame): the newest.
+  ring.push(rec(5, 503_600));
+  assert.equal(ring.indexOf(5), 2);
+});
+
+test('TapGate: taps closer than 150 ms count once, and no more than 4 a second', () => {
+  const g = new TapGate();
+  assert.equal(g.admit(1000), 'ok');
+  assert.equal(g.admit(1000 + TAP_GAP_MS - 1), 'debounce');
+  assert.equal(g.admit(1200), 'ok');
+  assert.equal(g.admit(1400), 'ok');
+  assert.equal(g.admit(1600), 'ok');
+  assert.equal(g.admit(1800), 'rate', 'a fifth within the second');
+  assert.equal(g.admit(2250), 'ok', 'a second later, again');
+});
+
+// ---------- what a tap does ----------
+
+const TILES = [
+  { id: 'stack', rect: { x: 0, y: 0, w: 50, h: 50 }, shown: 'w1', pool: ['w1', 'w2', 'w3'] },
+  { id: 'one', rect: { x: 50, y: 0, w: 50, h: 50 }, shown: 'solo' },
+];
+
+/** A scene where the frames are `records`, the touched one the last unless said, settled long ago unless said. */
+function scene(records: GlassRecord[], o: Partial<TapScene> = {}): TapScene {
+  return { records, index: records.length - 1, glassAt: (r) => r.sentAt ?? r.handedAt, touch: { ...TOUCH_DEFAULTS }, now: 100_000, alert: null, interlude: null, confirm: null, pages: ['p1', 'p2', 'p3'], ...o };
+}
+const tapAt = (x: number, y: number, downAt = 100_000) => ({ x, y, space: 'frame' as const, downAt });
+
+test('decideTap: a widget of a stack goes to the next; a lone widget, or the background, to the next page', () => {
+  const s = scene([rec(1, 0, { tiles: TILES })]);
+  assert.deepEqual(decideTap(tapAt(10, 10), s), { do: 'stack', tile: 'stack', from: 'w1', to: 'w2', back: false, x: 10, y: 10 });
+  assert.deepEqual(decideTap(tapAt(60, 10), s), { do: 'page', from: 'p1', to: 'p2', back: false, tile: 'one', x: 60, y: 10 });
+  // The last widget goes round to the first; the last page too.
+  const last = scene([rec(1, 0, { page: 'p3', tiles: [{ ...TILES[0]!, shown: 'w3' }] })]);
+  assert.equal((decideTap(tapAt(10, 10), last) as { to: string }).to, 'w1');
+  assert.equal((decideTap(tapAt(90, 40), last) as { to: string }).to, 'p1');
+  // One page only: nothing.
+  assert.deepEqual(decideTap(tapAt(60, 10), scene([rec(1, 0, { tiles: TILES })], { pages: ['p1'] })), { do: 'ignore', why: 'onePage', x: 60, y: 10 });
+});
+
+test('decideTap: in order, an alert goes first, then waking, then an interlude, then the tile', () => {
+  const alert = { id: 'smoke', critical: false, dismissible: true };
+  assert.deepEqual(decideTap(tapAt(10, 10), scene([rec(1, 0, { kind: 'alert', alert })], { alert })), { do: 'alert', alert: 'smoke', dismiss: true, x: 10, y: 10 });
+  // Asleep: awake, and nothing else (the tile under the finger is not touched).
+  assert.equal(decideTap(tapAt(10, 10), scene([rec(1, 0, { kind: 'sleep', tiles: TILES })])).do, 'wake');
+  // Dimmed for the night: the same, on a page.
+  assert.equal(decideTap({ ...tapAt(10, 10), dimmed: true }, scene([rec(1, 0, { tiles: TILES })])).do, 'wake');
+  // An alert goes before the night.
+  assert.equal(decideTap({ ...tapAt(10, 10), dimmed: true }, scene([rec(1, 0, { kind: 'alert', alert })], { alert })).do, 'alert');
+  const interlude = { type: 'fun/fish', play: false };
+  assert.equal(decideTap(tapAt(10, 10), scene([rec(1, 0, { kind: 'interlude', interlude })], { interlude })).do, 'interlude');
+  // One being played from the Play page is the player's.
+  const played = { type: 'fun/doom', play: true };
+  assert.deepEqual(decideTap(tapAt(10, 10), scene([rec(1, 0, { kind: 'interlude', interlude: played })], { interlude: played })), { do: 'ignore', why: 'playing', x: 10, y: 10 });
+  // Kiosko's own card and boot animation: nothing.
+  assert.equal((decideTap(tapAt(10, 10), scene([rec(1, 0, { kind: 'interlude', interlude: { type: 'kiosko/welcome', play: false } })])) as { why: string }).why, 'welcome');
+  // Black, switched off or no page: nothing to do.
+  assert.equal((decideTap(tapAt(10, 10), scene([rec(1, 0, { kind: 'black', page: null })])) as { why: string }).why, 'black');
+});
+
+test('decideTap: alerts that ignore taps, that can\'t be dismissed, and a critical one that takes two taps', () => {
+  const alert = { id: 'fire', critical: true, dismissible: true };
+  const frames = [rec(1, 0, { kind: 'alert', alert })];
+  assert.deepEqual(decideTap(tapAt(1, 1), scene(frames, { alert })), { do: 'alert', alert: 'fire', dismiss: false, x: 1, y: 1 });
+  assert.deepEqual(decideTap(tapAt(1, 1), scene(frames, { alert, confirm: { alert: 'fire', until: 100_000 + CONFIRM_MS } })), { do: 'alert', alert: 'fire', dismiss: true, x: 1, y: 1 });
+  // Too late for the second: it asks again.
+  assert.equal((decideTap(tapAt(1, 1), scene(frames, { alert, confirm: { alert: 'fire', until: 99_999 } })) as { dismiss: boolean }).dismiss, false);
+  const stuck = { id: 'leak', critical: false, dismissible: false };
+  assert.equal((decideTap(tapAt(1, 1), scene([rec(1, 0, { kind: 'alert', alert: stuck })], { alert: stuck })) as { why: string }).why, 'notDismissible');
+  const none = scene([rec(1, 0, { kind: 'alert', alert })], { alert, touch: { ...TOUCH_DEFAULTS, alerts: 'none' } });
+  assert.equal((decideTap(tapAt(1, 1), none) as { why: string }).why, 'alertsOff');
+});
+
+test('decideTap: the change window: an alert that just came is not dismissed, nor one that came after the finger went down', () => {
+  const alert = { id: 'smoke', critical: false, dismissible: true };
+  // On the glass 300 ms before the finger: not read yet.
+  const fresh = [rec(1, 99_000, { tiles: TILES }), rec(2, 99_700, { kind: 'alert', alert })];
+  assert.equal((decideTap(tapAt(1, 1), scene(fresh, { alert })) as { why: string }).why, 'settle');
+  // 0.8 s: read.
+  assert.equal(decideTap(tapAt(1, 1), scene([rec(1, 99_000, { tiles: TILES }), rec(2, 99_200, { kind: 'alert', alert })], { alert })).do, 'alert');
+  // The finger went down on the page; the alert came on the way.
+  const after = [rec(1, 90_000, { tiles: TILES }), rec(2, 99_950, { kind: 'alert', alert })];
+  assert.equal((decideTap(tapAt(10, 10), scene(after, { alert, index: 0 })) as { why: string }).why, 'settle');
+  // Another alert over it since: nothing.
+  const other = { id: 'leak', critical: false, dismissible: true };
+  assert.equal((decideTap(tapAt(1, 1), scene([rec(1, 0, { kind: 'alert', alert })], { alert: other })) as { why: string }).why, 'settle');
+  // settleMs 0: no window.
+  assert.equal(decideTap(tapAt(1, 1), scene(fresh, { alert, touch: { ...TOUCH_DEFAULTS, settleMs: 0 } })).do, 'alert');
+});
+
+test('decideTap: the change window: a page or a stack that turned by itself comes back; an alert gone or a screen awake leaves it alone', () => {
+  // The rotation went from p1 to p2 400 ms before the finger: back to p1.
+  const turned = [rec(1, 90_000, { page: 'p1', tiles: TILES }), rec(2, 99_600, { page: 'p2', tiles: TILES })];
+  assert.deepEqual(decideTap(tapAt(10, 10), scene(turned)), { do: 'page', from: 'p2', to: 'p1', back: true, x: 10, y: 10 });
+  // The stack of the tapped tile turned: that tile goes back; the other tile turning doesn't matter.
+  const stack = [rec(1, 90_000, { tiles: TILES }), rec(2, 99_500, { tiles: [{ ...TILES[0]!, shown: 'w2' }, TILES[1]!] })];
+  assert.deepEqual(decideTap(tapAt(10, 10), scene(stack)), { do: 'stack', tile: 'stack', from: 'w2', to: 'w1', back: true, x: 10, y: 10 });
+  assert.equal(decideTap(tapAt(60, 10), scene(stack)).do, 'page');
+  // An alert went, an interlude ended, the screen woke by itself: nothing on what is left.
+  for (const before of [{ kind: 'alert' as const, alert: { id: 'a', critical: false, dismissible: true } }, { kind: 'interlude' as const, interlude: { type: 'x/y', play: false } }, { kind: 'sleep' as const }]) {
+    const frames = [rec(1, 90_000, before), rec(2, 99_800, { tiles: TILES })];
+    assert.equal((decideTap(tapAt(10, 10), scene(frames)) as { why: string }).why, 'settle', before.kind);
+  }
+  // Long enough ago (0.7 s): it acts on what is there.
+  assert.equal((decideTap(tapAt(60, 10), scene([rec(1, 90_000, { page: 'p1', tiles: TILES }), rec(2, 99_200, { page: 'p2', tiles: TILES })])) as { to: string }).to, 'p3');
+});
+
+test('decideTap: a change a tap made is not "by itself": the next tap acts on what it brought', () => {
+  const frames = [rec(1, 90_000, { page: 'p1', tiles: TILES, taps: 0 }), rec(2, 99_900, { page: 'p2', tiles: TILES, taps: 1 })];
+  assert.equal((decideTap(tapAt(60, 10), scene(frames)) as { to: string }).to, 'p3');
+  // The same with a widget a tap chose.
+  const stack = [rec(1, 90_000, { tiles: TILES, taps: 2 }), rec(2, 99_900, { tiles: [{ ...TILES[0]!, shown: 'w2' }, TILES[1]!], taps: 3 })];
+  assert.equal((decideTap(tapAt(10, 10), scene(stack)) as { to: string }).to, 'w3');
+});
+
+test('decideTap: when each frame reached the glass is its ACK, not when it was handed over', () => {
+  // Handed 2 s before, but on the glass (ACKed) only 300 ms before the finger.
+  const frames = [rec(1, 90_000, { page: 'p1', tiles: TILES }), rec(2, 98_000, { page: 'p2', tiles: TILES })];
+  const ack = new Map([[2, 99_700]]);
+  assert.equal((decideTap(tapAt(10, 10), scene(frames, { glassAt: (r) => ack.get(r.seq) ?? r.handedAt })) as { back: boolean }).back, true);
+});
+
+test('decideTap: a frame no longer kept, none at all, a point off the frame', () => {
+  assert.equal((decideTap(tapAt(1, 1), scene([rec(1, 0)], { index: -1 })) as { why: string }).why, 'late');
+  assert.equal((decideTap(tapAt(1, 1), scene([], { index: -1 })) as { why: string }).why, 'noFrame');
+  assert.deepEqual(decideTap(tapAt(100, 1), scene([rec(1, 0)])), { do: 'ignore', why: 'outside' });
+});
+
+test('decideTap: on a turned panel, the tile is found where the page has it', () => {
+  // A page 100 × 50 painted at 270° (a 50 × 100 frame): the tile "one" (right half of the page) is at the top of the frame.
+  const frames = [rec(1, 0, { tiles: TILES, turn: 270 })];
+  assert.equal((decideTap(tapAt(25, 10), scene(frames)) as { tile?: string }).tile, 'one');
+  assert.equal((decideTap(tapAt(25, 90), scene(frames)) as { tile?: string }).tile, 'stack');
+});
+
+test('describeTap: a line for the log', () => {
+  assert.equal(describeTap({ result: 'page', at: 1000, x: 3, y: 4, to: 'p2', until: 61_000 }), 'tap at 3,4: page p2 for 60 s');
+  assert.equal(describeTap({ result: 'ignored', why: 'settle', at: 0 }), 'tap ignored: settle');
+});
+
+// ---------- which frame a screen names ----------
+
+test('FrameSeqs: a message\'s number names the newest frame it carried; when a frame showed, by its ACK or a later one\'s', () => {
+  let now = 1000;
+  const f = new FrameSeqs(10_000, () => now);
+  assert.equal(f.hand(), 1);
+  f.went(7, 1);
+  now = 1100;
+  f.acked(7);
+  // Frames 2 and 3 handed; 2 replaced before it went: a PATCH numbered 8 carries 3.
+  f.hand();
+  f.hand();
+  f.went(8, 3);
+  now = 1300;
+  f.acked(8);
+  assert.equal(f.seqOf(7), 1);
+  assert.equal(f.seqOf(8), 3);
+  assert.equal(f.seqOf(9), null);
+  assert.equal(f.shownAt(1), 1100);
+  assert.equal(f.shownAt(2), 1300, 'never shown itself: when the one after it was');
+  assert.equal(f.shownAt(4), null);
+  // Long after, the last one is still on the glass: kept.
+  now = 60_000;
+  f.went(9, 4);
+  assert.equal(f.seqOf(8), 3);
+  assert.equal(f.seqOf(7), null);
+});
+
+test('readTap: a tap as a screen sends it, checked; junk and frames not sent lately are left out', () => {
+  const seqOf = (n: number) => (n === 5 ? 42 : null);
+  assert.deepEqual(readTap({ k: 'tap', x: 10.5, y: 3, n: 5, age: 120.4 }, seqOf), { kind: 'tap', x: 10.5, y: 3, seq: 42, age: 120 });
+  assert.equal(readTap({ k: 'tap', x: 1, y: 1, n: 6, age: 0 }, seqOf), null, 'a frame not sent lately');
+  for (const bad of [null, [], 'tap', { k: 'press', x: 1, y: 1, n: 5 }, { k: 'tap', x: -1, y: 1, n: 5 }, { k: 'tap', x: 1, y: 'a', n: 5 }, { k: 'tap', x: 1, y: 1, n: 5.5 }, { k: 'tap', x: 1, y: 1, n: -1 }, { k: 'tap', x: 1e9, y: 1, n: 5 }, { k: 'tap', x: 1, y: 1 }]) assert.equal(readTap(bad, seqOf), null, JSON.stringify(bad));
+  assert.equal(readTap({ k: 'tap', x: 1, y: 1, n: 5, age: 1e9 }, seqOf)?.age, 60_000, 'age kept within a minute');
+  assert.equal(readTap({ k: 'tap', x: 1, y: 1, n: 5 }, seqOf)?.age, 0);
+});
+
+// ---------- the config ----------
+
+test('screen.touch: only what is right is kept, within bounds; the defaults fill the rest', () => {
+  assert.deepEqual(normalizeTouch({ mode: 'all', holdMs: 10, wakeMs: 5_000.4, settleMs: 9_000, alerts: 'none', feedback: false, junk: 1 }), { touch: { mode: 'all', holdMs: 1000, wakeMs: 5000, settleMs: 3000, alerts: 'none', feedback: false } });
+  assert.deepEqual(normalizeTouch({ mode: 'maybe', holdMs: 'x' }), {});
+  assert.deepEqual(normalizeTouch(null), {});
+  const s = normalize({ screens: [{ id: 's', touch: { settleMs: 0 } }] }).screens[0]!;
+  assert.deepEqual(s.touch, { settleMs: 0 });
+  assert.deepEqual(screenTouch(s), { ...TOUCH_DEFAULTS, settleMs: 0 });
+  assert.equal(screenTouch({}).mode, 'navigate');
+  assert.equal(normalize({ screens: [{ id: 's' }] }).screens[0]!.touch, undefined, 'no touch written unless set');
+});

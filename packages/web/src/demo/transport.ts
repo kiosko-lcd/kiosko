@@ -176,6 +176,9 @@ export const api: typeof httpApi = {
   playInterlude: async () => ({ ok: true }),
   stopInterlude: async () => ({ ok: true }),
   press: async () => ({ ok: true }),
+  tap: async () => {
+    throw notHere();
+  },
   // No alerts in the demo: nothing runs that could raise one.
   ackAlert: async () => ({ ok: true as const, alerts: [] }),
   snoozeAlert: async () => ({ ok: true as const, alerts: [] }),

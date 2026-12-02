@@ -70,6 +70,61 @@ Ruhezustand oder nicht im Netz), zeichnet Kiosko nichts dafür, wie bei
 einem abgesteckten Panel; kommt ein Browser zurück, bekommt er sofort ein
 neues Bild.
 
+## Berührung
+
+Ein Tippen aufs Bild geht an Kiosko, das entscheidet, was es tut, in dieser
+Reihenfolge:
+
+1. **Ein Alarm** auf dem Bildschirm: wird geschlossen, auf allen
+   Bildschirmen (wie **Gesehen** im Editor). Ein kritischer verlangt ein
+   zweites Tippen innerhalb von 3 Sekunden („Zum Schließen erneut tippen“).
+   Einer, der sich nicht schließen lässt, bleibt.
+2. **Ein Bildschirm im Ruhezustand** (*Panel schwarz, wenn alles inaktiv ist*):
+   wacht 30 Sekunden auf, und das Tippen tut sonst nichts.
+3. **Ein Zwischenspiel**: wird abgebrochen, die Seite kommt zurück (nicht
+   eines, das unter **Spielen** gespielt wird).
+4. **Eine Kachel mit mehr als einem Widget**: ihr nächstes Widget.
+5. Alles andere: **die nächste Seite**.
+
+Was ein Tippen gewählt hat, bleibt eine Minute, und so lange wechseln die
+Seiten nicht: Jemand schaut hin. Danach wechseln sie wieder (eine
+angeheftete Seite kommt zurück).
+
+Hatte sich das unter dem Finger gerade von selbst geändert (das Widget der
+Kachel war dran, die Seite wechselte oder ein Alarm kam weniger als 0,7 s
+vorher), wirkt das Tippen nicht auf das Neue: Es holt zurück, was da war,
+oder tut bei einem Alarm nichts. Das nächste Tippen zählt.
+
+Auf der Seite:
+
+- Solange sie nicht im Vollbild ist, schaltet das erste Tippen nur ins
+  Vollbild, wie bisher. Gedrückt halten öffnet weiter ihr Menü, und die Ecke
+  oben rechts gehört weiter der Seite.
+- Ein Tippen ist Finger auflegen und heben in weniger als einer halben
+  Sekunde, ohne ihn zu bewegen: Ziehen oder langes Drücken wird nicht
+  gesendet. Ein Mausklick zählt.
+- Ein Ring markiert die Stelle sofort; das neue Bild folgt einen Augenblick
+  später.
+- Tippen auf die schwarzen Ränder um das Bild wird ignoriert.
+
+Jeder Bildschirm kann das in der Konfigurationsdatei ändern (alle Felder
+optional):
+
+```json
+"touch": { "mode": "navigate", "holdMs": 60000, "wakeMs": 30000, "settleMs": 700, "alerts": "dismiss", "feedback": true }
+```
+
+`"mode": "off"` ignoriert Tippen; `"alerts": "none"` lässt Alarme in Ruhe;
+`"feedback": false` lässt den Ring weg; `"settleMs": 0` lässt die
+0,7-s-Regel weg.
+
+Im Editor tippt **Tippen** auf dem Livebild eines Bildschirms (Bildschirme)
+jeden Bildschirm mit der Maus an und zeigt, was das Tippen bewirkt hat:
+praktisch zum Ausprobieren ohne Tablet.
+
+Nur ein gekoppelter Browser kann tippen: Das Tippen reist verschlüsselt, in
+derselben Sitzung wie das Bild.
+
 ## Größe und Ausrichtung
 
 Mit **Der Browsergröße folgen** (Standard) übernimmt der Bildschirm die Größe

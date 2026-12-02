@@ -66,6 +66,55 @@ While no browser shows a screen (the tab closed, the tablet asleep or off
 the network), Kiosko paints nothing for it, as for a panel that is
 unplugged; when a browser comes back it gets a fresh picture at once.
 
+## Touch
+
+A tap on the picture goes to Kiosko, which decides what it does, in this
+order:
+
+1. **An alert** on the screen: dismissed, on every screen (as **Seen** in
+   the editor). A critical one asks for a second tap within 3 seconds
+   ("Tap again to dismiss"). One that can't be dismissed stays.
+2. **A screen asleep** (*Black panel when everything is idle*): it wakes for
+   30 seconds, and the tap does nothing else.
+3. **An interlude**: cut short, back to the page (not one played from
+   **Play**).
+4. **A tile with more than one widget**: its next widget.
+5. Anything else: **the next page**.
+
+What a tap chose stays for a minute, and the pages stop taking turns
+meanwhile: someone is looking. Then they take turns again (a pinned page
+comes back).
+
+If what was under the finger had just changed by itself (the tile's widget
+turned, the page changed or an alert came up less than 0.7 s before), the
+tap doesn't act on the new thing: it brings back what was there, or, on an
+alert, does nothing. The next tap counts.
+
+On the page:
+
+- While it isn't full screen, the first tap only makes it full screen, as
+  before. Holding still opens its menu, and the top right corner is still
+  the page's.
+- A tap is a finger down and up within half a second, without moving: a
+  drag or a long press is not sent. A mouse click counts.
+- A ring marks the point at once; the new picture follows a moment later.
+- Taps on the black bars around the picture are ignored.
+
+Each screen can change this in the config file (every field optional):
+
+```json
+"touch": { "mode": "navigate", "holdMs": 60000, "wakeMs": 30000, "settleMs": 700, "alerts": "dismiss", "feedback": true }
+```
+
+`"mode": "off"` ignores taps; `"alerts": "none"` leaves alerts alone;
+`"feedback": false` drops the ring; `"settleMs": 0` drops the 0.7 s rule.
+
+In the editor, **Tap** on a screen's live picture (Screens) taps any screen
+with the mouse and says what the tap did: handy to try it without a tablet.
+
+Only a paired browser can tap: taps travel encrypted, in the same session
+as the picture.
+
 ## Size and orientation
 
 With **Follow the browser's size** on (the default), the screen takes the

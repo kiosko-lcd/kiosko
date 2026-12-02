@@ -11,13 +11,13 @@
  */
 import { EventEmitter } from 'node:events';
 import { availableParallelism } from 'node:os';
-import { localize, themeById, validate, type AlertLevel, type PadEvent, type Theme } from '@kiosko/sdk';
+import { localize, themeById, validate, type AlertLevel, type DeviceInput, type PadEvent, type Theme } from '@kiosko/sdk';
 import { AlertBoard, type ActiveAlert, type PluginAlert } from './alerts.ts';
 import { MAX_CONCURRENT } from './animation.ts';
 import { logClock } from './log-time.ts';
 import { composePage, composeWidget, type ComposeResult, type TileSize, tileState } from './compositor.ts';
 import { ThemeClock, themeChoice } from './config/theme-schedule.ts';
-import { isWorking, widgetsOf, type Config, type Page, type Screen, type WidgetInstance, whenMatches } from './config/model.ts';
+import { isWorking, screenTouch, widgetsOf, type Config, type Page, type Screen, type WidgetInstance, whenMatches } from './config/model.ts';
 import { ContextEngine, matchingPages, needsApps, ruleSources, type ContextEnv, type ContextPick, type ContextReason } from './context.ts';
 import { parseSourceKey, resolveSourceKey, sourceKeysOf } from './config/profiles.ts';
 import { backgroundSources } from './config/sources.ts';
@@ -29,7 +29,8 @@ import { pluginOf } from './plugin-meta.ts';
 import { ProcessWatch, systemProcesses, type ProcessLister } from './processes.ts';
 import { posixTz } from './remote/tz.ts';
 import { BrowserHub } from './browser/hub.ts';
-import { dimFor } from './remote/backlight.ts';
+import { dimFor, dimmedAtNight } from './remote/backlight.ts';
+import { TapGate, describeTap, type TapIgnored, type TapInput, type TapOutcome } from './touch.ts';
 import { baseContext, resolveLocale, type LogFn } from './env.ts';
 import type { Registry } from './registry.ts';
 import { PLAY_IDLE_MS, ScreenRunner, TICK_MS, type FrameInfo, type Runner, type RunnerHost } from './screen-runner.ts';
@@ -142,6 +143,10 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   private contextAt = Number.NEGATIVE_INFINITY;
   /** The running programs, listed only while an `app` rule needs them; null: none can be (the browser demo). */
   private readonly apps: ProcessWatch | null;
+  /** Touch, per screen (touch.ts): too many taps, woken from the night's dimming until, the last tap. */
+  private readonly tapGates = new Map<string, TapGate>();
+  private readonly wokenUntil = new Map<string, number>();
+  private readonly lastTaps = new Map<string, TapOutcome>();
 
   /**
    * The browsers showing screens (browser/hub.ts): the network-screens server
@@ -263,7 +268,56 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
       const found = def ? { def, permissions: this.registry.plugin(plugin)?.def.permissions ?? {} } : undefined;
       return openPluginDevice(screen, found, log, { base: () => baseContext(this.config, plugin, this.log, Date.now()) });
     }
-    return openDevice(screen.device, log, screen.rotate, { settings: () => ({ lang: resolveLocale(this.config).slice(0, 5), tz: posixTz() }), browsers: this.browsers });
+    const d = openDevice(screen.device, log, screen.rotate, { settings: () => ({ lang: resolveLocale(this.config).slice(0, 5), tz: posixTz() }), browsers: this.browsers });
+    configureTouch(d, screen);
+    return d;
+  }
+
+  /** A screen's device says someone touched it. */
+  deviceInput(screenId: string, e: DeviceInput): void {
+    if (e.kind !== 'tap') return;
+    void this.tap(screenId, { x: e.x, y: e.y, space: 'frame', ...(e.seq !== undefined ? { seq: e.seq } : {}), downAt: Date.now() - (e.age ?? 0) });
+  }
+
+  /**
+   * A tap on a screen (touch.ts, docs/es/estudio-tactil.md §3.1): its
+   * device's, or the editor's on its picture. Here the filter (taps off,
+   * the screen switched off, too many); the screen's runner decides the
+   * rest by what was on its glass, and here is done what only this thread
+   * can: dismissing the alert everywhere, the backlight.
+   */
+  async tap(screenId: string, input: Omit<TapInput, 'dimmed'>): Promise<TapOutcome> {
+    const now = Date.now();
+    const r = this.runners.get(screenId);
+    const ignored = (why: TapIgnored): TapOutcome => ({ result: 'ignored', why, at: now });
+    let out: TapOutcome;
+    if (!r || !r.screen.enabled || screenTouch(r.screen).mode === 'off') out = ignored('off');
+    else if (r.off) out = ignored('switchedOff');
+    else if (r.paused) out = ignored('paused');
+    else {
+      let gate = this.tapGates.get(screenId);
+      if (!gate) this.tapGates.set(screenId, (gate = new TapGate()));
+      const admitted = gate.admit(now);
+      if (admitted !== 'ok') out = ignored(admitted);
+      else {
+        const dimmed = !r.alert && dimmedAtNight(r.screen, now) && !((this.wokenUntil.get(screenId) ?? 0) > now);
+        out = await r.tap({ ...input, ...(dimmed ? { dimmed } : {}) });
+        const touch = screenTouch(r.screen);
+        if (out.result === 'alert' && out.alert && !out.confirm) this.ackAlert(out.alert);
+        if (out.result === 'wake') {
+          this.wokenUntil.set(screenId, now + touch.wakeMs);
+          this.refreshBacklights(now);
+        }
+        if (out.result !== 'ignored') r.paintSoon();
+      }
+    }
+    // Taps too close together are not news; the rest go to the log, and the editor (`status()`).
+    if (out.why !== 'debounce' && out.why !== 'rate') {
+      this.log(`screen:${r?.screen.name ?? screenId}`, describeTap(out), out.result === 'ignored' ? 'debug' : undefined);
+      if (r) this.lastTaps.set(screenId, out);
+    }
+    this.emit('tap', { screenId, ...out });
+    return out;
   }
 
   private onData(change: { source?: string; instance?: string }): void {
@@ -351,14 +405,19 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
         this.runners.delete(id);
       }
     }
+    for (const m of [this.tapGates, this.wokenUntil, this.lastTaps]) for (const id of m.keys()) if (!ids.has(id)) m.delete(id);
     for (const s of config.screens) {
       const failed = this.threadless.get(s.id);
       if (failed && failed.key !== JSON.stringify(s)) this.threadless.delete(s.id);
       this.runners.get(s.id)?.reconfigure(s);
     }
     this.placeRunners();
-    // A device kept across the change (same connection) still has to hear a new rotation.
-    for (const s of config.screens) this.runners.get(s.id)?.device.setRotation?.(s.rotate);
+    // A device kept across the change (same connection) still has to hear a new rotation, and whether it is to send taps.
+    for (const s of config.screens) {
+      const d = this.runners.get(s.id)?.device;
+      d?.setRotation?.(s.rotate);
+      if (d) configureTouch(d, s);
+    }
     // A browser whose key went (revoked, paired again, its screen removed) is shown nothing more.
     this.browsers.recheck();
     this.refreshPresence(false);
@@ -640,7 +699,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   refreshBacklights(now = Date.now()): void {
     for (const r of this.runners.values()) {
       if (!r.device.setDim) continue;
-      r.device.setDim(dimFor(r.screen, { sleeping: r.off || !!r.lastInfo?.sleeping, alert: !!r.alert }, now));
+      r.device.setDim(dimFor(r.screen, { sleeping: r.off || !!r.lastInfo?.sleeping, alert: !!r.alert, awake: (this.wokenUntil.get(r.screen.id) ?? 0) > now }, now));
     }
   }
 
@@ -726,6 +785,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
         presence: r.device.presence ?? null,
         /** The alert that has the screen, if any. */
         alert: r.alert?.top.id ?? null,
+        /** Touch: what its device sends now (`['tap']` for a touch screen), the screen's mode, and the last tap's outcome. */
+        touch: { input: [...(r.device.input?.kinds ?? [])], mode: screenTouch(r.screen).mode, last: this.lastTaps.get(r.screen.id) ?? null },
         /** Real fps, paint and encode times. */
         frames: r.stats.read(),
         /** Painted in a thread of its own or here, why, and what its thread holds in memory. */
@@ -809,6 +870,12 @@ function memory(): { heapBytes: number; rssBytes: number } {
   } catch {
     return { heapBytes: 0, rssBytes: 0 };
   }
+}
+
+/** Tells a touch screen's device whether Kiosko wants its taps (`touch.mode`) and its mark (`touch.feedback`). */
+function configureTouch(d: Device, s: Screen): void {
+  const t = screenTouch(s);
+  d.input?.configure?.({ on: s.enabled && t.mode !== 'off', ring: t.feedback });
 }
 
 /** A screen is paused when it is enabled and its panel is known to be missing. */

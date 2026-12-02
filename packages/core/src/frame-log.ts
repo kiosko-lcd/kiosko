@@ -29,6 +29,8 @@ export interface LogEntry {
   group: number;
   /** `new` (not sent), `flying` (in a batch not ACKed yet), `sent`. */
   state: 'new' | 'flying' | 'sent';
+  /** The driver's number for the frame it came in (`Device.seq`; 0: none): a touch names frames by it. */
+  seq: number;
   /** Its cells (end exclusive). */
   c0: number;
   r0: number;
@@ -110,9 +112,9 @@ export class FrameLog {
    * ahead that changed a lot) is not that: it goes in the queue like any
    * part, after the frames due before it. Parts are returned as false when
    * they can't be applied (nothing whole to apply them to): the driver then
-   * asks the runner for a whole frame.
+   * asks the runner for a whole frame. `seq`: the driver's number for it.
    */
-  push(u: FrameUpdate, now = Date.now()): boolean {
+  push(u: FrameUpdate, now = Date.now(), seq = 0): boolean {
     const later = (u.at ?? 0) > now && this.entries.length > 0 && u.width === this.width && u.height === this.height;
     const full = isFull(u) && !later;
     if (full || u.width !== this.width || u.height !== this.height) {
@@ -130,6 +132,7 @@ export class FrameLog {
         at,
         group: g,
         state: 'new',
+        seq,
         c0: Math.floor(part.x / CELL),
         r0: Math.floor(part.y / CELL),
         c1: Math.ceil((part.x + part.w) / CELL),

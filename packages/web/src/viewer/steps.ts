@@ -23,8 +23,8 @@ export interface StepPart<I> {
 export interface StepsOptions<I> {
   decode: (bytes: Uint8Array) => Promise<I>;
   release: (img: I) => void;
-  /** Draws a step's parts over the picture; false when they don't fit it (a picture it doesn't have). */
-  draw: (parts: StepPart<I>[], width: number, height: number) => boolean;
+  /** Draws a step's parts over the picture; false when they don't fit it (a picture it doesn't have). `n`: the PATCH it came in. */
+  draw: (parts: StepPart<I>[], width: number, height: number, n: number) => boolean;
   /** The steps due were drawn: show them. `lost`: one couldn't be, the queue was cleared (ask for the whole picture again). */
   shown: (lost: boolean) => void;
   /** Its clock, the one the steps' `at` is on. */
@@ -34,6 +34,8 @@ export interface StepsOptions<I> {
 }
 
 interface Step<I> {
+  /** The PATCH it came in (a tap names the frame on the glass by it). */
+  n: number;
   at: number;
   width: number;
   height: number;
@@ -117,7 +119,7 @@ export class StepQueue<I> {
   private add(p: Patch, st: Patch['steps'][number], px: number): Step<I> {
     // Kiosko sends steps at most 2 s ahead: one much later comes from a clock it misjudged, and is shown at once (as the ESP32 does).
     const at = st.at > this.o.now() + LATE_MS ? 0 : st.at;
-    const s: Step<I> = { at, width: p.width, height: p.height, px, parts: null, ready: Promise.resolve(), failed: false, gone: false };
+    const s: Step<I> = { n: p.n, at, width: p.width, height: p.height, px, parts: null, ready: Promise.resolve(), failed: false, gone: false };
     this.held += px;
     s.ready = Promise.all(st.parts.map((part) => this.o.decode(part.data).then((img) => ({ x: part.x, y: part.y, img }), () => null))).then((parts) => {
       if (s.gone || parts.some((part) => !part)) {
@@ -172,7 +174,7 @@ export class StepQueue<I> {
       this.letGo(s);
       const parts = s.parts;
       s.parts = null;
-      const ok = !!parts && this.o.draw(parts, s.width, s.height);
+      const ok = !!parts && this.o.draw(parts, s.width, s.height, s.n);
       for (const part of parts ?? []) this.o.release(part.img);
       drew = true;
       if (!ok) {

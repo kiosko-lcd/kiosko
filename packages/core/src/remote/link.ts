@@ -5,7 +5,9 @@
  */
 import { connect, type Socket } from 'node:net';
 import { randomBytes } from 'node:crypto';
+import type { InputKind } from '@kiosko/sdk';
 import { KEY_LEN, LABEL_AUTH_D, LABEL_AUTH_K, NONCE_LEN, PORT, PROTO, SpakeA, authMac, equal, open, seal, sessionKeys, type Session } from './crypto.ts';
+import { inputKinds } from './screen-input.ts';
 
 export const T = {
   HELLO: 0x01,
@@ -33,7 +35,8 @@ export const T = {
   OTA_END: 0x1b,
   OTA_DONE: 0x1c,
   LOGS: 0x1d,
-  /** 0x1E is INPUT, for touch screens (docs/es/estudio-tactil.md): not yet. */
+  /** A tap on a touch screen (docs/es/estudio-tactil.md); no firmware sends it yet. */
+  INPUT: 0x1e,
   PATCH: 0x1f,
   TIME: 0x20,
 } as const;
@@ -56,6 +59,8 @@ export interface ScreenInfo {
   max: number;
   /** It takes frames in parts (PATCH) and answers TIME (docs/remote-screen.md), version 1. Missing: whole frames only. */
   patch?: number;
+  /** What it sends of what people do on it (INPUT): `["tap"]` for a touch screen. Missing: nothing. */
+  input?: InputKind[];
 }
 
 /** A refusal from the screen: `code` is one of docs/remote-screen.md's. */
@@ -191,7 +196,7 @@ export class Wire {
 
 function toInfo(j: Record<string, unknown>): ScreenInfo {
   const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-  return { proto: num(j.proto), uid: String(j.uid ?? ''), id: String(j.id ?? ''), model: String(j.model ?? ''), w: num(j.w), h: num(j.h), rot: num(j.rot), fw: String(j.fw ?? ''), paired: j.paired === true, ...(typeof j.pairing === 'boolean' ? { pairing: j.pairing } : {}), max: num(j.max, 64 * 1024), ...(num(j.patch) >= 1 ? { patch: num(j.patch) } : {}) };
+  return { proto: num(j.proto), uid: String(j.uid ?? ''), id: String(j.id ?? ''), model: String(j.model ?? ''), w: num(j.w), h: num(j.h), rot: num(j.rot), fw: String(j.fw ?? ''), paired: j.paired === true, ...(typeof j.pairing === 'boolean' ? { pairing: j.pairing } : {}), max: num(j.max, 64 * 1024), ...(num(j.patch) >= 1 ? { patch: num(j.patch) } : {}), ...(inputKinds(j.input).length ? { input: inputKinds(j.input) } : {}) };
 }
 
 /** HELLO → INFO. */

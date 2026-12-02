@@ -5,15 +5,16 @@
  * Runtime) or in a thread of its own (see threads/); either way through a
  * `RunnerHost`, which gives it the config, the plugins and the data.
  */
-import { PAD_KEYS, createFormatters, isLimitedColor, validate, type PadEvent, type Theme } from '@kiosko/sdk';
+import { PAD_KEYS, createFormatters, isLimitedColor, localize, validate, type DeviceInput, type PadEvent, type Theme } from '@kiosko/sdk';
 import { pixelShift } from '@loksly/lcd-canvas-kit';
 import type { Canvas } from '@napi-rs/canvas';
 import { alertIntensity, alertStepMs, paintAlert } from './alert-paint.ts';
 import type { ShownAlert } from './alerts.ts';
 import { AnimationScheduler, type DueAnimation } from './animation.ts';
 import { composePage, rotateCanvas, type Animatable, type ComposeResult, type TileCache, type TileSize } from './compositor.ts';
-import { legibleCjkPx, paintTurn, type Config, type Page, type Screen } from './config/model.ts';
-import { choosePage, type ContextPick } from './context.ts';
+import { legibleCjkPx, paintTurn, screenTouch, whenMatches, type Config, type Page, type Screen } from './config/model.ts';
+import { choosePage, inRotation, type ContextPick } from './context.ts';
+import { CONFIRM_MS, GlassRing, RING_MS, TAP_AGAIN, decideTap, type FrameLook, type GlassRecord, type TapInput, type TapOutcome } from './touch.ts';
 import type { TurnMemos } from './layout/stack.ts';
 import { builtinDefinition, encodeFor, type Device } from './devices.ts';
 import { planParts, type FramePart, type FrameUpdate, type PartsPlan, type Rect } from './frame-parts.ts';
@@ -227,6 +228,8 @@ export interface RunnerHost {
   /** The page shown changed: what data counts as visible changes too. */
   pageChanged(): void;
   openDevice(screen: Screen, log: (m: string) => void): Device;
+  /** Its device says someone touched it (touch.ts): the runtime decides (`Runtime.tap`). */
+  deviceInput?(screenId: string, e: DeviceInput): void;
 }
 
 /**
@@ -270,6 +273,14 @@ export interface Runner {
   playNow(slotId: string, play?: boolean): Promise<void>;
   stopInterlude(): void;
   press(e: PadEvent): boolean;
+  /**
+   * A tap that went through the runtime's filter (touch.ts): what it does,
+   * by what was on the glass when the finger went down. The runtime does
+   * what only it can (dismissing the alert everywhere, the backlight).
+   */
+  tap(input: TapInput): Promise<TapOutcome>;
+  /** Paints now (or right after the paint under way), not at the next tick: a tap's answer. */
+  paintSoon(): void;
   close(): void;
 }
 
@@ -355,6 +366,27 @@ export class ScreenRunner implements Runner {
   private readonly themeClock = new ThemeClock();
   /** The theme of the last page frame, to tell a switch (see `paint`). */
   private paintedTheme: string | null = null;
+  /** What each frame handed to the device showed, for a few seconds: a tap finds there what was under the finger (touch.ts). */
+  readonly glass = new GlassRing();
+  /** The frames' numbers when the device has none of its own (`Device.seq`). */
+  private ownSeq = 0;
+  /** What the last page frame showed (an animation's frames show the same tiles). */
+  private pageLook: FrameLook | null = null;
+  /** Taps attended so far (`FrameLook.taps`). */
+  private taps = 0;
+  /** Tiles showing the widget a tap chose, until when. */
+  private tapTiles = new Map<string, { id: string; until: number }>();
+  /** The page a tap chose (before a pinned or a context page), and the one the rotation stays at after any tap. */
+  private tapPage: { id: string; until: number } | null = null;
+  private heldPage: { id: string; until: number } | null = null;
+  /** Woken by a tap: not asleep (`sleepWhenIdle`) until then. */
+  private awakeUntil = 0;
+  /** A critical alert's first tap: a second one before `until` dismisses it. */
+  private confirm: { alert: string; until: number } | null = null;
+  /** A paint was asked for while one was under way (a tap): another one right after. */
+  private again = false;
+  /** Stops hearing the device's taps. */
+  private unlisten: (() => void) | null = null;
 
   screen: Screen;
   /** What its frames must be for its device (see `outputOf`). */
@@ -375,6 +407,10 @@ export class ScreenRunner implements Runner {
   /** Paints for `d` from now on: it asks this runner for whole frames and says when it takes parts (see `DeviceOwner`). */
   private adopt(d: Device): void {
     d.owner = { fullWanted: () => this.requestFull(), modeChanged: () => this.modeChanged() };
+    // Its taps go to the runtime, which decides; frames numbered by another device mean nothing to this one.
+    this.unlisten?.();
+    this.unlisten = d.input?.on((e) => this.rt.deviceInput?.(this.screen.id, e)) ?? null;
+    this.glass.clear();
   }
 
   /** The next frame goes whole, painted from the start: the screen came back, or lost what it had. */
@@ -453,12 +489,27 @@ export class ScreenRunner implements Runner {
     return { width, height, parts };
   }
 
-  /** Hands parts (or a whole frame in parts' clothing) to the device and counts it. */
-  private async sendUpdate(u: FrameUpdate): Promise<void> {
+  /** Hands parts (or a whole frame in parts' clothing) to the device and counts it; `look`: what it shows (touch.ts). */
+  private async sendUpdate(u: FrameUpdate, look: FrameLook): Promise<void> {
     // A new marker each time: "something went" for the `lastLook` shortcut.
     this.last = Buffer.alloc(0);
-    await this.device.update!(u);
-    this.stats.sentAt(Date.now());
+    const sent = this.device.update!(u);
+    const rec = this.handed(look);
+    await sent;
+    rec.sentAt = Date.now();
+    this.stats.sentAt(rec.sentAt);
+  }
+
+  /** A frame just handed to the device: what it shows, by the device's number for it, for a tap to come (touch.ts). */
+  private handed(look: FrameLook): GlassRecord {
+    const now = Date.now();
+    this.glass.keepMs = RING_MS + screenTouch(this.screen).settleMs;
+    return this.glass.push({ seq: this.device.seq ?? ++this.ownSeq, look: { ...look, taps: this.taps }, handedAt: now, sentAt: null, infoAt: this.lastInfo?.at ?? now });
+  }
+
+  /** What a frame of this screen shows, for a tap (touch.ts). */
+  private look(kind: FrameLook['kind'], o: Partial<FrameLook> = {}): FrameLook {
+    return { kind, page: this.page?.id ?? null, tiles: [], shift: { x: 0, y: 0 }, width: this.screen.width, height: this.screen.height, turn: this.turn(), taps: this.taps, ...o };
   }
 
   /**
@@ -466,18 +517,18 @@ export class ScreenRunner implements Runner {
    * the last frame; to the rest, the whole frame within `maxBytes`, unless
    * it is the one the panel has. False when nothing went.
    */
-  private async emit(c: Canvas, kind: 'png' | 'jpeg', quality: number, paintMs: number, o: { at?: number; always?: boolean } = {}): Promise<boolean> {
+  private async emit(c: Canvas, kind: 'png' | 'jpeg', quality: number, paintMs: number, o: { look: FrameLook; at?: number; always?: boolean }): Promise<boolean> {
     if (this.takesParts()) {
       const u = await this.partsOf(c, kind, quality, paintMs);
       if (!u) return false;
-      await this.sendUpdate(o.at === undefined ? u : { ...u, at: o.at });
+      await this.sendUpdate(o.at === undefined ? u : { ...u, at: o.at }, o.look);
       return true;
     }
     const out = await this.fit(c, kind, quality, this.screen, paintMs);
     // An animation's frames go all (`always`): its pace is the panel's fps.
     if (!o.always && this.last?.equals(out)) return false;
     this.last = out;
-    await this.send(out);
+    await this.send(out, o.look);
     return true;
   }
 
@@ -623,7 +674,10 @@ export class ScreenRunner implements Runner {
   }
 
   currentPage(now: number): Page | null {
-    return choosePage(this.screen, now, this.rt.working(now), this.pinned, this.context?.page ?? null);
+    const working = this.rt.working(now);
+    // A page a tap chose goes before a pinned or a context page, for a while; after any tap the rotation stays where it was.
+    const on = (h: { id: string; until: number } | null) => (h && now < h.until && this.screen.pages.some((p) => p.id === h.id && p.enabled !== false && whenMatches(p.when, working)) ? h.id : null);
+    return choosePage(this.screen, now, working, on(this.tapPage) ?? this.pinned, this.context?.page ?? null, on(this.heldPage));
   }
 
   /**
@@ -686,6 +740,10 @@ export class ScreenRunner implements Runner {
       this.rt.log(`screen:${this.screen.name}`, `paint failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       this.busy = false;
+      if (this.again && !this.closed) {
+        this.again = false;
+        setImmediate(() => void this.update(Date.now()));
+      }
       if (pull) {
         // A tile still waiting for its picture (an isolated plugin's, painted in its process) asks to be painted
         // again within a quarter of a second: a pull screen is painted again, within its lead, until it has it,
@@ -699,10 +757,13 @@ export class ScreenRunner implements Runner {
     }
   }
 
-  /** Sends a frame and counts it. */
-  private async send(out: Buffer): Promise<void> {
-    await this.device.send(out);
-    this.stats.sentAt(Date.now());
+  /** Sends a frame and counts it; `look`: what it shows (touch.ts). */
+  private async send(out: Buffer, look: FrameLook): Promise<void> {
+    const sent = this.device.send(out);
+    const rec = this.handed(look);
+    await sent;
+    rec.sentAt = Date.now();
+    this.stats.sentAt(rec.sentAt);
   }
 
   private async paint(page: Page | null, now: number): Promise<void> {
@@ -719,6 +780,7 @@ export class ScreenRunner implements Runner {
     const swap = turn === 90 || turn === 270;
     const into = this.canvases.take(swap ? screen.height : screen.width, swap ? screen.width : screen.height, this.shown);
     if (page && !this.off) {
+      const forced = this.tapForced(now);
       result = composePage({
         cfg: this.rt.config,
         screen,
@@ -736,11 +798,12 @@ export class ScreenRunner implements Runner {
         turns: this.turns,
         rotate: turn,
         into,
+        ...(forced ? { forceShown: forced } : {}),
       });
       canvas = result.canvas;
       this.animatable = result.animatable;
-      // The next theme switch too, so it shows at its minute.
-      this.nextAt = Math.min(result.nextAt, now + 60_000, until ?? Infinity, switched ? now + THEME_SETTLE_MS : Infinity);
+      // The next theme switch too, so it shows at its minute; and when what a tap chose (or woke) is over.
+      this.nextAt = Math.min(result.nextAt, now + 60_000, until ?? Infinity, switched ? now + THEME_SETTLE_MS : Infinity, this.tapEnds(now));
       // How long each widget took (the ones painted now, not those from the cache).
       for (const t of result.tiles) {
         if (t.renderMs === undefined || !t.shown) continue;
@@ -758,7 +821,10 @@ export class ScreenRunner implements Runner {
       this.animatable = [];
       this.nextAt = Math.min(now + 60_000, until ?? Infinity);
     }
-    const sleeping = this.off || !!(screen.sleepWhenIdle && result?.idle);
+    // Woken by a tap: not asleep until `awakeUntil`.
+    const sleeping = this.off || !!(screen.sleepWhenIdle && result?.idle && now >= this.awakeUntil);
+    const shows = result && !sleeping ? this.look('page', { page: page!.id, tiles: result.tiles, shift: result.shift }) : this.look(this.off || !result ? 'black' : 'sleep');
+    if (result && !sleeping) this.pageLook = shows;
     // The same picture the panel already has (every tile from the cache, or
     // black again): no encoding, no sending, nothing new for the editor.
     // A page whose widgets didn't change used to be encoded every time some
@@ -778,7 +844,7 @@ export class ScreenRunner implements Runner {
       this.lastInfo = { screenId: screen.id, pageId: page?.id ?? null, at: now, image: lazyJpeg(canvas, turn), tiles: result?.tiles ?? [], interlude: null, sleeping };
       this.shown = canvas;
       this.rt.frame(this.lastInfo);
-      await this.emit(canvas, kind, screen.jpegQuality, performance.now() - t0);
+      await this.emit(canvas, kind, screen.jpegQuality, performance.now() - t0, { look: shows });
       this.lastLook = look === null || !this.last ? null : { look, frame: this.last };
       return;
     }
@@ -791,7 +857,7 @@ export class ScreenRunner implements Runner {
     this.rt.frame(this.lastInfo);
     if (!this.last?.equals(out)) {
       this.last = out;
-      await this.send(out);
+      await this.send(out, shows);
     }
     this.lastLook = look === null ? null : { look, frame: this.last };
   }
@@ -811,7 +877,9 @@ export class ScreenRunner implements Runner {
     const sinceText = createFormatters({ locale: resolveLocale(cfg), timeFormat: cfg.timeFormat, now }).time(a.since);
     const minPx = legibleCjkPx(screen);
     const theme = this.theme(now);
-    const key = JSON.stringify([a.id, a.level, a.title, a.text, a.source, a.detail, a.icon, shown.more, intensity, shift, sinceText, minPx, screen.width, screen.height, screen.rotate, theme.id]);
+    // After a first tap on a critical one: "Tap again to dismiss", for a few seconds (touch.ts).
+    const hint = this.confirm?.alert === a.id && now < this.confirm.until ? localize(TAP_AGAIN, resolveLocale(cfg)) : undefined;
+    const key = JSON.stringify([a.id, a.level, a.title, a.text, a.source, a.detail, a.icon, shown.more, intensity, shift, sinceText, minPx, screen.width, screen.height, screen.rotate, theme.id, hint ?? null]);
     if (key === this.alertKey) return;
     this.alertKey = key;
     const t0 = performance.now();
@@ -819,12 +887,12 @@ export class ScreenRunner implements Runner {
     setFontLocale(resolveLocale(cfg));
     kit.setMinCjkPx(minPx);
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
-    paintAlert(canvas.getContext('2d'), screen.width, screen.height, shown, { intensity, fonts: theme.fonts, minPx, sinceText, shift });
+    paintAlert(canvas.getContext('2d'), screen.width, screen.height, shown, { intensity, fonts: theme.fonts, minPx, sinceText, shift, ...(hint ? { hint } : {}) });
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const turned = rotateCanvas(canvas, this.turn());
     this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: now, image: lazyJpeg(canvas), tiles: [], interlude: null, alert: a.id, sleeping: false };
     this.rt.frame(this.lastInfo);
-    await this.emit(turned, kind, screen.jpegQuality || 85, performance.now() - t0);
+    await this.emit(turned, kind, screen.jpegQuality || 85, performance.now() - t0, { look: this.look('alert', { alert: { id: a.id, critical: a.level === 'critical', dismissible: a.dismissible } }) });
   }
 
   /**
@@ -888,7 +956,7 @@ export class ScreenRunner implements Runner {
       g.save();
       paintBoot(g, screen.width, screen.height, ms, look);
       g.restore();
-      await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0, { always: true });
+      await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0, { always: true, look: this.look('interlude', { interlude: { type: 'kiosko/boot', play: false } }) });
       if (i % 4 === 0) {
         const snap = CANVAS.createCanvas(canvas.width, canvas.height);
         snap.getContext('2d').drawImage(canvas, 0, 0);
@@ -915,7 +983,7 @@ export class ScreenRunner implements Runner {
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: now, image: lazyJpeg(canvas), tiles: [], interlude: 'kiosko/welcome', sleeping: false };
     this.rt.frame(this.lastInfo);
-    await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0);
+    await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0, { look: this.look('interlude', { interlude: { type: 'kiosko/welcome', play: false } }) });
   }
 
   /**
@@ -972,6 +1040,7 @@ export class ScreenRunner implements Runner {
     const kind = encodeFor(this.screen.device, this.screen.jpegQuality || 85);
     const canvas = CANVAS.createCanvas(this.screen.width, this.screen.height);
     const g = canvas.getContext('2d');
+    const shows = this.look('interlude', { interlude: { type: due.type, play: playing } });
     let start = Date.now();
     // maxSeconds is a time: a screen slower than the interlude's fps plays fewer frames, not longer.
     const until = playing ? Infinity : Date.now() + due.maxSeconds * 1000;
@@ -992,7 +1061,7 @@ export class ScreenRunner implements Runner {
         g.restore();
       }
       // Encoded off the JS thread: meanwhile the other screens paint and play.
-      await this.emit(rotateCanvas(canvas, this.turn()), kind, this.screen.jpegQuality || 85, performance.now() - t0, { always: true });
+      await this.emit(rotateCanvas(canvas, this.turn()), kind, this.screen.jpegQuality || 85, performance.now() - t0, { always: true, look: shows });
       if (i % 3 === 0) {
         // The interlude draws every frame on the same canvas: snapshot it.
         const snap = CANVAS.createCanvas(canvas.width, canvas.height);
@@ -1132,7 +1201,9 @@ export class ScreenRunner implements Runner {
       await new Promise((r) => setImmediate(r));
     }
     const what = items.map((x) => `${x.animatable.type} ${x.play.plan.id}`).join(' + ');
-    if (parts) return this.playAnimationParts(await Promise.all(updates), fps, hold, abort, what, t0, at);
+    // Its frames show the page's tiles as they were (touch.ts).
+    const shows = this.pageLook?.page === page.id ? this.pageLook : this.look('page', { page: page.id });
+    if (parts) return this.playAnimationParts(await Promise.all(updates), fps, hold, abort, what, t0, shows, at);
     const outs = await Promise.all(sent.map((x) => x.out));
     this.rt.log(`screen:${screen.name}`, `animating ${what}: ${sent.length} frames at ${fps} fps (painted in ${Date.now() - t0} ms)${inSync(at)}`, 'debug');
     const holdAt = hold ? Math.max(0, Math.min(sent.length - 1, hold.index - 1)) : -1;
@@ -1144,7 +1215,7 @@ export class ScreenRunner implements Runner {
       // Late: skip the frame rather than let the delay pile up.
       const due = Math.floor(((Date.now() - start) * fps) / 1000);
       if (k < due - 1 && k !== holdAt && k < sent.length - 1) continue;
-      await this.send(outs[k]!);
+      await this.send(outs[k]!, shows);
       if (sent[k]!.snap) {
         this.lastInfo = { screenId: screen.id, pageId: page.id, at: Date.now(), image: lazyFromFrame(outs[k]!, kind, turn, this.spec), tiles: [], interlude: null, animation: items.map((x) => x.animatable.type).join(', '), sleeping: false };
         this.shown = null;
@@ -1174,7 +1245,7 @@ export class ScreenRunner implements Runner {
    * next frame goes whole, so the screen drops the frames it still had
    * queued.
    */
-  private async playAnimationParts(updates: (FrameUpdate | null)[], fps: number, hold: { index: number; ms: number } | undefined, abort: () => boolean, what: string, paintStart: number, at?: number): Promise<boolean> {
+  private async playAnimationParts(updates: (FrameUpdate | null)[], fps: number, hold: { index: number; ms: number } | undefined, abort: () => boolean, what: string, paintStart: number, shows: FrameLook, at?: number): Promise<boolean> {
     const step = 1000 / fps;
     const holdAt = hold ? Math.max(0, Math.min(updates.length - 1, hold.index - 1)) : -1;
     const ahead = !!this.device.timeline?.();
@@ -1202,7 +1273,7 @@ export class ScreenRunner implements Runner {
       for (let k = 0; k < updates.length; k++) {
         if (abort()) return cut();
         const u = updates[k];
-        if (u) await this.sendUpdate({ ...u, at: start + shift + k * step });
+        if (u) await this.sendUpdate({ ...u, at: start + shift + k * step }, shows);
         if (k === holdAt && hold) shift += hold.ms;
       }
       const end = start + shift + updates.length * step;
@@ -1217,7 +1288,7 @@ export class ScreenRunner implements Runner {
     for (let k = 0; k < updates.length; k++) {
       if (abort()) return cut();
       const u = updates[k];
-      if (u) await this.sendUpdate(u);
+      if (u) await this.sendUpdate(u, shows);
       if (hold && k === holdAt) {
         const until = Date.now() + hold.ms;
         while (Date.now() < until && !abort()) await sleep(Math.min(250, until - Date.now()));
@@ -1261,6 +1332,8 @@ export class ScreenRunner implements Runner {
 
   setPinned(pageId: string | null): void {
     this.pinned = pageId;
+    // Pinned from outside (the editor, Home Assistant) after a tap: the pin wins.
+    this.tapPage = this.heldPage = null;
     this.dirty = true;
   }
 
@@ -1294,6 +1367,112 @@ export class ScreenRunner implements Runner {
     this.dirty = true;
   }
 
+  async tap(input: TapInput): Promise<TapOutcome> {
+    return this.tapNow(input);
+  }
+
+  /**
+   * See `Runner.tap`. `shown`: when the frame numbered `seq` reached the
+   * glass (a thread is told by the main thread, which has the device);
+   * missing: the device's ACKs, else when its `send` ended.
+   */
+  tapNow(input: TapInput, shown?: (seq: number) => number | null): TapOutcome {
+    const now = Date.now();
+    const touch = screenTouch(this.screen);
+    this.glass.prune(now);
+    const records = this.glass.records;
+    let index = records.length - 1;
+    if (input.frameAt !== undefined) {
+      // The editor's picture: the frame it shows, or the latest when it is not kept any more.
+      const i = this.glass.indexAt(input.frameAt);
+      if (i >= 0) index = i;
+    } else if (input.seq !== undefined) index = this.glass.indexOf(input.seq);
+    const glassAt = (r: GlassRecord) => (shown ? shown(r.seq) : (this.device.shownAt?.(r.seq) ?? null)) ?? r.sentAt ?? r.handedAt;
+    const a = this.alert?.top;
+    const d = decideTap(input, {
+      records,
+      index,
+      glassAt,
+      touch,
+      now,
+      alert: a ? { id: a.id, critical: a.level === 'critical', dismissible: a.dismissible } : null,
+      interlude: this.interlude ? { type: this.interlude.type, play: this.interlude.play } : null,
+      confirm: this.confirm,
+      pages: this.tapPages(now),
+    });
+    const out: TapOutcome = { result: 'ignored', at: now, ...(d.x !== undefined ? { x: d.x, y: d.y } : {}) };
+    const until = now + touch.holdMs;
+    switch (d.do) {
+      case 'ignore':
+        return { ...out, why: d.why };
+      case 'alert':
+        // Dismissed by the runtime (everywhere, as from the editor); a critical one waits for a second tap.
+        this.confirm = d.dismiss ? null : { alert: d.alert, until: now + CONFIRM_MS };
+        if (!d.dismiss) this.alertKey = null;
+        this.attended(now, touch.holdMs);
+        return { ...out, result: 'alert', alert: d.alert, ...(d.dismiss ? {} : { confirm: true, until: now + CONFIRM_MS }) };
+      case 'wake':
+        this.awakeUntil = now + touch.wakeMs;
+        this.attended(now, touch.holdMs);
+        return { ...out, result: 'wake', until: this.awakeUntil };
+      case 'interlude':
+        this.stopInterlude();
+        this.attended(now, touch.holdMs);
+        return { ...out, result: 'interlude' };
+      case 'stack':
+        this.tapTiles.set(d.tile, { id: d.to, until });
+        this.attended(now, touch.holdMs);
+        return { ...out, result: 'stack', tile: d.tile, from: d.from, to: d.to, until, ...(d.back ? { back: true } : {}) };
+      case 'page':
+        this.tapPage = { id: d.to, until };
+        this.tapTiles.clear();
+        this.attended(now, touch.holdMs, d.to);
+        return { ...out, result: 'page', from: d.from, to: d.to, until, ...(d.tile ? { tile: d.tile } : {}), ...(d.back ? { back: true } : {}) };
+    }
+  }
+
+  /** A tap did something: the pages stay where they are a while (someone is looking), and it shows at once. */
+  private attended(now: number, holdMs: number, page = this.page?.id): void {
+    this.taps++;
+    if (page) this.heldPage = { id: page, until: now + holdMs };
+    this.dirty = true;
+    this.paintSoon();
+  }
+
+  /** Paints now, or right after the paint under way: a tap's answer doesn't wait for the next tick. */
+  paintSoon(): void {
+    if (this.closed) return;
+    if (this.busy) {
+      this.again = true;
+      return;
+    }
+    void this.update(Date.now());
+  }
+
+  /** The pages a tap goes through, in the config's order: those in the rotation (all, when none is), and the pinned and the context page. */
+  private tapPages(now: number): string[] {
+    const working = this.rt.working(now);
+    const eligible = this.screen.pages.filter((p) => p.enabled !== false && whenMatches(p.when, working));
+    const rotation = eligible.filter(inRotation);
+    const base = rotation.length ? rotation : eligible;
+    const ctx = this.context?.page ?? null;
+    return eligible.filter((p) => base.includes(p) || p.id === ctx || p.id === this.pinned).map((p) => p.id);
+  }
+
+  /** The widgets taps chose for tiles, while they last. */
+  private tapForced(now: number): Record<string, string> | null {
+    for (const [tile, h] of this.tapTiles) if (now >= h.until) this.tapTiles.delete(tile);
+    return this.tapTiles.size ? Object.fromEntries([...this.tapTiles].map(([tile, h]) => [tile, h.id])) : null;
+  }
+
+  /** When something a tap chose or woke ends: the next paint, then. */
+  private tapEnds(now: number): number {
+    let at = Infinity;
+    for (const h of this.tapTiles.values()) at = Math.min(at, h.until);
+    if (this.awakeUntil > now) at = Math.min(at, this.awakeUntil);
+    return at;
+  }
+
   /** A button from the Play page, for the interlude being played; false when none is. */
   press(e: PadEvent): boolean {
     if (!this.pad || !PAD_KEYS.includes(e.key)) return false;
@@ -1305,12 +1484,16 @@ export class ScreenRunner implements Runner {
   takeDevice(): Device {
     this.deviceTaken = true;
     this.device.owner = null;
+    this.unlisten?.();
+    this.unlisten = null;
     return this.device;
   }
 
   close(): void {
     this.closed = true;
     this.interlude = null;
+    this.unlisten?.();
+    this.unlisten = null;
     if (!this.deviceTaken) this.device.close();
   }
 }

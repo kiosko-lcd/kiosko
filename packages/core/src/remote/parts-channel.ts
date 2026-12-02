@@ -20,17 +20,17 @@ export class PartsChannel {
   /** Bytes of the last whole frame: the log growing well past it asks for a new one. */
   private wholeBytes = 0;
 
-  /** A whole frame given as before (JPEG or PNG bytes, to a screen that took whole frames then): the base for the parts that follow. */
-  keepWhole(frame: Buffer): void {
+  /** A whole frame given as before (JPEG or PNG bytes, to a screen that took whole frames then): the base for the parts that follow. `seq`: the driver's number for it. */
+  keepWhole(frame: Buffer, seq = 0): void {
     const s = imageSize(frame);
     if (!s) return;
-    this.log.push({ width: s.width, height: s.height, parts: [{ x: 0, y: 0, w: s.width, h: s.height, data: frame }] });
+    this.log.push({ width: s.width, height: s.height, parts: [{ x: 0, y: 0, w: s.width, h: s.height, data: frame }] }, Date.now(), seq);
     this.wholeBytes = frame.length;
   }
 
-  /** Parts or a whole frame from the runner; false when they can't be applied (the driver asks for a whole one). */
-  push(u: FrameUpdate, now = Date.now()): boolean {
-    const ok = this.log.push(u, now);
+  /** Parts or a whole frame from the runner; false when they can't be applied (the driver asks for a whole one). `seq`: the driver's number for it. */
+  push(u: FrameUpdate, now = Date.now(), seq = 0): boolean {
+    const ok = this.log.push(u, now, seq);
     const p = u.parts[0];
     if (ok && u.parts.length === 1 && p && p.w === u.width && p.h === u.height) this.wholeBytes = p.data.length;
     return ok;
@@ -48,6 +48,11 @@ export class PartsChannel {
 
   get busy(): boolean {
     return !!this.flying;
+  }
+
+  /** The newest frame (the driver's number) in the batch in flight: what the screen shows once it is drawn. 0: none. */
+  get flyingSeq(): number {
+    return this.flying ? Math.max(0, ...this.flying.batch.entries.map((e) => e.seq)) : 0;
   }
 
   /**

@@ -138,7 +138,8 @@ export class DefinedDevice implements Device {
   private opening: Promise<void> | null = null;
   private closed = false;
   private latestFrame: DeviceFrame | null = null;
-  private seq = 0;
+  /** The `seq` of the last frame given to it (`Device.seq`; a frame equal to the last one gets none). */
+  seq = 0;
   private presenceInfo: PresenceInfo | undefined;
   /** Push: when the last frame went out, and the one waiting for its turn (`maxFps`). */
   private lastOut = -Infinity;

@@ -523,6 +523,18 @@ export function startServer(o: ServerOptions) {
       for (const e of events.slice(0, 32)) taken = runtime.press(decodeURIComponent(mm[1]!), e as never) || taken;
       return json(res, 200, { ok: true, playing: taken });
     }
+    // A tap on a screen's live picture (touch.ts): in the picture's own coordinates (the page, not turned), on the frame it shows (its `at`).
+    mm = /^\/api\/screens\/([^/]+)\/tap$/.exec(p);
+    if (mm && m === 'POST') {
+      const id = decodeURIComponent(mm[1]!);
+      if (!runtime.config.screens.some((s) => s.id === id)) return json(res, 404, { error: 'unknown screen', code: 'unknownScreen' });
+      const b = (await body(req, 4096)) as { x?: unknown; y?: unknown; frame?: unknown };
+      const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      const x = n(b?.x), y = n(b?.y), frame = n(b?.frame);
+      if (x === null || y === null) return json(res, 400, { error: 'x and y: numbers, in the picture\'s pixels', code: 'badTap' });
+      const outcome = await runtime.tap(id, { x, y, space: 'page', ...(frame !== null ? { frameAt: frame } : {}), downAt: Date.now() });
+      return json(res, 200, { ok: true, outcome });
+    }
     // Alerts: the active ones, one from outside, seen, snoozed, taken away, a screen's test.
     if (p === '/api/alerts' && m === 'GET') return json(res, 200, { alerts: runtime.listAlerts() });
     if (p === '/api/alerts' && m === 'POST') {
