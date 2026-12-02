@@ -12,6 +12,21 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.22: solo lo que cambia, y a su hora
+
+- **Las pantallas de navegador y Wi-Fi reciben solo lo que cambió**: un
+  reloj que avanza son unos pocos KB en vez de la imagen entera, y una ESP32
+  lo pinta en 2–3 ms en vez de unos 80. Una tableta que se recarga vuelve a
+  ver su imagen al instante. Las pantallas Wi-Fi necesitan el firmware
+  0.1.5: *Actualizar el firmware a 0.1.5* en la tarjeta de la pantalla.
+- **Las animaciones van a su ritmo**: cada fotograma sale por adelantado con
+  el instante en que se muestra, según un reloj que comparten todas las
+  pantallas.
+- **cats 0.2.5**: la misma habitación en dos pantallas hace los gestos a la
+  vez. Actualízalo desde **Plugins**.
+- **Para quien escribe plugins**: `animationSync` reproduce las animaciones
+  de un widget a la vez en todas las pantallas que lo muestran.
+
 ## 0.2.21: tus métricas en el panel
 
 - **Plugin nuevo, metrics**: Prometheus, Alertmanager y Grafana. Una

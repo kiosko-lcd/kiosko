@@ -10,6 +10,20 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.22: only what changes, and on time
+
+- **Browser and Wi-Fi screens get only what changed**: a ticking clock is a
+  few KB instead of a whole picture, and an ESP32 draws it in 2–3 ms
+  instead of about 80. A reloaded tablet shows its picture again at once.
+  Wi-Fi screens need firmware 0.1.5: *Update firmware to 0.1.5* on the
+  screen's card.
+- **Animations play on time**: each frame goes out ahead with the moment it
+  is shown, on a clock every screen shares.
+- **cats 0.2.5**: the same room on two screens gestures together. Update it
+  from **Plugins**.
+- **For plugin authors**: `animationSync` plays a widget's animations
+  together on every screen that shows it.
+
 ## 0.2.21: your metrics on the panel
 
 - **New plugin, metrics**: Prometheus, Alertmanager and Grafana. A PromQL

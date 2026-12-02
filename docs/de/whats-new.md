@@ -13,6 +13,22 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.22: nur, was sich ändert, und pünktlich
+
+- **Browser- und WLAN-Bildschirme bekommen nur, was sich geändert hat**:
+  Eine laufende Uhr sind ein paar KB statt des ganzen Bildes, und ein ESP32
+  zeichnet sie in 2–3 ms statt in etwa 80. Ein neu geladenes Tablet zeigt
+  sein Bild sofort wieder. WLAN-Bildschirme brauchen die Firmware 0.1.5:
+  *Firmware auf 0.1.5 aktualisieren* auf der Karte des
+  Bildschirms.
+- **Animationen laufen pünktlich**: Jedes Bild geht vorab mit dem Moment
+  hinaus, in dem es gezeigt wird, nach einer Uhr, die alle Bildschirme
+  teilen.
+- **cats 0.2.5**: Derselbe Raum auf zwei Bildschirmen macht die Gesten
+  gleichzeitig. Aktualisieren über **Plugins**.
+- **Für Plugin-Autoren**: `animationSync` spielt die Animationen eines
+  Widgets auf allen Bildschirmen, die es zeigen, gleichzeitig ab.
+
 ## 0.2.21: deine Metriken auf dem Panel
 
 - **Neues Plugin, metrics**: Prometheus, Alertmanager und Grafana. Eine
