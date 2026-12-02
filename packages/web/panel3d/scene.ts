@@ -18,6 +18,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { Crowd } from './crowd.ts';
 import { PANEL, Panel } from './panel.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
@@ -84,6 +85,8 @@ export interface SceneOptions {
    * dragging, and the stack grows from one panel to three on request. See `direct`.
    */
   directed?: boolean;
+  /** The other screens Kiosko shows on, around the panel, there when asked for (`Direction.crowd`; crowd.ts). */
+  crowd?: boolean;
 }
 
 /** Where a directed scene is asked to be: it eases there. */
@@ -98,6 +101,12 @@ export interface Direction {
   shiftY: number;
   /** 0 = one panel, 0.5 = two, 1 = the three of them: the others drop onto it one after another. */
   stack: number;
+  /**
+   * 1 = the other screens around the panel (a TV, a tablet, a phone…) and the camera far enough
+   * back to take them all in; towards 0 they step back into the dark, one after another. Only with
+   * the `crowd` option.
+   */
+  crowd: number;
 }
 
 /** From how high the panels of a growing stack come down. */
@@ -110,6 +119,8 @@ const smooth = (x: number) => {
 export class Scene3D {
   readonly canvas: HTMLCanvasElement;
   panels: Panel[] = [];
+  /** The other screens, with the `crowd` option: the front page hands them their frames. */
+  readonly crowd: Crowd | null = null;
   /** Told when the quality steps down by itself. */
   onQuality: ((q: Quality) => void) | null = null;
 
@@ -140,7 +151,7 @@ export class Scene3D {
   private touched = false;
   private slow = { frames: 0, seconds: 0, strikes: 0, warmup: 90 };
   /** Directed: where it has been asked to be, and where it is now (it arrives from a little further away). */
-  private readonly want: Direction = { azimuth: THREE.MathUtils.radToDeg(HOME.azimuth), elevation: 90 - THREE.MathUtils.radToDeg(HOME.polar), zoom: 1, shiftX: 0, shiftY: 0, stack: 0 };
+  private readonly want: Direction = { azimuth: THREE.MathUtils.radToDeg(HOME.azimuth), elevation: 90 - THREE.MathUtils.radToDeg(HOME.polar), zoom: 1, shiftX: 0, shiftY: 0, stack: 0, crowd: 0 };
   private readonly at: Direction = { ...this.want, zoom: 0.72 };
   /** It has been told where to be at least once. */
   private placed = false;
@@ -193,6 +204,10 @@ export class Scene3D {
     this.stack.rotation.x = -TILT;
     this.stack.position.y = HOVER;
     scene.add(this.stack, this.extras);
+    if (opts.crowd) {
+      this.crowd = new Crowd(renderer.capabilities.getMaxAnisotropy());
+      scene.add(this.crowd.group);
+    }
 
     if (opts.directed) this.controls = null;
     else {
@@ -242,9 +257,11 @@ export class Scene3D {
     Object.assign(this.want, d);
     if (this.placed) return;
     // The first time it is already there (a page may open half-way down its story), only a
-    // little further away: it comes closer, it doesn't cross the page.
+    // little further away: it comes closer, it doesn't cross the page. The other screens, if
+    // they are to be there, come in to their places (unless motion is better kept still).
     this.placed = true;
-    Object.assign(this.at, this.want, { zoom: this.want.zoom * 0.86 });
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    Object.assign(this.at, this.want, { zoom: this.want.zoom * 0.86, crowd: still ? this.want.crowd : 0 });
   }
 
   setOrbit(on: boolean): void {
@@ -345,6 +362,7 @@ export class Scene3D {
     this.composer.setSize(Math.round(w * ratio), Math.round(h * ratio));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.crowd?.setLayout(w / h < 1 ? 'narrow' : 'wide');
     if (this.controls && !this.touched) this.frame();
   }
 
@@ -457,6 +475,7 @@ export class Scene3D {
     }
 
     for (const p of this.panels) p.update(ms, dt);
+    this.crowd?.update(dt, this.at.crowd);
     this.finish.uniforms.uTime!.value = this.time;
     this.composer.render(dt);
     this.onFrame?.();
@@ -484,9 +503,22 @@ export class Scene3D {
     });
     const height = PANEL.h + grown * (PANEL.h + GAP);
     target.copy(this.stack.localToWorld(new THREE.Vector3(0, height / 2, 0)));
+
+    let radius = this.fit(height, 2.4 - 0.9 * Math.min(1, grown)) / Math.max(0.2, at.zoom);
+    // The other screens around it: the camera takes them all in, the lamp opens up to light them
+    // and the room's haze thins, or the ones at the back would be lost in it.
+    const c = this.crowd ? smooth(at.crowd) : 0;
+    if (c > 0) {
+      const view = this.crowd!.view;
+      const t = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const all = Math.max(view.w / (2 * t * this.camera.aspect), (view.h * 1.5) / (2 * t)) / Math.max(0.2, at.zoom);
+      radius += (all - radius) * c;
+      target.lerp(view.center, c);
+    }
+    this.key.angle = 0.5 + 0.32 * c;
+    (this.scene.fog as THREE.FogExp2).density = 0.045 - 0.022 * c;
     this.key.target.position.copy(target);
 
-    const radius = this.fit(height, 2.4 - 0.9 * Math.min(1, grown)) / Math.max(0.2, at.zoom);
     const azimuth = THREE.MathUtils.degToRad(at.azimuth);
     const polar = THREE.MathUtils.degToRad(90 - at.elevation);
     camera.position.set(Math.sin(polar) * Math.sin(azimuth), Math.cos(polar), Math.sin(polar) * Math.cos(azimuth)).multiplyScalar(radius).add(target);
