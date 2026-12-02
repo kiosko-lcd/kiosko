@@ -661,8 +661,16 @@ Lo que cambia en el camino:
     - Cuidado con: los tokens (secretos, en local) y no mostrar contenido
       ajeno sin filtro en un panel siempre encendido (filtro de palabras,
       solo cuentas elegidas).
-16. **Marco de fotos** (`kiosko-plugin-photos`). El widget **Imagen** de
-    `core` ya muestra una carpeta por turnos; el marco va más allá:
+16. **Marco de fotos** (`kiosko-plugin-photos`). *Hecho en parte*
+    (2026-12-02): `kiosko-plugin-photos` 0.1.0, plugin opcional. Carpeta
+    local (EXIF propio: orientación, fecha, GPS) e **Immich** (álbumes,
+    favoritas, aleatorio, «tal día como hoy»; probado con la 3.4.2);
+    widgets `frame` (la misma foto en todas las pantallas a la vez, varias
+    del mismo formato en barras y móviles, fundido corto) y `memories`,
+    interludio `show` con Ken Burns. Falta: Nextcloud/WebDAV, Synology,
+    iCloud, recorte por caras, HEIC (el lienzo no lo decodifica) y, aislado,
+    caber en 256 MB. El widget **Imagen** de `core` ya muestra una carpeta
+    por turnos; el marco va más allá:
     - *De dónde*: carpeta local o del NAS, **Immich**, **Nextcloud** y
       WebDAV, **Synology Photos**, álbumes compartidos de **iCloud** (enlace
       público). **Google Photos** ya no deja leer la biblioteca desde 2025
@@ -1569,6 +1577,15 @@ Lo que cambia en el camino:
       firmware (T3), dispositivos de plugins (T4).
     - *Lectores de tinta* (Kindle, Kobo): posibles, sin prioridad; merecen un
       estudio aparte de opciones (§2.5 del estudio).
+72. **Tu impresora 3D** (`kiosko-plugin-3d-printer`). *Hecho*
+    (2026-12-02): `kiosko-plugin-3d-printer` 0.1.0, plugin opcional. Una
+    fuente con un perfil por impresora: **Klipper/Moonraker** y
+    **OctoPrint** (probados contra los programas reales en Docker) y
+    **Bambu Lab** en modo LAN por su MQTT (sin probar con una impresora
+    real; solo el estado). Widgets `job` (miniatura del modelo, progreso,
+    tiempo que falta y hora de fin, capa, temperaturas) y `camera`; alertas
+    a pantalla completa al fallar y al terminar. Falta: PrusaLink, la
+    cámara y la miniatura de Bambu.
 
 ### Decisiones abiertas para ti
 

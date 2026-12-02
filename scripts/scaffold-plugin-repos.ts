@@ -79,6 +79,12 @@ const REQUIREMENTS: Record<string, string[]> = {
     "For the alerts: Alertmanager (API v2), Mimir's or Cortex's too.",
     "For Grafana panels: Grafana with its image renderer (the `grafana-image-renderer` plugin or service) and a service account token with the Viewer role. The other widgets don't need Grafana.",
   ],
+  '3d-printer': [
+    'A 3D printer reachable from this machine on your network, running **Klipper with Moonraker** (nothing to set up if this machine is in Moonraker\'s `trusted_clients`; otherwise an API key), **OctoPrint** (an API key from *Settings → Application Keys*) or a **Bambu Lab** printer in LAN only mode (and Developer mode on recent firmware), with its IP address, serial number and LAN access code.',
+  ],
+  photos: [
+    'A folder of JPEG, PNG or WebP photos (subfolders too), or **Immich**: its address and an API key with only `asset.read`, `asset.view`, `album.read` and `memory.read`.',
+  ],
   vitals: ['The `system/vitals` source from [kiosko-plugin-system](../kiosko-plugin-system).'],
   weather: ['Your location in Kiosko → Settings (Open-Meteo, no key needed).'],
   calendar: ['The ICS address of a published calendar (Outlook: *Settings → Calendar → Shared calendars → Publish*; Google: *Secret address in iCal format*). Treat it as a password.'],

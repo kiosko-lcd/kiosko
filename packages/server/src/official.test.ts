@@ -23,7 +23,8 @@ test('the official list: each id once, bundled or optional, never both, named ki
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(BUNDLED_PLUGIN_IDS.filter((id) => (OPTIONAL_PLUGIN_IDS as readonly string[]).includes(id)), []);
   for (const o of OFFICIAL_PLUGINS) {
-    assert.match(o.id, /^[a-z][a-z0-9-]*$/);
+    // As any plugin id (the registry, the manifest's and the store's schemas): `3d-printer` starts with a digit.
+    assert.match(o.id, /^[a-z0-9][a-z0-9-]*$/);
     assert.equal(o.npm, `kiosko-plugin-${o.id}`);
     assert.equal(o.bundled, (BUNDLED_PLUGIN_IDS as readonly string[]).includes(o.id));
     for (const code of [...(o.markets?.only ?? []), ...(o.markets?.without ?? [])]) assert.match(code, /^([A-Z]{2})$/, `${o.id}: markets ${code}`);
