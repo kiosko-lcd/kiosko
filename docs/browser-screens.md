@@ -178,6 +178,8 @@ plain JavaScript, which an older browser can't run).
 - **Fire tablets** with Fire OS 7 or later (Silk is Chromium).
 - **iPad Air 2, iPad mini 4, iPad (5th generation)** or later. Not the iPad
   4 or the iPad mini 2 and 3 (iOS 12).
+- **A TV** with a Fire TV Stick or a Chromecast with Google TV: see
+  [A TV with a Fire TV Stick or a Chromecast](#a-tv-with-a-fire-tv-stick-or-a-chromecast).
 
 Measured on an emulated phone (720×1280) and tablet (1200×1920) with a CPU
 4 to 6 times slower than a desktop's and an 8 Mbit/s Wi-Fi: what goes over
@@ -292,6 +294,53 @@ doesn't; for a screen on all day, prefer one.
   moves on it, to get the new page.
 - The frames of an animation sent ahead are decoded a few at a time (32 MB
   at most), so a big animated tile doesn't exhaust an old tablet's memory.
+
+## A TV with a Fire TV Stick or a Chromecast
+
+A streaming stick makes any TV with HDMI a big screen for Kiosko. The ones
+that can run the page by themselves have Android underneath, so they take
+the same kiosk browser as a phone, Fully Kiosk Browser. Not tried on a real
+stick yet: if you set one up, tell us how it went.
+
+- **Fire TV** with Fire OS 7 or later (*Settings → My Fire TV → About*).
+  Not the **Fire TV Stick 4K Select** or the other Fire TVs with Vega OS:
+  they don't install Android apps. Their Silk browser shows the page, but
+  doesn't open it by itself after a restart.
+- **Chromecast with Google TV** (HD or 4K) and **Google TV Streamer**. Not
+  the older Chromecasts without a remote: they only show what a phone or a
+  computer casts to them.
+
+On a Fire TV:
+
+1. *Settings → My Fire TV → About*: select the device's name seven times,
+   and *Developer options* appear in *My Fire TV*.
+2. Install **Downloader** from the Appstore, and allow it in *My Fire TV →
+   Developer options → Install unknown apps*.
+3. In Downloader, open `fully-kiosk.com` and install Fully Kiosk Browser's
+   APK.
+4. In Fully: the page's address as *Start URL*, and *Keep Screen On* and
+   *Launch on Boot* on. The pairing code shows on the TV; type it in the
+   editor, as with a phone.
+5. *Settings → Display & Sounds → Screensaver → Start time: Never*.
+
+On a Google TV: *Settings → System → About*, select *Android TV OS build*
+seven times; install **Downloader** from Google Play and allow it in
+*Settings → Apps → Security & restrictions → Unknown sources*; then steps 3
+and 4. With *Keep Screen On*, the ambient screensaver doesn't start.
+
+And the TV:
+
+- **Power the stick from its own adapter**, not from the TV's USB port:
+  that one goes off with the TV, and the stick starts from scratch every
+  time (*Launch on Boot* brings the page back, a minute later).
+- **The TV's timers**: many turn off after a few hours without a button
+  pressed (*Auto power off*, eco settings). Turn that off, or use it for the
+  night: a TV draws 60–120 W, far more than a phone. Home Assistant can
+  turn it off and on too.
+- **OLED TVs** burn in like AMOLED phones: see
+  [AMOLED screens](#amoled-screens).
+- **Size**: the page asks for 1920×1080 on any TV, as much as a big tablet.
+  On a small computer, lower **Max animation fps** on that screen.
 
 ## Security
 

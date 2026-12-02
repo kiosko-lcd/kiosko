@@ -195,6 +195,8 @@ cifrado es JavaScript sin más, que un navegador más viejo no puede ejecutar).
 - **Tabletas Fire** con Fire OS 7 o posterior (Silk es Chromium).
 - **iPad Air 2, iPad mini 4, iPad (5.ª generación)** o posteriores. No el
   iPad 4 ni los iPad mini 2 y 3 (iOS 12).
+- **Una tele** con un Fire TV Stick o un Chromecast con Google TV: mira
+  [Una tele con un Fire TV Stick o un Chromecast](#una-tele-con-un-fire-tv-stick-o-un-chromecast).
 
 Medido en un móvil (720×1280) y una tableta (1200×1920) emulados, con una CPU
 de 4 a 6 veces más lenta que la de un ordenador de mesa y una Wi-Fi de
@@ -319,6 +321,58 @@ día, mejor una LCD.
 - Los fotogramas de una animación enviada por adelantado se descodifican unos
   pocos cada vez (32 MB como mucho), así que una tesela animada grande no
   agota la memoria de una tableta vieja.
+
+## Una tele con un Fire TV Stick o un Chromecast
+
+Un *stick* de streaming convierte cualquier tele con HDMI en una pantalla
+grande para Kiosko. Los que pueden abrir la página por su cuenta llevan
+Android por dentro, así que usan el mismo navegador de quiosco que un móvil,
+Fully Kiosk Browser. Aún no se ha probado en uno de verdad: si montas uno,
+cuéntanos cómo fue.
+
+- **Fire TV** con Fire OS 7 o posterior (*Configuración → Mi Fire TV →
+  Acerca de*). No el **Fire TV Stick 4K Select** ni los demás Fire TV con
+  Vega OS: no instalan apps de Android. Su navegador Silk muestra la página,
+  pero no la abre solo tras un reinicio.
+- **Chromecast con Google TV** (HD o 4K) y **Google TV Streamer**. No los
+  Chromecast antiguos sin mando: solo muestran lo que les envía un móvil o
+  un ordenador.
+
+En un Fire TV:
+
+1. *Configuración → Mi Fire TV → Acerca de*: selecciona siete veces el
+   nombre del aparato, y aparecen las *Opciones para desarrolladores* en
+   *Mi Fire TV*.
+2. Instala **Downloader** desde la Appstore y permítelo en *Mi Fire TV →
+   Opciones para desarrolladores → Instalar aplicaciones desconocidas*.
+3. En Downloader, abre `fully-kiosk.com` e instala el APK de Fully Kiosk
+   Browser.
+4. En Fully: la dirección de la página como *Start URL*, y *Keep Screen On*
+   y *Launch on Boot* activados. El código de emparejamiento sale en la tele;
+   escríbelo en el editor, como con un móvil.
+5. *Configuración → Pantalla y sonidos → Salvapantallas → Hora de inicio:
+   Nunca*.
+
+En un Google TV: *Configuración → Sistema → Información*, selecciona siete
+veces *Compilación del SO de Android TV*; instala **Downloader** desde
+Google Play y permítelo en *Configuración → Aplicaciones → Seguridad y
+restricciones → Fuentes desconocidas*; luego los pasos 3 y 4. Con *Keep
+Screen On* no arranca el salvapantallas.
+
+Y la tele:
+
+- **Alimenta el stick con su propio cargador**, no con el USB de la tele:
+  ese se apaga con ella, y el stick arranca de cero cada vez (*Launch on
+  Boot* devuelve la página, un minuto después).
+- **Los temporizadores de la tele**: muchas se apagan tras unas horas sin
+  tocar el mando (*Apagado automático*, ajustes de ahorro). Quítalo, o úsalo
+  para la noche: una tele gasta 60–120 W, mucho más que un móvil. Home
+  Assistant también puede apagarla y encenderla.
+- **Las teles OLED** se queman como los móviles AMOLED: mira
+  [Pantallas AMOLED](#pantallas-amoled).
+- **Tamaño**: la página pide 1920×1080 en cualquier tele, tanto como una
+  tableta grande. En un ordenador pequeño, baja los **Fps máximos de
+  animación** de esa pantalla.
 
 ## Seguridad
 

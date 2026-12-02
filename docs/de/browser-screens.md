@@ -193,6 +193,8 @@ Kryptografie ist einfaches JavaScript, das ältere Browser nicht ausführen).
 - **Fire-Tablets** mit Fire OS 7 oder neuer (Silk ist Chromium).
 - **iPad Air 2, iPad mini 4, iPad (5. Generation)** oder neuer. Nicht das
   iPad 4 und nicht das iPad mini 2 und 3 (iOS 12).
+- **Ein Fernseher** mit Fire TV Stick oder Chromecast mit Google TV: siehe
+  [Ein Fernseher mit Fire TV Stick oder Chromecast](#ein-fernseher-mit-fire-tv-stick-oder-chromecast).
 
 Gemessen auf einem emulierten Handy (720×1280) und Tablet (1200×1920), mit
 einer 4- bis 6-mal langsameren CPU als die eines Desktops und einem WLAN mit
@@ -316,6 +318,59 @@ LCD nicht; für einen Bildschirm, der den ganzen Tag läuft, lieber eins davon.
 - Die Bilder einer vorab gesendeten Animation werden ein paar auf einmal
   dekodiert (höchstens 32 MB), damit eine große animierte Kachel den Speicher
   eines alten Tablets nicht erschöpft.
+
+## Ein Fernseher mit Fire TV Stick oder Chromecast
+
+Ein Streaming-Stick macht jeden Fernseher mit HDMI zu einem großen
+Bildschirm für Kiosko. Die, die die Seite selbst öffnen können, haben
+Android darunter und nehmen denselben Kiosk-Browser wie ein Handy, Fully
+Kiosk Browser. Noch nicht an einem echten Stick ausprobiert: Wenn du einen
+einrichtest, erzähl uns, wie es lief.
+
+- **Fire TV** mit Fire OS 7 oder neuer (*Einstellungen → Mein Fire TV →
+  Info*). Nicht der **Fire TV Stick 4K Select** und die anderen Fire TV mit
+  Vega OS: Sie installieren keine Android-Apps. Ihr Browser Silk zeigt die
+  Seite, öffnet sie nach einem Neustart aber nicht von selbst.
+- **Chromecast mit Google TV** (HD oder 4K) und **Google TV Streamer**.
+  Nicht die älteren Chromecasts ohne Fernbedienung: Sie zeigen nur, was ein
+  Handy oder ein Computer an sie streamt.
+
+Auf einem Fire TV:
+
+1. *Einstellungen → Mein Fire TV → Info*: Wähle siebenmal den Namen des
+   Geräts, dann erscheinen die *Entwickleroptionen* unter *Mein Fire TV*.
+2. Installiere **Downloader** aus dem Appstore und erlaube ihn unter *Mein
+   Fire TV → Entwickleroptionen → Unbekannte Apps installieren*.
+3. Öffne in Downloader `fully-kiosk.com` und installiere die APK von Fully
+   Kiosk Browser.
+4. In Fully: die Adresse der Seite als *Start URL*, *Keep Screen On* und
+   *Launch on Boot* an. Der Kopplungscode erscheint auf dem Fernseher; gib
+   ihn im Editor ein, wie bei einem Handy.
+5. *Einstellungen → Display und Töne → Bildschirmschoner → Startzeit:
+   Nie*.
+
+Auf einem Google TV: *Einstellungen → System → Info*, wähle siebenmal
+*Android TV OS-Build*; installiere **Downloader** aus Google Play und
+erlaube ihn unter *Einstellungen → Apps → Sicherheit & Einschränkungen →
+Unbekannte Quellen*; dann die Schritte 3 und 4. Mit *Keep Screen On*
+startet der Bildschirmschoner nicht.
+
+Und der Fernseher:
+
+- **Versorge den Stick mit seinem eigenen Netzteil**, nicht über den USB-
+  Anschluss des Fernsehers: Der geht mit dem Fernseher aus, und der Stick
+  startet jedes Mal neu (*Launch on Boot* holt die Seite zurück, eine
+  Minute später).
+- **Die Timer des Fernsehers**: Viele schalten sich nach ein paar Stunden
+  ohne Tastendruck aus (*Automatisch ausschalten*, Energiespar-
+  Einstellungen). Schalte das ab oder nutze es für die Nacht: Ein Fernseher
+  braucht 60–120 W, weit mehr als ein Handy. Home Assistant kann ihn auch
+  aus- und einschalten.
+- **OLED-Fernseher** brennen ein wie AMOLED-Handys: siehe
+  [AMOLED-Bildschirme](#amoled-bildschirme).
+- **Größe**: Die Seite verlangt auf jedem Fernseher 1920×1080, so viel wie
+  ein großes Tablet. Auf einem kleinen Computer senke **Max.
+  Animations-fps** dieses Bildschirms.
 
 ## Sicherheit
 

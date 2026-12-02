@@ -113,6 +113,7 @@
 - **Android 5 及以上，并从 Play 更新 Chrome**：Android 5 能用的最新 Chrome 是 95，Android 6 是 106，Android 7 是 119，Android 8 和 9 是 138。Android 4.4 上只有 Chrome 应用（81）够新：不值得。
 - **Fire 平板**，Fire OS 7 及以上（Silk 基于 Chromium）。
 - **iPad Air 2、iPad mini 4、iPad（第 5 代）**及更新的机型。iPad 4 和 iPad mini 2、3（iOS 12）不行。
+- **电视**，接上 Fire TV Stick 或 Chromecast with Google TV：见[接了 Fire TV Stick 或 Chromecast 的电视](#接了-fire-tv-stick-或-chromecast-的电视)。
 
 在模拟的手机（720×1280）和平板（1200×1920）上测得，CPU 比台式机慢 4 到 6 倍，Wi-Fi 为 8 Mbit/s：网络上传输的数据、页面让设备有多忙，以及 Kiosko 为它绘制所花的开销。
 
@@ -190,6 +191,30 @@ AMOLED 屏幕（近几年的大多数手机，少数平板）会把几个月不�
 - 隐藏 10 秒后（屏幕关闭、其他应用在前台）：它会放开连接，于是 Kiosko 不再为它绘制，手机也不再接收画面。回到前台时，画面立刻到来。
 - Kiosko 更新后，仍然打开的页面会在其上没有动静时重新加载一次，以获取新页面。
 - 预先发送的动画帧每次只解码几帧（最多 32 MB），这样大的动画格子不会耗尽旧平板的内存。
+
+## 接了 Fire TV Stick 或 Chromecast 的电视
+
+流媒体棒能让任何带 HDMI 的电视成为 Kiosko 的大屏幕。能够自己打开页面的那些设备底层是 Android，所以和手机用同一个 Kiosk 浏览器：Fully Kiosk Browser。尚未在真实设备上试过：如果你装好了一台，请告诉我们效果如何。
+
+- **Fire TV**，Fire OS 7 或更新版本（“设置 → 我的 Fire TV → 关于”）。不包括 **Fire TV Stick 4K Select** 以及其他搭载 Vega OS 的 Fire TV：它们不能安装 Android 应用。它们的 Silk 浏览器能显示页面，但重启后不会自动打开。
+- **Chromecast with Google TV**（HD 或 4K）和 **Google TV Streamer**。不包括没有遥控器的旧款 Chromecast：它们只能显示手机或电脑投过来的内容。
+
+在 Fire TV 上：
+
+1. “设置 → 我的 Fire TV → 关于”：连续选择设备名称七次，“我的 Fire TV”中就会出现“开发者选项”。
+2. 从应用商店安装 **Downloader**，并在“我的 Fire TV → 开发者选项 → 安装未知应用”中允许它。
+3. 在 Downloader 中打开 `fully-kiosk.com`，安装 Fully Kiosk Browser 的 APK。
+4. 在 Fully 中：把页面地址设为 *Start URL*，打开 *Keep Screen On* 和 *Launch on Boot*。配对代码会显示在电视上；像手机一样，在编辑器里输入它。
+5. “设置 → 显示与声音 → 屏幕保护程序 → 开始时间：从不”。
+
+在 Google TV 上：“设置 → 系统 → 关于”，连续选择“Android TV OS 版本号”七次；从 Google Play 安装 **Downloader**，并在“设置 → 应用 → 安全与限制 → 未知来源”中允许它；然后执行第 3、4 步。打开 *Keep Screen On* 后，屏幕保护程序不会启动。
+
+关于电视：
+
+- **用流媒体棒自己的电源适配器供电**，不要用电视的 USB 口：那个口会随电视一起断电，流媒体棒每次都要从头启动（*Launch on Boot* 会在一分钟后把页面带回来）。
+- **电视的定时器**：很多电视在几小时没按遥控器后会自动关机（“自动关机”、节能设置）。把它关掉，或者用它在夜里关机：电视耗电 60–120 W，远多于手机。Home Assistant 也可以开关电视。
+- **OLED 电视**会像 AMOLED 手机一样烙印：见 [AMOLED 屏幕](#amoled-屏幕)。
+- **尺寸**：在任何电视上，页面都会请求 1920×1080，和大平板一样多。如果运行 Kiosko 的电脑性能较弱，请调低该屏幕的**动画最高帧率**。
 
 ## 安全性
 
