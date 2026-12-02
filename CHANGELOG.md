@@ -15,6 +15,47 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.22] - 2026-12-02
+
+### Added
+
+- **Screens get only what changed.** Browser screens, and Wi-Fi screens
+  with firmware 0.1.5, are sent the rectangles that changed since the last
+  frame (on a grid of 16 px) instead of the whole frame. A seconds clock on
+  a 960 × 540 browser page is about 2 KB a second instead of about 29 KB;
+  on the ESP32 a tick decodes in 2–3 ms instead of 66–82 ms. A screen that
+  comes back (a reload, a new session) gets the picture rebuilt at once from
+  what Kiosko kept. Older viewers and firmware get whole frames as before.
+  The protocol is in [remote-screen.md](docs/remote-screen.md#frames-in-parts)
+  (#122).
+- **A clock every screen shares.** Kiosko learns each screen's clock
+  (within a few milliseconds on a LAN) and shows each part at its moment.
+  Animations inside a tile go out ahead of time, each frame with the moment
+  it is shown, so a screen plays them on time whatever the network does: on
+  the ESP32, a 12 fps animation plays at about 11.6 fps with no frame
+  skipped (#122).
+- **Animations together on every screen** (SDK, `animationSync`, capability
+  `animation-sync`). A widget that opts in is asked for its animations at
+  the same moments on every screen that shows it with the same options,
+  with the same random numbers, and plays them from the same instant on
+  Kiosko's clock, on several Kiosko too when their clocks are synced. See
+  "Together on every screen" in [Writing plugins](docs/plugins.md) (#124).
+- **Screen firmware 0.1.5** for the Waveshare ESP32-C6-LCD-1.47: frames in
+  parts and the shared clock. The screen's card offers it (*Update
+  firmware to 0.1.5*), and so does the web installer (#123).
+
+### Fixed
+
+- **Wi-Fi screens: a frame no longer covers the pairing window** until its
+  once-a-minute repaint, and a status page drawn just after a frame asks
+  for the frame again (#123).
+
+### Plugin releases
+
+- **cats 0.2.5**: the same room on several screens plays the same gesture
+  at the same moment (with Kiosko 0.2.22; older ones ignore it), and a LEGO
+  set built on two screens at once is one trophy, not two.
+
 ## [0.2.21] - 2026-12-01
 
 ### Added

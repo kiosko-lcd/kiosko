@@ -13,8 +13,8 @@ test('capabilities: what exists today is named, and hasCapability says so', () =
   assert.equal(sdk.hasCapability, hasCapability);
 });
 
-test('capabilities: each came with a Kiosko no newer than the next release', () => {
-  for (const [c, since] of Object.entries(CAPABILITY_SINCE)) assert.ok(/^\d+\.\d+\.\d+$/.test(since) && compareVersions(since, '0.2.22') <= 0 && compareVersions('0.2.0', since) <= 0, `${c} ${since} (this SDK: ${SDK_VERSION})`);
+test('capabilities: each came with a Kiosko no newer than this SDK', () => {
+  for (const [c, since] of Object.entries(CAPABILITY_SINCE)) assert.ok(/^\d+\.\d+\.\d+$/.test(since) && compareVersions(since, SDK_VERSION) <= 0 && compareVersions('0.2.0', since) <= 0, `${c} ${since} (this SDK: ${SDK_VERSION})`);
 });
 
 test('requires: capabilities are the entries without a slash, types those with one', () => {

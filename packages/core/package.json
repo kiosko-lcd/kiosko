@@ -1,6 +1,6 @@
 {
   "name": "@kiosko/core",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "Kiosko runtime: grid layout engine, plugin host, compositor and panel drivers.",
   "type": "module",
   "license": "MIT",
@@ -62,12 +62,12 @@
     }
   },
   "dependencies": {
-    "@loksly/lcd-canvas-kit": "0.2.21",
-    "@loksly/trcc-client": "0.2.21",
-    "@loksly/usb-ly": "0.2.21",
-    "@loksly/weather-astro": "0.2.21",
+    "@loksly/lcd-canvas-kit": "0.2.22",
+    "@loksly/trcc-client": "0.2.22",
+    "@loksly/usb-ly": "0.2.22",
+    "@loksly/weather-astro": "0.2.22",
     "@napi-rs/canvas": "^1.0.10",
-    "@kiosko/sdk": "0.2.21",
+    "@kiosko/sdk": "0.2.22",
     "dejavu-fonts-ttf": "^2.37.3"
   },
   "scripts": {
