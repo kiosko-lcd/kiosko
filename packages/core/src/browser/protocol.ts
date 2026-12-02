@@ -10,7 +10,9 @@
  * connects, and it speaks first.
  *
  *   viewer → INFO {proto, uid, id, w, h, want: "pair" | "session", nonce: nd}
- *   Kiosko → HELLO {proto, nonce: nk}
+ *   Kiosko → HELLO {proto, nonce: nk, viewer}
+ *            `viewer`: a tag of the viewer code the server serves; a page
+ *            that sees it change (Kiosko was updated) loads again
  *
  *   want "session" (it has a key):
  *     viewer → AUTH {mac: HMAC(key, "KSv1 auth screen" || nk || nd || uid)}

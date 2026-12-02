@@ -252,6 +252,7 @@ const client = new ViewerClient({
   onState: show,
   onPatch: (p, done) => void onPatch(p, done),
   now: () => performance.now(),
+  onUpdate: () => reloadWhenIdle(),
   onFrame: (_n, bytes, done) => {
     // Hidden (another tab, the tablet asleep): taken, not drawn; it asks for the picture again when back.
     if (document.hidden) return done(true);
@@ -288,13 +289,33 @@ const resized = () => {
 };
 window.addEventListener('resize', resized);
 window.addEventListener('orientationchange', resized);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
+
+/**
+ * Hidden this long (another tab, the screen off): the connection goes, so
+ * Kiosko stops painting for it (as for a panel unplugged) and the phone
+ * stops taking frames nobody sees. Back in front, it connects again and gets
+ * the picture at once.
+ */
+const SLEEP_AFTER_MS = 10_000;
+let sleepTimer: ReturnType<typeof setTimeout> | null = null;
+function visibility(): void {
+  if (document.hidden) {
+    sleepTimer ??= setTimeout(() => {
+      sleepTimer = null;
+      if (document.hidden) client.stop();
+    }, SLEEP_AFTER_MS);
+    return;
+  }
+  if (sleepTimer) clearTimeout(sleepTimer);
+  sleepTimer = null;
+  client.start();
   client.wake();
   void keepAwake();
-});
-// Back from the bfcache, or a phone waking: a new connection if the old one went.
+}
+document.addEventListener('visibilitychange', visibility);
+// Back from the bfcache, a frozen page resumed, a phone waking: a new connection if the old one went.
 window.addEventListener('pageshow', () => client.wake());
+document.addEventListener('resume', () => client.wake());
 window.addEventListener('online', () => client.wake());
 
 // ---- keeping the screen on -------------------------------------------------------------
@@ -340,6 +361,8 @@ async function keepAwake(): Promise<void> {
   setInterval(() => {
     cg.fillStyle = tick++ % 2 ? '#000' : '#010101';
     cg.fillRect(0, 0, 2, 2);
+    // Paused behind its back (another app's sound, a call): playing again, or the screen may sleep days later.
+    if (video?.paused && !document.hidden) void video.play().catch(() => undefined);
   }, 1000);
   video = el('video', 'awake-video');
   video.muted = true;
@@ -354,6 +377,38 @@ async function keepAwake(): Promise<void> {
   } catch {
     awake.textContent = tx.awakeNone;
   }
+}
+
+// ---- a newer Kiosko -----------------------------------------------------------------
+
+const RELOADED = 'kiosko.viewer.reloaded';
+
+/**
+ * Kiosko was updated while this page stayed open (it serves another
+ * viewer, or speaks another protocol): the page loads again to get the new
+ * one, once nothing is moving on it (no steps waiting, the menu closed), or
+ * after a minute anyway. Never twice in ten minutes, so a cache that keeps
+ * serving the old page can't make it loop.
+ */
+function reloadWhenIdle(): void {
+  let before = 0;
+  try {
+    before = Number(sessionStorage.getItem(RELOADED)) || 0;
+  } catch {
+    /* no storage: the tag alone, which a reload makes the same */
+  }
+  if (Math.abs(Date.now() - before) < 10 * 60_000) return;
+  const since = Date.now();
+  const attempt = (): void => {
+    if ((stepQueue.length || !menu.hidden) && Date.now() - since < 60_000) return void setTimeout(attempt, 1000);
+    try {
+      sessionStorage.setItem(RELOADED, String(Date.now()));
+    } catch {
+      /* as above */
+    }
+    location.reload();
+  };
+  attempt();
 }
 
 // ---- touch: full screen, the menu ---------------------------------------------------------

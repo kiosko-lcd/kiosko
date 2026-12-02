@@ -57,9 +57,17 @@ export interface ViewerOptions {
   onPatch?: (p: Patch, done: (ok: boolean, decodeMs?: number) => void) => void;
   /** Its clock, for TIME (a browser's `performance.now()`). */
   now?: () => number;
+  /**
+   * Kiosko serves another viewer than the one running (it was updated while
+   * the page stayed open), or speaks a protocol this one doesn't: the page
+   * should load again. Said once.
+   */
+  onUpdate?: () => void;
   /** Nothing heard for this long: the connection is gone (Kiosko pings every 5 s). */
   silenceMs?: number;
-  /** Pauses between tries: from `retryMs`, doubling up to `maxRetryMs`. */
+  /** A connection not open after this long is given up and tried again (a network that drops packets can hold it for minutes). */
+  openMs?: number;
+  /** Pauses between tries: from `retryMs`, doubling up to `maxRetryMs`, give or take a fifth (screens that lost Kiosko together don't come back together). */
   retryMs?: number;
   maxRetryMs?: number;
 }
@@ -78,12 +86,16 @@ export function newCode(): string {
 }
 
 export class ViewerClient {
-  private readonly o: Required<Pick<ViewerOptions, 'silenceMs' | 'retryMs' | 'maxRetryMs'>> & ViewerOptions;
+  private readonly o: Required<Pick<ViewerOptions, 'silenceMs' | 'openMs' | 'retryMs' | 'maxRetryMs'>> & ViewerOptions;
   private ws: WsLike | null = null;
   private stopped = true;
   private tries = 0;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private watchdog: ReturnType<typeof setTimeout> | null = null;
+  private opening: ReturnType<typeof setTimeout> | null = null;
+  /** The viewer Kiosko served when this page loaded (HELLO's `viewer`): another one later means it was updated. */
+  private viewerTag: string | null = null;
+  private updateSaid = false;
   /** While it shows a code: a ping now and then, so both ends know the other is there. */
   private pinger: ReturnType<typeof setInterval> | null = null;
   private session: Session | null = null;
@@ -91,7 +103,7 @@ export class ViewerClient {
   state: ViewerState = { kind: 'connecting', tries: 0 };
 
   constructor(o: ViewerOptions) {
-    this.o = { silenceMs: 20_000, retryMs: 1000, maxRetryMs: 15_000, ...o };
+    this.o = { silenceMs: 20_000, openMs: 10_000, retryMs: 1000, maxRetryMs: 15_000, ...o };
   }
 
   /** This viewer's id: made once, kept. */
@@ -149,7 +161,8 @@ export class ViewerClient {
 
   private drop(): void {
     if (this.watchdog) clearTimeout(this.watchdog);
-    this.watchdog = null;
+    if (this.opening) clearTimeout(this.opening);
+    this.watchdog = this.opening = null;
     if (this.pinger) clearInterval(this.pinger);
     this.pinger = null;
     const ws = this.ws;
@@ -169,7 +182,7 @@ export class ViewerClient {
     this.drop();
     if (this.stopped) return;
     if (this.retry) clearTimeout(this.retry);
-    const wait = ms ?? Math.min(this.o.maxRetryMs, this.o.retryMs * 2 ** Math.min(this.tries, 6));
+    const wait = ms ?? Math.min(this.o.maxRetryMs, this.o.retryMs * 2 ** Math.min(this.tries, 6)) * (0.8 + 0.4 * Math.random());
     this.retry = setTimeout(() => {
       this.retry = null;
       this.connect();
@@ -183,6 +196,13 @@ export class ViewerClient {
       this.set({ kind: 'offline', tries: this.tries });
       this.reconnect();
     }, this.o.silenceMs);
+  }
+
+  /** Said once: the page should load again to get the viewer Kiosko serves now. */
+  private updated(): void {
+    if (this.updateSaid) return;
+    this.updateSaid = true;
+    this.o.onUpdate?.();
   }
 
   private sendSealed(type: number, obj: object | Uint8Array): void {
@@ -210,7 +230,16 @@ export class ViewerClient {
     }
     this.ws = ws;
     ws.binaryType = 'arraybuffer';
+    this.opening = setTimeout(() => {
+      this.opening = null;
+      if (this.ws !== ws || ws.readyState !== 0) return;
+      this.tries++;
+      if (this.state.kind !== 'offline') this.set({ kind: 'offline', tries: this.tries });
+      this.reconnect();
+    }, this.o.openMs);
     ws.onopen = () => {
+      if (this.opening) clearTimeout(this.opening);
+      this.opening = null;
       this.alive();
       ws.send(plain(BT.INFO, { proto: BROWSER_PROTO, uid, id: this.o.id, w: size.w, h: size.h, want: key ? 'session' : 'pair', nonce: toHex(nd), ...(this.o.onPatch ? { patch: PATCH_VERSION } : {}) }));
     };
@@ -232,10 +261,16 @@ export class ViewerClient {
       if (p.type === BT.ERROR) {
         // Kiosko doesn't know this key (revoked, or its screen was removed): pair again.
         if (j.code === 'badKey') this.o.store.removeItem(KEY_KEY);
+        // Another protocol: a newer Kiosko, an older page.
+        if (j.code === 'proto') this.updated();
         // A wrong code, or a pairing that went wrong: a new code at once.
         return this.reconnect(j.code === 'badKey' || j.code === 'badCode' ? 0 : undefined);
       }
       if (p.type === BT.HELLO) {
+        if (typeof j.viewer === 'string') {
+          this.viewerTag ??= j.viewer;
+          if (j.viewer !== this.viewerTag) this.updated();
+        }
         nk = fromHex(String(j.nonce ?? ''));
         if (nk.length !== 32) return this.reconnect();
         if (key) return ws.send(plain(BT.AUTH, { mac: toHex(authMac(key, LABEL_AUTH_D, nk, nd, uid)) }));
