@@ -269,5 +269,7 @@
   "devices-pi": "树莓派或带屏幕的电脑",
   "devices-pi-note": "Chromium 的 kiosk 模式",
   "devices-browser-guide": "浏览器屏幕：手机、平板和电视 →",
+  "devices-https": "<em>加密传输，严格的网络也能用。</em>每个浏览器都用代码配对，画面加密传输。在不允许任何明文传输的地方（医院、办公室、候诊室），页面本身也走 HTTPS：使用 Kiosko 生成的证书，或你所在机构的证书。",
+  "devices-https-link": "开启 HTTPS →",
   "devices-fine": "Fire TV：指搭载 Fire OS 的型号。Fire TV Stick 4K Select 等搭载 Vega OS 的型号只有 Silk，能显示页面，但不会自动打开。Chromecast：指带 Google TV 的型号；旧款只能接收投屏。图示为通用示意。"
 }

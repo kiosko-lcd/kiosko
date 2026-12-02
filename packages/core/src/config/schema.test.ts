@@ -7,7 +7,7 @@ import type { GridSpec } from '../layout/grid.ts';
 import { validateConfig } from './check.ts';
 import { plugins } from './fixtures.test.ts';
 import { validateJson } from './jsonschema.ts';
-import { CONFIG_SCHEMA_ID, type Config, type InterludeSlot, type Page, type Screen, type Tile, type WidgetInstance } from './model.ts';
+import { CONFIG_SCHEMA_ID, type Config, type InterludeSlot, type NetworkScreens, type NetworkScreensTls, type Page, type Screen, type Tile, type WidgetInstance } from './model.ts';
 import { normalize } from './normalize.ts';
 import { configSchema } from './schema.ts';
 import { saveConfig } from './store.ts';
@@ -27,6 +27,8 @@ const TILE_KEYS = { id: 1, x: 1, y: 1, w: 1, h: 1, locked: 1, widgets: 1, rotate
 const WIDGET_KEYS = { id: 1, type: 1, title: 1, options: 1, intervalMs: 1, when: 1, disabled: 1, zoom: 1, takeOver: 1, hideWhenEmpty: 1, profile: 1 } satisfies Record<keyof WidgetInstance, 1>;
 const INTERLUDE_KEYS = { id: 1, type: 1, enabled: 1, everyMs: 1, maxSeconds: 1, options: 1 } satisfies Record<keyof InterludeSlot, 1>;
 const GRID_KEYS = { cols: 1, rows: 1, gap: 1, padding: 1 } satisfies Record<keyof GridSpec, 1>;
+const NET_KEYS = { enabled: 1, host: 1, port: 1, tls: 1 } satisfies Record<keyof NetworkScreens, 1>;
+const TLS_KEYS = { mode: 1, cert: 1, key: 1, passphrase: 1, names: 1, redirect: 1 } satisfies Record<keyof NetworkScreensTls, 1>;
 
 /** Every field set, none to its default: normalize must give it back unchanged. */
 const FULL: Config = {
@@ -43,6 +45,7 @@ const FULL: Config = {
   plugins: { disabled: ['demo'] },
   server: { host: '127.0.0.1', port: 7421 },
   homeassistant: { enabled: true, broker: 'mqtt://ha.local:1883', username: 'kiosko', password: 's3cret', discoveryPrefix: 'ha', nodeId: 'desk' },
+  networkScreens: { enabled: true, host: '192.168.1.5', port: 7430, tls: { mode: 'files', cert: '/etc/kiosko/screens.pem', key: '/etc/kiosko/screens.key', passphrase: 'open sesame', names: ['screens.example.lan'], redirect: true } },
   threads: 'never',
   setup: 'done',
   bootAnimation: false,
@@ -127,6 +130,8 @@ test('config schema stays in sync with the types and with normalize', () => {
   assert.deepEqual(keysOf(branch(d.widget, 'demo/feed')), keys(WIDGET_KEYS).filter((k) => k !== 'takeOver'));
   assert.deepEqual(keysOf(branch(d.interlude, 'demo/blink')), keys(INTERLUDE_KEYS));
   assert.deepEqual(keysOf(d.grid), keys(GRID_KEYS));
+  assert.deepEqual(keysOf(schema.properties.networkScreens), keys(NET_KEYS));
+  assert.deepEqual(keysOf(schema.properties.networkScreens.properties.tls), keys(TLS_KEYS));
   // Every described field survives normalize, and normalize adds nothing undescribed.
   assert.deepEqual(validateJson(schema, FULL), []);
   assert.deepEqual(normalize(FULL), FULL);
@@ -135,6 +140,23 @@ test('config schema stays in sync with the types and with normalize', () => {
   const sparse = { screens: [{ pages: [{ tiles: [{ widgets: [{ type: 'demo/clock' }] }] }], interludes: [{ type: 'demo/blink' }] }] };
   assert.deepEqual(validateJson(schema, sparse), []);
   assert.deepEqual(validateJson(schema, normalize(sparse)), []);
+});
+
+test('normalize: the network screens\' HTTPS, as written; nothing of it, or an unknown mode, is plain http', () => {
+  const net = (tls: unknown) => normalize({ networkScreens: { enabled: true, tls } as never }).networkScreens;
+  assert.deepEqual(net({ mode: 'self-signed', names: [' Screens.Example.LAN ', 'screens.example.lan', ''], redirect: 'yes' })?.tls, { mode: 'self-signed', names: ['screens.example.lan'] });
+  assert.deepEqual(net({ mode: 'files', cert: ' ~/c.pem ', key: '', passphrase: '' })?.tls, { mode: 'files', cert: '~/c.pem' });
+  // Off, but keeping the files for later: kept.
+  assert.deepEqual(net({ mode: 'off', cert: '/c.pem' })?.tls, { mode: 'off', cert: '/c.pem' });
+  assert.equal(net({ mode: 'off' })?.tls, undefined);
+  assert.equal(net({ mode: 'letsencrypt' })?.tls, undefined);
+  assert.equal(net('https')?.tls, undefined);
+  assert.equal(net(undefined)?.tls, undefined);
+  // The passphrase is a secret, and the files are paths that `kiosko config import` lists before applying.
+  const tls = (configSchema(plugins) as S).properties.networkScreens.properties.tls.properties;
+  assert.equal(tls.passphrase['x-secret'], true);
+  assert.equal(tls.cert['x-risk'], 'path');
+  assert.equal(tls.key['x-risk'], 'path');
 });
 
 test('normalize: a screen\'s alert settings, left out when they are the defaults', () => {

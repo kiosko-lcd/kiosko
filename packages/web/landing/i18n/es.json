@@ -269,5 +269,7 @@
   "devices-pi": "Una Raspberry Pi o un PC con pantalla",
   "devices-pi-note": "Chromium en modo quiosco",
   "devices-browser-guide": "Pantallas de navegador: móviles, tabletas y teles →",
+  "devices-https": "<em>Cifrado, también en redes estrictas.</em> Cada navegador se empareja con un código, y sus imágenes viajan cifradas. Donde no pueda viajar nada sin cifrar (un hospital, una oficina, una sala de espera), la página va también por HTTPS: con un certificado que crea Kiosko, o con el de tu organización.",
+  "devices-https-link": "Activar HTTPS →",
   "devices-fine": "Fire TV: los modelos con Fire OS. El Fire TV Stick 4K Select y los demás con Vega OS solo tienen Silk, que muestra la página pero no la abre solo. Chromecast: los que llevan Google TV; los antiguos solo reciben lo que se les envía. Los dibujos son genéricos."
 }

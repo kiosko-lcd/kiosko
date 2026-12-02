@@ -11,6 +11,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { LANGUAGES } from '../../sdk/src/languages.ts';
 import { join } from 'node:path';
+import { slug } from './docs.mjs';
 
 export const SITE = 'https://kioskolcd.dev/';
 const REPO = 'https://github.com/kiosko-lcd/kiosko';
@@ -22,9 +23,17 @@ const DOCS = new URL('../../../docs/', import.meta.url);
  */
 function docsFor(id, root) {
   // English at docs/<file>, published at /docs/…; the others at docs/<id>/<file>, published at /<id>/docs/….
-  const has = (f) => existsSync(new URL(id === 'en' ? f : `${id}/${f}`, DOCS));
+  const file = (f) => new URL(id === 'en' ? f : `${id}/${f}`, DOCS);
+  const has = (f) => existsSync(file(f));
   const at = id === 'en' ? root : `${root}${id}/`;
+  /** The anchor of the guide's first heading that starts with `start`, as its page makes it (docs.mjs). */
+  const anchor = (f, start) => {
+    const m = new RegExp(`^#+ (${start}.*)$`, 'm').exec(readFileSync(file(f), 'utf8'));
+    if (!m) throw new Error(`site build: docs/${id === 'en' ? '' : `${id}/`}${f} has no heading starting with "${start}"`);
+    return `#${slug(m[1])}`;
+  };
   return {
+    DOCS_BROWSER_HTTPS: has('browser-screens.md') ? `${at}docs/browser-screens/${anchor('browser-screens.md', 'HTTPS')}` : `${REPO}/blob/main/docs/browser-screens.md#https-encrypted-pages`,
     DOCS_USB: has('usb.md') ? `${at}docs/usb/` : `${REPO}/blob/main/docs/usb.md`,
     DOCS_REMOTE: has('remote-screens.md') ? `${at}docs/remote-screens/` : `${REPO}/blob/main/docs/remote-screens.md`,
     DOCS_BROWSER: has('browser-screens.md') ? `${at}docs/browser-screens/` : `${REPO}/blob/main/docs/browser-screens.md`,

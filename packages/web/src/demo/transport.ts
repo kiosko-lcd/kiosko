@@ -208,8 +208,11 @@ export const api: typeof httpApi = {
     throw notHere();
   },
   // No network-screens server in the browser demo.
-  browserState: async () => ({ enabled: false, host: '0.0.0.0', port: 7429, listening: false, error: null, urls: [], waiting: [], waitSeconds: 0 }),
+  browserState: async () => ({ enabled: false, host: '0.0.0.0', port: 7429, listening: false, secure: false, error: null, urls: [], tls: null, waiting: [], waitSeconds: 0 }),
   browserPair: async () => {
+    throw notHere();
+  },
+  browserNewAuthority: async () => {
     throw notHere();
   },
   unpairBrowser: async () => {

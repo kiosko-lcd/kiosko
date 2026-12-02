@@ -7,7 +7,7 @@ import { TIME_FORMATS } from '@kiosko/sdk/format';
 import { DEFAULT_WORKDAY } from '@kiosko/sdk/workday';
 import { suggestGrid } from '../layout/grid.ts';
 import { isProfileId, normalizeProfiles } from './profiles.ts';
-import { ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, TOUCH_MODES, type Config, type NetworkScreens, type Screen, type ScreenAlerts, type ScreenTouch, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
+import { ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, TLS_MODES, TOUCH_MODES, type Config, type NetworkScreens, type NetworkScreensTls, type Screen, type ScreenAlerts, type ScreenTouch, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
 
 /**
  * Fills gaps of a config written by hand or by an older version. Never throws.
@@ -45,11 +45,28 @@ export function normalize(raw: unknown): Config {
 
 function normalizeNet(n: Partial<NetworkScreens>): NetworkScreens {
   const port = Math.round(Number(n.port));
+  const tls = n.tls && typeof n.tls === 'object' ? normalizeTls(n.tls) : null;
   return {
     enabled: n.enabled === true,
     host: (typeof n.host === 'string' && n.host.trim()) || DEFAULT_NETWORK_SCREENS.host,
     port: port >= 1 && port <= 65535 ? port : DEFAULT_NETWORK_SCREENS.port,
+    ...(tls ? { tls } : {}),
   };
+}
+
+/** HTTPS settings as written; null when there is nothing in them (an unknown mode counts as off). */
+function normalizeTls(t: Partial<NetworkScreensTls>): NetworkScreensTls | null {
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const names = Array.isArray(t.names) ? [...new Set(t.names.map((x) => text(x).toLowerCase()).filter(Boolean))].slice(0, 32) : [];
+  const out: NetworkScreensTls = {
+    mode: TLS_MODES.includes(t.mode as never) ? t.mode! : 'off',
+    ...(text(t.cert) ? { cert: text(t.cert) } : {}),
+    ...(text(t.key) ? { key: text(t.key) } : {}),
+    ...(typeof t.passphrase === 'string' && t.passphrase ? { passphrase: t.passphrase } : {}),
+    ...(names.length ? { names } : {}),
+    ...(t.redirect === true ? { redirect: true } : {}),
+  };
+  return out.mode === 'off' && Object.keys(out).length === 1 ? null : out;
 }
 
 function normalizeHa(h: Partial<NonNullable<Config['homeassistant']>>): NonNullable<Config['homeassistant']> {

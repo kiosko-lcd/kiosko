@@ -27,6 +27,7 @@ import { remoteApi, type RemoteApiContext } from './remote-api.ts';
 import { pushApi, pushFile } from './push-api.ts';
 import { browserApi } from './browser-api.ts';
 import { ScreensServer } from './screens-server.ts';
+import { ScreensTls } from './screens-tls.ts';
 import { ALERT_LEVELS, type AlertLevel } from '@kiosko/sdk';
 import { currentSandbox, isLoopback, type Sandbox } from '@kiosko/core';
 import { AlertError, DEFAULT_SNOOZE_MS, PANEL_PRESETS, checkUpdates, discoverRemote, discoverTrcc, discoverUsb, hexId, listUsbDevices, normalize, npmRegistry, paths, resolveLocale, resolveSourceKey, saveConfig, type Config, type FrameInfo, type Runtime, type Screen, type UpdateCheck, dataPaths } from '@kiosko/core';
@@ -84,6 +85,8 @@ export interface ServerOptions {
    * Default: yes, except in demo mode.
    */
   networkScreens?: boolean;
+  /** How often the network screens' HTTPS looks for a certificate to renew, files replaced or a failed start to retry (tests). Default: a minute. */
+  tlsCheckMs?: number;
   /** How "Detect panels" of a Frame file screen lists USB devices by VID:PID (tests). Default: read only, sysfs or libusb (listUsbDevices). */
   usbDevices?: typeof listUsbDevices;
   /**
@@ -377,12 +380,17 @@ export function startServer(o: ServerOptions) {
   });
 
   // The network-screens server (screens-server.ts): a server of its own, started and stopped with the config.
-  const screens = (o.networkScreens ?? !runtime.demoMode) ? new ScreensServer({ hub: runtime.browsers, viewerDir: join(root, 'viewer'), log: (m) => runtime.log('network-screens', m) }) : null;
-  const net: { enabled: boolean; host: string; port: number; listening: boolean; error: string | null; sandboxed?: boolean } = { enabled: false, host: '', port: 0, listening: false, error: null };
+  // With HTTPS, screens-tls.ts says which certificate it serves (Kiosko's own ones in its folder, tls/).
+  const tls = new ScreensTls({ home, log: (m) => runtime.log('network-screens', m) });
+  const screens = (o.networkScreens ?? !runtime.demoMode) ? new ScreensServer({ hub: runtime.browsers, viewerDir: join(root, 'viewer'), log: (m) => runtime.log('network-screens', m), authority: () => tls.authorityDer() }) : null;
+  const net: { enabled: boolean; host: string; port: number; listening: boolean; secure: boolean; error: string | null; sandboxed?: boolean } = { enabled: false, host: '', port: 0, listening: false, secure: false, error: null };
   let netSync: Promise<void> = Promise.resolve();
   let netClosed = false;
   /** Stopped while an update hands over to the new Kiosko (which listens there instead). */
   let netPaused = false;
+  /** The HTTPS settings it listens with now: a change of them listens again. */
+  let netTls = '';
+  let netLastError: string | null = null;
   const syncNet = () => {
     netSync = netSync.then(async () => {
       if (!screens) return;
@@ -391,24 +399,56 @@ export function startServer(o: ServerOptions) {
       // A sandbox opens nothing to the LAN unless it may (--sandbox-allow-lan): the browsers on this machine only.
       const confined = !!want && !!sb && !sb.allow.has('lan') && !isLoopback(want.host);
       const host = confined ? '127.0.0.1' : (want?.host ?? '');
+      const wantTls = ScreensTls.wanted(want?.tls) ? JSON.stringify(want!.tls) : '';
       const at = screens.listening;
-      if (on && at && at.host === host && at.port === want!.port) return;
+      if (on && at && at.host === host && at.port === want!.port && wantTls === netTls) return;
       if (!on && !at && !net.error && !net.enabled) return;
-      Object.assign(net, { enabled: on, host, port: want?.port ?? 0, listening: false, error: null, ...(confined ? { sandboxed: true } : {}) });
+      Object.assign(net, { enabled: on, host, port: want?.port ?? 0, listening: false, secure: !!wantTls, error: null, ...(confined ? { sandboxed: true } : {}) });
       if (!confined) delete (net as { sandboxed?: boolean }).sandboxed;
-      if (!on) return screens.close();
+      netTls = wantTls;
+      if (!on) {
+        tls.stop();
+        return screens.close();
+      }
       if (confined) runtime.log('network-screens', `sandbox: listening on 127.0.0.1, not ${want!.host} (--sandbox-allow-lan to open it to the network)`);
       try {
-        await screens.listen(host, want!.port);
+        // With HTTPS asked for and no certificate to serve, it doesn't listen: never plain http instead.
+        let setup = null;
+        if (wantTls) {
+          const ready = tls.prepare(want!.tls!);
+          setup = {
+            ...ready,
+            onConnection: (local: string) => tls.check(local),
+            onRefused: (address: string, reason: string) => tls.refusedBy(address, reason),
+          };
+        } else tls.stop();
+        await screens.listen(host, want!.port, setup);
         net.listening = true;
+        netLastError = null;
       } catch (err) {
+        // Whatever listened before (another certificate, plain http) stops too: the config asks for this one or nothing.
+        await screens.close();
         net.error = err instanceof Error ? err.message : String(err);
-        runtime.log('network-screens', `could not listen on ${host}:${want!.port}: ${net.error}`);
+        // Tried again every minute while HTTPS can't start (a certificate file may show up): said once.
+        if (net.error !== netLastError) runtime.log('network-screens', `could not listen on ${host}:${want!.port}: ${net.error}`);
+        netLastError = net.error;
       }
       send('config', { rev, by: null });
     });
     return netSync;
   };
+  // Every minute: a certificate near its end, files replaced by a renewal, a new address of this computer.
+  const tlsTimer = setInterval(() => {
+    if (!screens) return;
+    if (screens.listening?.secure) {
+      const next = tls.check();
+      if (next) screens.setContext(next);
+    } else if (net.enabled && net.secure && net.error) {
+      // HTTPS couldn't start (a certificate file missing, unreadable): try again, it may be there now.
+      void syncNet();
+    }
+  }, o.tlsCheckMs ?? 60_000);
+  tlsTimer.unref();
   const onConfigNet = () => void syncNet();
   runtime.on('config', onConfigNet);
   void syncNet();
@@ -424,6 +464,10 @@ export function startServer(o: ServerOptions) {
       send('config', { rev, by: null });
     },
     state: () => ({ ...net }),
+    tls,
+    renewAuthority: () => {
+      screens?.setContext(tls.renewAuthority());
+    },
   });
 
   function findScreen(cfg: Config, id: string): Screen | undefined {
@@ -884,6 +928,7 @@ export function startServer(o: ServerOptions) {
   server.listen(o.port, o.host);
   function close() {
     clearInterval(statusTimer);
+    clearInterval(tlsTimer);
     bridge?.stop();
     push.close();
     for (const t of updateTimers) clearTimeout(t);
