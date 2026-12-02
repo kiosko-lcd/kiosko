@@ -20,6 +20,8 @@ Lo que tienes:
 - **El editor sigue siendo privado.** Los navegadores hablan con un segundo
   servidor, pequeño, que solo sirve la página de la pantalla; el editor sigue
   escuchando solo en este ordenador.
+- **HTTPS donde no pueda viajar nada sin cifrar**: con un certificado que crea
+  Kiosko, o con el de tu organización. Mira [HTTPS](#https-páginas-cifradas).
 
 ## Encender las pantallas por la red
 
@@ -140,8 +142,10 @@ Los navegadores dejan que la pantalla se apague salvo que la página les pida
 lo contrario. La página hace lo que puede:
 
 - **Wake Lock**, donde el navegador lo permite: solo en páginas seguras
-  (`https`, o `http://127.0.0.1`, mira [Modo cable](#modo-cable-android-por-usb)).
-  Una página en `http://192.168.x.x` no lo es.
+  (`https` con un certificado en el que confíe el dispositivo, mira
+  [HTTPS](#https-páginas-cifradas), o `http://127.0.0.1`, mira
+  [Modo cable](#modo-cable-android-por-usb)). Una página en
+  `http://192.168.x.x` no lo es.
 - En los demás casos, un **vídeo diminuto y sin sonido** que no deja de
   reproducirse, lo que mantiene despiertos a la mayoría de los navegadores
   móviles (Chrome lo cuenta sea cual sea su tamaño: reproduce un flujo que
@@ -171,11 +175,169 @@ red, y como página segura (así que Wake Lock funciona):
 2. En el editor, pon las pantallas por la red a escuchar en **Solo este
    ordenador** (`"host": "127.0.0.1"`): no se expone nada a la red.
 3. En el ordenador, ejecuta `adb reverse tcp:7429 tcp:7429`.
-4. En la tableta, abre `http://127.0.0.1:7429/` y emparéjala como arriba.
+4. En la tableta, abre `http://127.0.0.1:7429/` (`https://` con
+   [HTTPS](#https-páginas-cifradas) activado) y emparéjala como arriba.
 
 `adb reverse` dura hasta que se desenchufa el cable o se reinicia la tableta:
 entonces vuelve a ejecutarlo (puede hacerlo un pequeño script o una regla de
 udev).
+
+## HTTPS (páginas cifradas)
+
+Donde no pueda viajar nada sin cifrar por la red (las normas de un hospital,
+de una oficina, de una sala de espera con pantallas en la pared), activa
+HTTPS: la página, su script y el WebSocket van entonces por TLS, en el mismo
+puerto. Sin él, las imágenes y los toques ya viajan cifrados entre Kiosko y
+cada navegador emparejado (mira [Seguridad](#seguridad)), pero la página en
+sí viaja como http sin cifrar.
+
+HTTPS además la convierte en una página segura: en cuanto el dispositivo
+confía en el certificado, **Wake Lock** mantiene la pantalla encendida.
+
+En el editor, **Pantallas → Pantallas por la red → Cifrado (HTTPS)**:
+
+- **No**: http sin cifrar, como hasta ahora.
+- **Sí, con el certificado propio de Kiosko**: no hay nada que preparar. Mira
+  [El certificado propio de Kiosko](#el-certificado-propio-de-kiosko).
+- **Sí, con mi certificado**: un certificado y una clave que das tú. Mira
+  [Tu propio certificado](#tu-propio-certificado).
+
+La dirección de la página pasa a ser `https://192.168.1.20:7429/`. En el
+fichero de configuración:
+
+```json
+"networkScreens": {
+  "enabled": true, "host": "0.0.0.0", "port": 7429,
+  "tls": { "mode": "self-signed", "names": ["pantallas.ejemplo.lan"] }
+}
+```
+
+```json
+"tls": { "mode": "files", "cert": "/etc/kiosko/pantallas.pem", "key": "/etc/kiosko/pantallas.key" }
+```
+
+### El certificado propio de Kiosko
+
+Kiosko crea, en su carpeta (`tls/`, junto a `config.json`):
+
+- una pequeña **autoridad de certificación** propia (`ca.crt`, válida 10
+  años), y
+- con ella, el **certificado** del servidor, para el nombre de este ordenador
+  (`mi-pc` y `mi-pc.local`), sus direcciones y los **Otros nombres** que des
+  (su nombre en el DNS de tu red, p. ej. `pantallas.ejemplo.lan`). Vale 397
+  días; Kiosko hace uno nuevo él solo un mes antes de que caduque, y cuando
+  este ordenador recibe una dirección nueva.
+
+Los navegadores no conocen esa autoridad, así que avisan (*La conexión no es
+privada*) hasta que el dispositivo confíe en ella. Una de dos:
+
+- **Instala la autoridad en el dispositivo**, una vez. Su navegador abre
+  entonces la página sin aviso, y Wake Lock funciona. El editor muestra la
+  huella de la autoridad (SHA-256), un botón para descargarla y la dirección
+  que hay que abrir en el propio dispositivo, `https://<dirección>:7429/ca.crt`,
+  con un código QR (el navegador avisa esa vez: continúa). Comprueba que la
+  huella que muestra el dispositivo es la del editor antes de instalarla.
+  - **Android**: *Ajustes → Seguridad → Cifrado y credenciales → Instalar un
+    certificado → Certificado de CA*, y elige `kiosko-ca.crt` en Descargas
+    (cada fabricante cambia este menú de sitio: busca «certificado» en los
+    ajustes). Chrome confía en ella al momento; Firefox para Android, solo con
+    su ajuste *Usar certificados de CA de terceros*.
+  - **iPad, iPhone**: abre la dirección en Safari y permite la descarga;
+    después, *Ajustes → General → VPN y gestión de dispositivos*, instala el
+    perfil, y en *Ajustes → General → Información → Ajustes de confianza de
+    certificados* activa la confianza total para él.
+  - **Windows** (un PC como pantalla): abre el fichero, *Instalar
+    certificado → Equipo local → Entidades de certificación raíz de
+    confianza*. En un dominio, el departamento de informática puede
+    desplegarla con una directiva de grupo.
+  - **macOS**: abre el fichero y, en *Acceso a Llaveros*, ponlo en *Confiar
+    siempre*.
+  - **Fire TV** y otros dispositivos que no pueden instalar una: usa tu propio
+    certificado, o acepta el aviso.
+- **O acepta el aviso** en el dispositivo (*Configuración avanzada →
+  Continuar*). La página sigue cifrada, pero el navegador la marca como no
+  segura, puede volver a preguntar tras un reinicio y puede negarle Wake
+  Lock. Es mejor instalar la autoridad.
+
+La autoridad está **acotada**: solo puede responder por los nombres de este
+ordenador, los nombres dados cuando se creó, las direcciones de las redes
+locales (`10.x`, `172.16–31.x`, `192.168.x`, `100.64–127.x`, las de enlace
+local y sus equivalentes IPv6) y las direcciones públicas que tenía este
+ordenador entonces. Un dispositivo que la instala no confía en ella para
+nada más, aunque alguien copiara su clave. (Un navegador que no lee esa cota
+acepta igualmente sus certificados: instálala solo en los dispositivos que
+muestran pantallas.) Su clave se queda en la carpeta de Kiosko, legible solo
+por tu usuario.
+
+Un nombre, o una dirección pública, añadidos después quedan fuera de la cota:
+el editor los muestra como no cubiertos. **Nueva autoridad** crea otra que
+los cubre, y cada dispositivo tendrá que instalar la nueva. Úsala también si
+la clave puede haberse copiado.
+
+### Tu propio certificado
+
+Un certificado de la autoridad de certificación de tu organización (en la que
+sus dispositivos ya confían, por MDM o por una directiva de grupo), o de una
+pública como Let's Encrypt (para un nombre en el DNS público, con un reto
+DNS):
+
+- **Fichero del certificado**: PEM, primero el certificado del servidor y
+  después los intermedios (un `fullchain.pem`), o un paquete PKCS#12
+  (`.pfx`, `.p12`) que lleve su clave.
+- **Fichero de la clave privada**: PEM. No hace falta con un `.pfx`, ni con un
+  PEM que lleve los dos.
+- **Contraseña**, si la clave o el paquete la tienen.
+
+El certificado tiene que cubrir el nombre o la dirección que abren las
+pantallas (p. ej. `https://pantallas.ejemplo.lan:7429/`): el editor muestra
+las direcciones que no cubre, y ofrece los nombres del certificado como
+dirección de la página. Kiosko se ejecuta con tu usuario, que tiene que poder
+leer los dos ficheros (Let's Encrypt los deja legibles solo por root: cópialos
+con un *deploy hook*, `certbot renew --deploy-hook …`).
+
+Kiosko mira los ficheros cada minuto: si se sustituyen (una renovación),
+sirve los nuevos desde ese momento, sin reiniciar y sin cortar las pantallas.
+Si los nuevos no cargan (una clave que no es la del certificado, a mitad de
+una copia), sigue sirviendo el anterior y el editor dice por qué. El editor
+también avisa dos semanas antes de que caduque el certificado.
+
+### Qué cambia con HTTPS
+
+- **Nada en http sin cifrar.** Un navegador que abre `http://…:7429/` no
+  recibe nada: la conexión se cierra. Salvo que actives **Redirigir http:// a
+  https://**: entonces recibe una redirección a la misma dirección por https,
+  y nada más. Si no se puede cargar el certificado (un fichero que falta, una
+  contraseña errónea), el servidor no escucha en absoluto, nunca http sin
+  cifrar en su lugar; Kiosko lo vuelve a intentar cada minuto.
+- **Vuelve a emparejar los navegadores.** Para un navegador, `https://…` es
+  otro sitio distinto de `http://…`, con su propio almacenamiento: cada
+  navegador que estaba emparejado abre la dirección nueva y muestra un código;
+  emparéjalo con **Volver a emparejar** en su pantalla. Una página que se quedó
+  abierta en la dirección http sigue la redirección ella sola (si está
+  activada).
+- **El modo cable** también funciona: abre `https://127.0.0.1:7429/` en la
+  tableta.
+- **Un navegador que rechaza el certificado** (corta la conexión) aparece en
+  el editor, con su dirección y la hora: un dispositivo que falta por
+  preparar.
+
+### El resto de Kiosko en la red
+
+Para una red donde no pueda viajar nada sin cifrar:
+
+- **El editor** y su API escuchan en `127.0.0.1`: nunca salen de este
+  ordenador. Para usarlo desde otro, tráelo por SSH: `ssh -N -L
+  7420:127.0.0.1:7420 tú@máquina-de-kiosko`. No lo abras a la red con
+  `--host`: no tiene inicio de sesión, así que HTTPS no lo haría seguro.
+- **Las pantallas Wi-Fi** (ESP32) cifran cada mensaje tras emparejarse
+  (ChaCha20-Poly1305, mira [remote-screens.md](remote-screens.md)).
+- **Los pushes** de scripts van al puerto del editor: en este ordenador, o
+  por un túnel SSH ([rest-webhook.md](rest-webhook.md)).
+- **Home Assistant** por MQTT: da un broker `mqtts://`
+  ([homeassistant.md](../homeassistant.md)).
+- **Los plugins** traen sus datos de las direcciones que se les dan (la
+  mayoría son servicios `https`); una URL que escribes en un widget se usa tal
+  cual.
 
 ## Un móvil o una tableta viejos como pantalla
 
@@ -380,7 +542,9 @@ Lo que expone el servidor de pantallas por la red, a cualquiera de tu red:
 
 - la página del visor (su HTML, su script, su estilo y su icono);
 - un WebSocket donde un navegador demuestra que tiene una clave de
-  emparejamiento o espera a ser emparejado mostrando un código.
+  emparejamiento o espera a ser emparejado mostrando un código;
+- con el [certificado propio de Kiosko](#el-certificado-propio-de-kiosko), el
+  certificado de su autoridad (`/ca.crt`), que no contiene ningún secreto.
 
 Todo lo demás responde 404. Es un servidor aparte, no el del editor con menos
 permisos: no tiene ninguna ruta al editor, a su API, a la configuración, a los
@@ -405,12 +569,21 @@ Cómo se confía en los navegadores:
   configuración y le dice al navegador que la olvide; vuelve a mostrar un
   código. *Olvidar el emparejamiento* en el menú de la página hace lo mismo
   desde la tableta.
+- **HTTPS**, si está activado ([HTTPS](#https-páginas-cifradas)): TLS 1.2 o
+  posterior alrededor de todo lo anterior, y nada en http sin cifrar en el
+  puerto (o solo una redirección). Kiosko no envía la cabecera
+  `Strict-Transport-Security`: un navegador que la recibiera no dejaría
+  nunca más pasar un aviso de certificado para ese nombre, en ninguno de sus
+  puertos.
 
 De qué no protege:
 
-- La página se sirve por HTTP sin cifrar: quien pueda manipular el tráfico de
-  tu red local podría servirle a la tableta una página modificada. El modo
-  cable, o una red de confianza, lo evita.
+- Sin [HTTPS](#https-páginas-cifradas), la página se sirve por HTTP sin
+  cifrar: quien pueda manipular el tráfico de tu red local podría servirle a
+  la tableta una página modificada. HTTPS con un certificado en el que confíe
+  el dispositivo, el modo cable o una red de confianza lo evitan. (Un
+  dispositivo que solo aceptó un aviso de certificado no distingue el
+  certificado de Kiosko de otro.)
 - La clave de emparejamiento se guarda en el almacenamiento del navegador:
   quien tenga la tableta desbloqueada puede copiarla. Revoca una tableta que
   pierdas.
@@ -432,7 +605,13 @@ De qué no protege:
   reanuda sola cuando la tableta despierta.
 - **Vuelve a un código después de haber funcionado**: la pantalla se revocó o
   se borró en Kiosko, o se vació el almacenamiento del navegador. Vuelve a
-  emparejarla.
+  emparejarla. También tras activar o desactivar HTTPS: para el navegador, la
+  página es entonces otro sitio.
+- **Un aviso de certificado, o nada en absoluto, con HTTPS activado**: abre
+  la dirección `https://`, no `http://`. Instala la autoridad de Kiosko en el
+  dispositivo ([El certificado propio de Kiosko](#el-certificado-propio-de-kiosko)),
+  o comprueba que tu certificado cubre la dirección que abres (la tarjeta
+  muestra las que no cubre, y los navegadores que lo rechazaron).
 
 Los mensajes están en
 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts):

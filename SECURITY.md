@@ -25,6 +25,12 @@ each official plugin. Fixes are not backported.
 - **The editor listens on 127.0.0.1** by default, and its API only accepts
   changes that carry the `X-Kiosko` header (no cross-site forms). Exposing
   it with `--host` to a network hands that network the editor.
+- **Network screens** (browsers showing a screen) are off until you turn
+  them on; then a separate server serves the screen page alone, and each
+  paired browser's frames are encrypted. With HTTPS on (Kiosko's own
+  certificate or yours), everything on that port is, and nothing is served
+  in plain http: see
+  [browser-screens.md](docs/browser-screens.md#https-encrypted-pages).
 - **Configs from elsewhere** (one an AI wrote, someone else's): `kiosko
   config import <file>` lists every value that runs a program, contacts a
   host or reads a path before applying it.

@@ -19,6 +19,8 @@ What you get:
 - **The editor stays private.** Browsers talk to a second, small server that
   serves only the screen page; the editor keeps listening on this computer
   only.
+- **HTTPS when nothing may travel unencrypted**: with a certificate Kiosko
+  makes, or your organization's. See [HTTPS](#https-encrypted-pages).
 
 ## Turn on network screens
 
@@ -129,9 +131,11 @@ yourself: the browser then shows the picture as big as it fits.
 Browsers let the screen sleep unless the page asks them not to. The page
 does what it can:
 
-- **Wake Lock**, where the browser allows it: only on secure pages (`https`,
-  or `http://127.0.0.1`, see [Cable mode](#cable-mode-android-on-usb)). A page
-  at `http://192.168.x.x` is not one of them.
+- **Wake Lock**, where the browser allows it: only on secure pages
+  (`https` with a certificate the device trusts, see
+  [HTTPS](#https-encrypted-pages), or `http://127.0.0.1`, see
+  [Cable mode](#cable-mode-android-on-usb)). A page at `http://192.168.x.x`
+  is not one of them.
 - Elsewhere, a **tiny muted video** that keeps playing, which keeps most
   mobile browsers awake (Chrome counts it whatever its size: it plays a
   stream made by the page). Some don't count a muted video: then use one of
@@ -157,10 +161,161 @@ all, and as a secure page (so Wake Lock works):
 2. In the editor, set network screens to listen on **This computer only**
    (`"host": "127.0.0.1"`): nothing is exposed to the network.
 3. On the computer, run `adb reverse tcp:7429 tcp:7429`.
-4. On the tablet, open `http://127.0.0.1:7429/` and pair it as above.
+4. On the tablet, open `http://127.0.0.1:7429/` (`https://` with
+   [HTTPS](#https-encrypted-pages) on) and pair it as above.
 
 `adb reverse` lasts until the cable is unplugged or the tablet restarts: run
 it again then (a small script or a udev rule can do it).
+
+## HTTPS (encrypted pages)
+
+Where nothing may travel unencrypted on the network (the rules of a
+hospital, an office, a waiting room with screens on the walls), turn on
+HTTPS: the page, its script and the WebSocket then go over TLS, on the same
+port. Without it, the pictures and taps are already encrypted between Kiosko
+and each paired browser (see [Security](#security)), but the page itself
+travels as plain http.
+
+HTTPS also makes it a secure page: once the device trusts the certificate,
+**Wake Lock** keeps the screen on.
+
+In the editor, **Screens → Network screens → Encryption (HTTPS)**:
+
+- **Off**: plain http, as before.
+- **On, with Kiosko's own certificate**: nothing to prepare. See
+  [Kiosko's own certificate](#kioskos-own-certificate).
+- **On, with my certificate**: a certificate and key you give. See
+  [Your own certificate](#your-own-certificate).
+
+The page's address is then `https://192.168.1.20:7429/`. In the config file:
+
+```json
+"networkScreens": {
+  "enabled": true, "host": "0.0.0.0", "port": 7429,
+  "tls": { "mode": "self-signed", "names": ["screens.example.lan"] }
+}
+```
+
+```json
+"tls": { "mode": "files", "cert": "/etc/kiosko/screens.pem", "key": "/etc/kiosko/screens.key" }
+```
+
+### Kiosko's own certificate
+
+Kiosko makes, in its folder (`tls/`, next to `config.json`):
+
+- a small **certificate authority** of its own (`ca.crt`, valid for 10
+  years), and
+- with it, the server's **certificate**, for this computer's host name
+  (`desk-pc` and `desk-pc.local`), its addresses and the **Other names** you
+  give (its name in your network's DNS, e.g. `screens.example.lan`). It is
+  valid for 397 days; Kiosko makes a new one by itself a month before it
+  ends, and when this computer gets a new address.
+
+Browsers don't know that authority, so they warn (*Your connection is not
+private*) until the device trusts it. Either:
+
+- **Install the authority on the device**, once. Its browser then opens the
+  page without a warning, and Wake Lock works. The editor shows the
+  authority's fingerprint (SHA-256), a button to download it, and the address
+  to open on the device itself, `https://<address>:7429/ca.crt`, with a QR
+  code (the browser warns that one time: go ahead). Check that the
+  fingerprint the device shows is the editor's before you install it.
+  - **Android**: *Settings → Security → Encryption & credentials → Install a
+    certificate → CA certificate*, and pick `kiosko-ca.crt` from Downloads
+    (makers move this menu around: search the settings for "certificate").
+    Chrome trusts it at once. Firefox for Android only with its *Use third
+    party CA certificates* setting.
+  - **iPad, iPhone**: open the address in Safari and allow the download;
+    then *Settings → General → VPN & Device Management*, install the
+    profile, and *Settings → General → About → Certificate Trust Settings*:
+    turn on full trust for it.
+  - **Windows** (a PC as a screen): open the file, *Install Certificate →
+    Local Machine → Trusted Root Certification Authorities*. On a domain, the
+    IT department can deploy it with a group policy.
+  - **macOS**: open the file, and in *Keychain Access* set it to *Always
+    Trust*.
+  - **Fire TV** and other devices that can't install one: use your own
+    certificate, or accept the warning.
+- **Or accept the warning** on the device (*Advanced → Proceed*). The page is
+  still encrypted, but the browser marks it as not secure, may ask again
+  after a restart, and may refuse it Wake Lock. Installing the authority is
+  better.
+
+The authority is **fenced**: it can only vouch for this computer's names,
+the names given when it was made, the addresses of local networks (`10.x`,
+`172.16–31.x`, `192.168.x`, `100.64–127.x`, link-local and their IPv6
+counterparts) and the public addresses this computer had then. A device
+that installs it trusts it for nothing else, even if someone copied its
+key. (A browser that doesn't read the fence still takes its certificates:
+install it only on the devices that show screens.) Its key stays in
+Kiosko's folder, readable by your user only.
+
+A name, or a public address, added later is outside the fence: the editor
+lists it as not covered. **New authority** makes another one that covers it,
+and every device must install the new one. Use it too if the key may have
+been copied.
+
+### Your own certificate
+
+A certificate from your organization's certificate authority (which its
+devices already trust, through MDM or a group policy), or from a public one
+such as Let's Encrypt (for a name in public DNS, with a DNS challenge):
+
+- **Certificate file**: PEM, the server's certificate first and the
+  intermediate ones after it (a `fullchain.pem`), or a PKCS#12 bundle
+  (`.pfx`, `.p12`) that has its key.
+- **Private key file**: PEM. Not needed with a `.pfx`, or with a PEM that has
+  both.
+- **Passphrase**, if the key or the bundle has one.
+
+The certificate must cover the name or the address the screens open (e.g.
+`https://screens.example.lan:7429/`): the editor lists the addresses it
+doesn't cover, and offers the certificate's names as the page's address.
+Kiosko runs as your user, who must be able to read both files (Let's Encrypt
+keeps its files readable by root only: copy them with a deploy hook,
+`certbot renew --deploy-hook …`).
+
+Kiosko looks at the files every minute: replaced ones (a renewal) are served
+from then on, without a restart and without dropping the screens. If the new
+ones don't load (a key that isn't the certificate's, halfway through a
+copy), it keeps serving the previous one and the editor says why. The editor
+also warns two weeks before the certificate expires.
+
+### What changes with HTTPS
+
+- **Nothing in plain http.** A browser that opens `http://…:7429/` gets
+  nothing: the connection is closed. Unless you turn on **Redirect http://
+  to https://**: then it gets a redirect to the same address over https,
+  and nothing else. If the certificate can't be loaded (a missing file, a
+  wrong passphrase), the server doesn't listen at all, never plain http
+  instead; Kiosko tries again every minute.
+- **Pair the browsers again.** To a browser, `https://…` is another site
+  than `http://…`, with storage of its own: each browser that was paired
+  opens the new address and shows a code; pair it with **Pair again** on its
+  screen. A page left open on the http address follows the redirect by
+  itself (when it is on).
+- **Cable mode** works too: open `https://127.0.0.1:7429/` on the tablet.
+- **A browser that refuses the certificate** (it breaks off the connection)
+  shows up in the editor, with its address and when: a device still to set
+  up.
+
+### The rest of Kiosko on the network
+
+For a network where nothing may travel unencrypted:
+
+- **The editor** and its API listen on `127.0.0.1`: they never leave this
+  computer. To use it from another one, bring it over SSH: `ssh -N -L
+  7420:127.0.0.1:7420 you@kiosko-machine`. Don't open it to the network
+  with `--host`: it has no login, so HTTPS wouldn't make that safe.
+- **Wi-Fi screens** (ESP32) encrypt every message after pairing
+  (ChaCha20-Poly1305, see [remote-screens.md](remote-screens.md)).
+- **Pushes** from scripts go to the editor's port: on this computer, or
+  through an SSH tunnel ([rest-webhook.md](rest-webhook.md)).
+- **Home Assistant** over MQTT: give an `mqtts://` broker
+  ([homeassistant.md](homeassistant.md)).
+- **Plugins** fetch their data from the addresses they are given (most are
+  `https` services); a URL you type in a widget is used as written.
 
 ## An old phone or tablet as a screen
 
@@ -348,7 +503,9 @@ What the network-screens server exposes, to anyone on your network:
 
 - the viewer page (its HTML, script, style and icon);
 - a WebSocket where a browser either proves it has a pairing key or waits to
-  be paired, showing a code.
+  be paired, showing a code;
+- with [Kiosko's own certificate](#kioskos-own-certificate), its authority's
+  certificate (`/ca.crt`), which holds no secret.
 
 Everything else answers 404. It is a separate server, not the editor's with
 fewer permissions: it has no route to the editor, its API, the config, the
@@ -370,12 +527,20 @@ How browsers are trusted:
 - **Revoking**: *Revoke* on the screen's card drops the key from the config
   and tells the browser to forget it; it goes back to showing a code.
   *Forget the pairing* in the page's menu does the same from the tablet.
+- **HTTPS**, when on ([HTTPS](#https-encrypted-pages)): TLS 1.2 or later
+  around all of the above, and nothing in plain http on the port (or only a
+  redirect). Kiosko sends no `Strict-Transport-Security` header: a browser
+  that got one would never again let anyone past a certificate warning for
+  that name, on any of its ports.
 
 What it does not protect against:
 
-- The page is served over plain HTTP: someone who can tamper with your local
-  network's traffic could serve a modified page to the tablet. Cable mode, or
-  a network you trust, avoids that.
+- Without [HTTPS](#https-encrypted-pages), the page is served over plain
+  HTTP: someone who can tamper with your local network's traffic could serve
+  a modified page to the tablet. HTTPS with a certificate the device trusts,
+  cable mode, or a network you trust, avoids that. (A device that only
+  accepted a certificate warning can't tell Kiosko's certificate from
+  another's.)
 - The pairing key is kept in the browser's storage: whoever has the tablet
   unlocked can copy it. Revoke a tablet you lose.
 - Anyone on your network can open the page, and a device may put itself in
@@ -394,7 +559,13 @@ What it does not protect against:
   [Keeping the screen on](#keeping-the-screen-on). It resumes by itself when
   the tablet wakes.
 - **Back to a code after it worked**: the screen was revoked, or removed in
-  Kiosko, or the browser's storage was cleared. Pair it again.
+  Kiosko, or the browser's storage was cleared. Pair it again. Also after
+  turning HTTPS on or off: the page is another site to the browser then.
+- **A certificate warning, or nothing at all, with HTTPS on**: open the
+  `https://` address, not `http://`. Install Kiosko's authority on the device
+  ([Kiosko's own certificate](#kioskos-own-certificate)), or check that your
+  certificate covers the address you open (the card lists the ones it
+  doesn't, and the browsers that refused it).
 
 The messages are in
 [packages/core/src/browser/protocol.ts](../packages/core/src/browser/protocol.ts):

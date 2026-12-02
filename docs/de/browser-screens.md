@@ -20,6 +20,9 @@ Was du bekommst:
 - **Der Editor bleibt privat.** Browser sprechen mit einem zweiten, kleinen
   Server, der nur die Bildschirmseite ausliefert; der Editor lauscht weiterhin
   nur auf diesem Computer.
+- **HTTPS, wo nichts unverschlüsselt übertragen werden darf**: mit einem
+  Zertifikat, das Kiosko erstellt, oder dem deiner Organisation. Siehe
+  [HTTPS](#https-verschlüsselte-seiten).
 
 ## Netzwerk-Bildschirme einschalten
 
@@ -141,8 +144,10 @@ Browser lassen den Bildschirm ausgehen, außer die Seite bittet sie, es nicht
 zu tun. Die Seite tut, was sie kann:
 
 - **Wake Lock**, wo der Browser es erlaubt: nur auf sicheren Seiten (`https`
-  oder `http://127.0.0.1`, siehe [Kabelmodus](#kabelmodus-android-per-usb)).
-  Eine Seite unter `http://192.168.x.x` gehört nicht dazu.
+  mit einem Zertifikat, dem das Gerät vertraut, siehe
+  [HTTPS](#https-verschlüsselte-seiten), oder `http://127.0.0.1`, siehe
+  [Kabelmodus](#kabelmodus-android-per-usb)). Eine Seite unter
+  `http://192.168.x.x` gehört nicht dazu.
 - Sonst ein **winziges stummes Video**, das ständig läuft und die meisten
   mobilen Browser wach hält (Chrome zählt es, egal wie klein: es spielt einen
   Stream, den die Seite selbst erzeugt). Manche zählen ein stummes Video
@@ -169,11 +174,177 @@ als sichere Seite (Wake Lock funktioniert also):
 2. Lass im Editor die Netzwerk-Bildschirme auf **Nur dieser Computer**
    lauschen (`"host": "127.0.0.1"`): nichts ist im Netzwerk erreichbar.
 3. Führe auf dem Computer `adb reverse tcp:7429 tcp:7429` aus.
-4. Öffne auf dem Tablet `http://127.0.0.1:7429/` und kopple es wie oben.
+4. Öffne auf dem Tablet `http://127.0.0.1:7429/` (`https://` mit
+   eingeschaltetem [HTTPS](#https-verschlüsselte-seiten)) und kopple es wie
+   oben.
 
 `adb reverse` hält, bis das Kabel abgezogen wird oder das Tablet neu startet:
 dann erneut ausführen (ein kleines Skript oder eine udev-Regel kann das
 übernehmen).
+
+## HTTPS (verschlüsselte Seiten)
+
+Wo im Netzwerk nichts unverschlüsselt übertragen werden darf (die Regeln
+eines Krankenhauses, eines Büros, eines Wartezimmers mit Bildschirmen an der
+Wand), schalte HTTPS ein: Die Seite, ihr Skript und der WebSocket gehen dann
+über TLS, am selben Port. Ohne HTTPS sind Bilder und Antipp-Eingaben zwischen
+Kiosko und jedem gekoppelten Browser schon verschlüsselt (siehe
+[Sicherheit](#sicherheit)), die Seite selbst aber kommt als einfaches http.
+
+HTTPS macht sie außerdem zu einer sicheren Seite: Sobald das Gerät dem
+Zertifikat vertraut, lässt **Wake Lock** den Bildschirm an.
+
+Im Editor unter **Bildschirme → Netzwerk-Bildschirme → Verschlüsselung
+(HTTPS)**:
+
+- **Aus**: einfaches http, wie bisher.
+- **An, mit Kioskos eigenem Zertifikat**: nichts vorzubereiten. Siehe
+  [Kioskos eigenes Zertifikat](#kioskos-eigenes-zertifikat).
+- **An, mit meinem Zertifikat**: ein Zertifikat und ein Schlüssel von dir.
+  Siehe [Dein eigenes Zertifikat](#dein-eigenes-zertifikat).
+
+Die Adresse der Seite ist dann `https://192.168.1.20:7429/`. In der
+Konfigurationsdatei:
+
+```json
+"networkScreens": {
+  "enabled": true, "host": "0.0.0.0", "port": 7429,
+  "tls": { "mode": "self-signed", "names": ["bildschirme.beispiel.lan"] }
+}
+```
+
+```json
+"tls": { "mode": "files", "cert": "/etc/kiosko/bildschirme.pem", "key": "/etc/kiosko/bildschirme.key" }
+```
+
+### Kioskos eigenes Zertifikat
+
+Kiosko erstellt in seinem Ordner (`tls/`, neben `config.json`):
+
+- eine kleine eigene **Zertifizierungsstelle** (`ca.crt`, 10 Jahre gültig),
+  und
+- damit das **Zertifikat** des Servers, für den Hostnamen dieses Computers
+  (`mein-pc` und `mein-pc.local`), seine Adressen und die **weiteren Namen**,
+  die du angibst (sein Name im DNS deines Netzwerks, z. B.
+  `bildschirme.beispiel.lan`). Es gilt 397 Tage; Kiosko erstellt von selbst
+  einen Monat vor Ablauf ein neues, und wenn dieser Computer eine neue Adresse
+  bekommt.
+
+Browser kennen diese Zertifizierungsstelle nicht und warnen deshalb (*Dies
+ist keine sichere Verbindung*), bis das Gerät ihr vertraut. Entweder:
+
+- **Installiere die Zertifizierungsstelle auf dem Gerät**, einmal. Sein
+  Browser öffnet die Seite dann ohne Warnung, und Wake Lock funktioniert. Der
+  Editor zeigt ihren Fingerabdruck (SHA-256), eine Schaltfläche zum
+  Herunterladen und die Adresse, die du auf dem Gerät selbst öffnest,
+  `https://<Adresse>:7429/ca.crt`, mit QR-Code (der Browser warnt dieses eine
+  Mal: weiter). Prüfe vor dem Installieren, dass der Fingerabdruck, den das
+  Gerät zeigt, der des Editors ist.
+  - **Android**: *Einstellungen → Sicherheit → Verschlüsselung und
+    Anmeldedaten → Zertifikat installieren → CA-Zertifikat*, und
+    `kiosko-ca.crt` aus den Downloads wählen (die Hersteller verschieben
+    dieses Menü: in den Einstellungen nach „Zertifikat“ suchen). Chrome
+    vertraut ihr sofort, Firefox für Android nur mit seiner Einstellung
+    *CA-Zertifikate von Drittanbietern verwenden*.
+  - **iPad, iPhone**: die Adresse in Safari öffnen und den Download erlauben;
+    dann *Einstellungen → Allgemein → VPN und Geräteverwaltung*, das Profil
+    installieren, und unter *Einstellungen → Allgemein → Info →
+    Zertifikatsvertrauenseinstellungen* volles Vertrauen dafür einschalten.
+  - **Windows** (ein PC als Bildschirm): die Datei öffnen, *Zertifikat
+    installieren → Lokaler Computer → Vertrauenswürdige
+    Stammzertifizierungsstellen*. In einer Domäne kann die IT-Abteilung sie
+    per Gruppenrichtlinie verteilen.
+  - **macOS**: die Datei öffnen und in der *Schlüsselbundverwaltung* auf
+    *Immer vertrauen* stellen.
+  - **Fire TV** und andere Geräte, die keine installieren können: nimm dein
+    eigenes Zertifikat, oder akzeptiere die Warnung.
+- **Oder akzeptiere die Warnung** auf dem Gerät (*Erweitert → Weiter*). Die
+  Seite bleibt verschlüsselt, aber der Browser markiert sie als nicht sicher,
+  fragt nach einem Neustart vielleicht wieder und verweigert ihr womöglich
+  Wake Lock. Die Zertifizierungsstelle zu installieren ist besser.
+
+Die Zertifizierungsstelle ist **eingezäunt**: Sie kann nur für die Namen
+dieses Computers bürgen, für die Namen, die beim Erstellen angegeben waren,
+für die Adressen lokaler Netzwerke (`10.x`, `172.16–31.x`, `192.168.x`,
+`100.64–127.x`, Link-Local und ihre IPv6-Gegenstücke) und für die
+öffentlichen Adressen, die dieser Computer damals hatte. Ein Gerät, das sie
+installiert, vertraut ihr für nichts anderes, selbst wenn jemand ihren
+Schlüssel kopiert hätte. (Ein Browser, der den Zaun nicht liest, nimmt ihre
+Zertifikate trotzdem an: installiere sie nur auf den Geräten, die Bildschirme
+zeigen.) Ihr Schlüssel bleibt in Kioskos Ordner, nur für deinen Benutzer
+lesbar.
+
+Ein später hinzugefügter Name oder eine öffentliche Adresse liegt außerhalb
+des Zauns: Der Editor zeigt sie als nicht abgedeckt. **Neue
+Zertifizierungsstelle** erstellt eine andere, die sie abdeckt, und jedes Gerät
+muss die neue installieren. Nimm das auch, wenn der Schlüssel kopiert worden
+sein könnte.
+
+### Dein eigenes Zertifikat
+
+Ein Zertifikat der Zertifizierungsstelle deiner Organisation (der ihre Geräte
+schon vertrauen, per MDM oder Gruppenrichtlinie) oder einer öffentlichen wie
+Let's Encrypt (für einen Namen im öffentlichen DNS, mit DNS-Challenge):
+
+- **Zertifikatsdatei**: PEM, zuerst das Zertifikat des Servers und danach die
+  Zwischenzertifikate (eine `fullchain.pem`), oder ein PKCS#12-Paket
+  (`.pfx`, `.p12`) mit seinem Schlüssel.
+- **Datei des privaten Schlüssels**: PEM. Nicht nötig bei einer `.pfx` oder
+  einer PEM mit beidem.
+- **Passphrase**, falls der Schlüssel oder das Paket eine hat.
+
+Das Zertifikat muss den Namen oder die Adresse abdecken, die die Bildschirme
+öffnen (z. B. `https://bildschirme.beispiel.lan:7429/`): Der Editor zeigt die
+Adressen, die es nicht abdeckt, und bietet die Namen des Zertifikats als
+Adresse der Seite an. Kiosko läuft als dein Benutzer, der beide Dateien lesen
+können muss (Let's Encrypt lässt seine Dateien nur für root lesbar: kopiere
+sie mit einem Deploy-Hook, `certbot renew --deploy-hook …`).
+
+Kiosko schaut jede Minute nach den Dateien: Ersetzte Dateien (eine
+Erneuerung) werden ab dann verwendet, ohne Neustart und ohne die Bildschirme
+zu trennen. Laden die neuen nicht (ein Schlüssel, der nicht zum Zertifikat
+passt, mitten in einem Kopiervorgang), bleibt das bisherige in Gebrauch, und
+der Editor sagt, warum. Der Editor warnt außerdem zwei Wochen, bevor das
+Zertifikat abläuft.
+
+### Was sich mit HTTPS ändert
+
+- **Nichts in einfachem http.** Ein Browser, der `http://…:7429/` öffnet,
+  bekommt nichts: Die Verbindung wird geschlossen. Es sei denn, du schaltest
+  **http:// auf https:// umleiten** ein: Dann bekommt er eine Umleitung zur
+  selben Adresse über https, und sonst nichts. Lässt sich das Zertifikat nicht
+  laden (eine fehlende Datei, eine falsche Passphrase), lauscht der Server gar
+  nicht, niemals stattdessen einfaches http; Kiosko versucht es jede Minute
+  erneut.
+- **Kopple die Browser neu.** Für einen Browser ist `https://…` eine andere
+  Website als `http://…`, mit eigenem Speicher: Jeder Browser, der gekoppelt
+  war, öffnet die neue Adresse und zeigt einen Code; kopple ihn mit **Neu
+  koppeln** an seinem Bildschirm. Eine Seite, die auf der http-Adresse offen
+  blieb, folgt der Umleitung von selbst (wenn sie eingeschaltet ist).
+- **Der Kabelmodus** geht auch: öffne `https://127.0.0.1:7429/` auf dem
+  Tablet.
+- **Ein Browser, der das Zertifikat ablehnt** (er bricht die Verbindung ab),
+  erscheint im Editor, mit seiner Adresse und der Uhrzeit: ein Gerät, das noch
+  einzurichten ist.
+
+### Der Rest von Kiosko im Netzwerk
+
+Für ein Netzwerk, in dem nichts unverschlüsselt übertragen werden darf:
+
+- **Der Editor** und seine API lauschen auf `127.0.0.1`: Sie verlassen diesen
+  Computer nie. Um ihn von einem anderen aus zu nutzen, hol ihn per SSH:
+  `ssh -N -L 7420:127.0.0.1:7420 du@kiosko-rechner`. Öffne ihn nicht mit
+  `--host` für das Netzwerk: Er hat keine Anmeldung, also würde HTTPS das
+  nicht sicher machen.
+- **WLAN-Bildschirme** (ESP32) verschlüsseln nach dem Koppeln jede Nachricht
+  (ChaCha20-Poly1305, siehe [remote-screens.md](remote-screens.md)).
+- **Pushes** aus Skripten gehen an den Port des Editors: auf diesem Computer
+  oder durch einen SSH-Tunnel ([rest-webhook.md](rest-webhook.md)).
+- **Home Assistant** über MQTT: gib einen `mqtts://`-Broker an
+  ([homeassistant.md](../homeassistant.md)).
+- **Plugins** holen ihre Daten von den Adressen, die man ihnen gibt (meist
+  `https`-Dienste); eine URL, die du in einem Widget eingibst, wird so
+  verwendet, wie sie ist.
 
 ## Ein altes Handy oder Tablet als Bildschirm
 
@@ -379,7 +550,10 @@ Was der Server für Netzwerk-Bildschirme jedem in deinem Netzwerk anbietet:
 - die Anzeigeseite (ihr HTML, Skript, Stil und Symbol);
 - einen WebSocket, über den ein Browser entweder beweist, dass er einen
   Kopplungsschlüssel hat, oder mit einem angezeigten Code auf das Koppeln
-  wartet.
+  wartet;
+- mit [Kioskos eigenem Zertifikat](#kioskos-eigenes-zertifikat) das
+  Zertifikat seiner Zertifizierungsstelle (`/ca.crt`), das kein Geheimnis
+  enthält.
 
 Alles andere antwortet mit 404. Es ist ein eigener Server, nicht der des
 Editors mit weniger Rechten: er hat keinen Weg zum Editor, seiner API, der
@@ -405,13 +579,20 @@ Wie Browsern vertraut wird:
   Schlüssel aus der Konfiguration und sagt dem Browser, ihn zu vergessen; er
   zeigt wieder einen Code. *Kopplung vergessen* im Menü der Seite tut dasselbe
   vom Tablet aus.
+- **HTTPS**, wenn eingeschaltet ([HTTPS](#https-verschlüsselte-seiten)): TLS
+  1.2 oder neuer um all das herum, und nichts in einfachem http am Port (oder
+  nur eine Umleitung). Kiosko sendet keinen `Strict-Transport-Security`-Header:
+  Ein Browser, der ihn bekäme, ließe für diesen Namen nie wieder jemanden an
+  einer Zertifikatswarnung vorbei, an keinem seiner Ports.
 
 Wogegen es nicht schützt:
 
-- Die Seite kommt über einfaches HTTP: wer den Verkehr in deinem lokalen
-  Netzwerk manipulieren kann, könnte dem Tablet eine veränderte Seite
-  ausliefern. Der Kabelmodus oder ein Netzwerk, dem du vertraust, verhindert
-  das.
+- Ohne [HTTPS](#https-verschlüsselte-seiten) kommt die Seite über einfaches
+  HTTP: wer den Verkehr in deinem lokalen Netzwerk manipulieren kann, könnte
+  dem Tablet eine veränderte Seite ausliefern. HTTPS mit einem Zertifikat, dem
+  das Gerät vertraut, der Kabelmodus oder ein Netzwerk, dem du vertraust,
+  verhindern das. (Ein Gerät, das nur eine Zertifikatswarnung akzeptiert hat,
+  kann Kioskos Zertifikat nicht von einem anderen unterscheiden.)
 - Der Kopplungsschlüssel liegt im Speicher des Browsers: wer das Tablet
   entsperrt in der Hand hat, kann ihn kopieren. Widerrufe ein Tablet, das du
   verlierst.
@@ -433,7 +614,14 @@ Wogegen es nicht schützt:
   selbst weiter, wenn das Tablet aufwacht.
 - **Wieder ein Code, obwohl es lief**: der Bildschirm wurde widerrufen oder in
   Kiosko entfernt, oder der Speicher des Browsers wurde gelöscht. Kopple ihn
-  neu.
+  neu. Auch nach dem Ein- oder Ausschalten von HTTPS: Die Seite ist für den
+  Browser dann eine andere Website.
+- **Eine Zertifikatswarnung, oder gar nichts, mit HTTPS**: öffne die
+  `https://`-Adresse, nicht `http://`. Installiere Kioskos
+  Zertifizierungsstelle auf dem Gerät
+  ([Kioskos eigenes Zertifikat](#kioskos-eigenes-zertifikat)), oder prüfe, ob
+  dein Zertifikat die Adresse abdeckt, die du öffnest (die Karte zeigt die,
+  die es nicht abdeckt, und die Browser, die es abgelehnt haben).
 
 Die Nachrichten stehen in
 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts):

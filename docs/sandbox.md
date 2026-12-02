@@ -33,7 +33,7 @@ plugins and the programs they start use to find folders at its own folder
 
 | Inside the sandbox      | What                                                                                   |
 | ----------------------- | -------------------------------------------------------------------------------------- |
-| `kiosko/`               | `KIOSKO_HOME`: `config.json`, `plugins/`, `data/<plugin>`, the store's cache, `kiosko.log`, push tokens |
+| `kiosko/`               | `KIOSKO_HOME`: `config.json`, `plugins/`, `data/<plugin>`, the store's cache, `kiosko.log`, push tokens, the network screens' own certificates (`tls/`) |
 | `home/`                 | `HOME`, `USERPROFILE` (so `~`, `os.homedir()`), `APPDATA`, `LOCALAPPDATA`, npm's cache |
 | `xdg/config`, `xdg/data`, `xdg/cache`, `xdg/state` | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`   |
 | `run/`                  | `XDG_RUNTIME_DIR`: the plugins' RAM caches (`run/kiosko-cache/<plugin>`, `ctx.cacheDir`), Frame files written to `$XDG_RUNTIME_DIR/…` |
