@@ -15,7 +15,7 @@ import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LyPanel, MAX_FRAME_BYTES, PRODUCT_IDS, VENDOR_ID, DeviceLister, findPanels, loadUsb, modelFor, type SeenDevice } from '@loksly/usb-ly';
 import { connectPanel, detectPanel, pinFrame, sendFrame, serverAlive, type TrccOptions } from '@loksly/trcc-client';
-import type { BaseContext, DeviceDefinition, Permissions } from '@kiosko/sdk';
+import type { BaseContext, DeviceDefinition, DeviceInput, InputKind, Permissions } from '@kiosko/sdk';
 import type { DeviceConfig } from './config/model.ts';
 import { DefinedDevice } from './device-plugins.ts';
 import { expandPath } from './paths.ts';
@@ -123,6 +123,29 @@ export interface Device {
   update?(u: FrameUpdate): Promise<void>;
   /** Who paints for it (see `DeviceOwner`), set by the runner. */
   owner?: DeviceOwner | null;
+  /**
+   * Screens that send what people do on them (touch, docs/es/estudio-tactil.md):
+   * what they send now (none yet: nothing connected, or a screen without
+   * touch), how to hear it, and whether Kiosko wants it (`touch.mode`) and
+   * the screen's own mark where it was touched (`touch.feedback`).
+   */
+  readonly input?: DeviceInputs;
+  /**
+   * The number it gave the last frame handed to it (`send` or `update`),
+   * counting from 1: its input's `seq` names frames the same way. Set as
+   * soon as `send` or `update` is called.
+   */
+  readonly seq?: number;
+  /** When the frame `seq` reached the glass (its screen's ACK; a frame it never showed, when a later one did); null: not known. */
+  shownAt?(seq: number): number | null;
+}
+
+/** What a touch screen's driver offers (see `Device.input`). */
+export interface DeviceInputs {
+  readonly kinds: readonly InputKind[];
+  /** Calls `l` for each tap; returns what stops it. */
+  on(l: (e: DeviceInput) => void): () => void;
+  configure?(o: { on: boolean; ring: boolean }): void;
 }
 
 export function encodeFor(device: DeviceConfig, jpegQuality: number): 'png' | 'jpeg' {

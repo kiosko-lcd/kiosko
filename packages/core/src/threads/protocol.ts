@@ -12,6 +12,7 @@ import type { ScreenFrameStats } from '../frame-stats.ts';
 import type { FrameInfo } from '../screen-runner.ts';
 import type { TileSize } from '../compositor.ts';
 import type { FrameUpdate } from '../frame-parts.ts';
+import type { TapInput, TapOutcome } from '../touch.ts';
 
 /** What the screen's device takes now (`Device.parts`, `Device.timeline`), mirrored in the thread. */
 export interface DeviceMode {
@@ -72,6 +73,15 @@ export type ToThread =
   | { t: 'full' }
   /** The frame `seq` reached the panel. */
   | { t: 'sent'; seq: number }
+  /**
+   * A tap (touch.ts), its frame named by the thread's number for it (`seq`
+   * of `send`, `update`); answered with `tapped`. `shown`: when each of the
+   * frames sent lately reached the glass, by the thread's numbers (the
+   * device's ACKs); null: the device has none.
+   */
+  | { t: 'tap'; id: number; input: TapInput; shown: [number, number | null][] | null }
+  /** Paint now, not at the next tick (a tap's answer). */
+  | { t: 'paint' }
   /** The editor wants the picture of the last frame. */
   | { t: 'image'; req: number }
   | { t: 'close' };
@@ -98,4 +108,6 @@ export type FromThread =
   | { t: 'send'; seq: number; frame: Uint8Array }
   /** Parts of a frame for a panel that takes them (`Device.update`); answered with `sent`. */
   | { t: 'update'; seq: number; update: FrameUpdate }
-  | { t: 'image'; req: number; image: Uint8Array | null };
+  | { t: 'image'; req: number; image: Uint8Array | null }
+  /** What a tap did. */
+  | { t: 'tapped'; id: number; outcome: TapOutcome };

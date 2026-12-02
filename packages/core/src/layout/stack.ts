@@ -47,6 +47,11 @@ function poolOf(entries: readonly StackEntry[]): { visible: StackEntry[]; live: 
   return { visible, live, pool: live.length ? live : visible.slice(0, 1) };
 }
 
+/** The ids of the widgets taking turns in a tile, in stack order (see `poolOf`): what a tap on it goes through. */
+export function turnPool(entries: readonly StackEntry[]): string[] {
+  return poolOf(entries).pool.map((e) => e.id);
+}
+
 /** The first of `list` after `id` in stack order, going round. */
 function nextAfter(entries: readonly StackEntry[], list: readonly StackEntry[], id: string): StackEntry {
   const at = entries.findIndex((e) => e.id === id);

@@ -130,6 +130,8 @@ export interface AlertPaintOptions {
   sinceText?: string;
   /** Anti burn-in: the content moves a pixel or two with the screen's pixel shift. */
   shift?: { x: number; y: number };
+  /** A line over the bottom of it, in a band: "Tap again to dismiss" after a first tap on a critical one (touch.ts). */
+  hint?: string;
 }
 
 /**
@@ -291,6 +293,20 @@ export function paintAlert(g: SKRSContext2D, w: number, h: number, shown: ShownA
   for (const line of detailLines) {
     kit.drawTracked(g, line, ax, y + textSize * 0.95, { ...font, color: detailColor, align });
     y += lineH;
+  }
+  if (o.hint) {
+    // Over whatever is there: it answers the finger, and goes in a few seconds.
+    const hs = Math.max(minPx, Math.round(Math.min(w, h) * 0.075));
+    const text = kit.truncate(g, o.hint, w - 2 * b - 2 * hs, { size: hs, family: bold });
+    const bw = Math.min(w - 2 * b, Math.round(kit.measureTracked(g, text, { size: hs, family: bold }) + hs * 1.6));
+    const bh = Math.round(hs * 1.7);
+    const bx = Math.round((w - bw) / 2);
+    const by = Math.round(h - b - bh - Math.min(pad, hs * 0.6));
+    g.fillStyle = color;
+    g.beginPath();
+    g.roundRect(bx, by, bw, bh, bh / 2);
+    g.fill();
+    kit.drawTracked(g, text, w / 2, by + bh / 2 + hs * 0.36, { size: hs, family: bold, color: '#0b0b0b', align: 'center' });
   }
   g.restore();
 }

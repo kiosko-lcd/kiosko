@@ -69,7 +69,8 @@ export async function loadThreadPlugins(list: ThreadInit['plugins'], builtins: P
 /** The panel, as seen from the thread: frames go to the main thread, which has the real one. */
 class RelayDevice implements Device {
   readonly status: DeviceStatus = { driver: 'virtual', ok: true, message: 'sent through the main thread', code: 'virtual', framesSent: 0, lastSentAt: null };
-  private seq = 0;
+  /** The number of the last frame or parts sent (`Device.seq`): the main thread names them to a tap by it. */
+  seq = 0;
   private waiting = new Map<number, () => void>();
   private readonly post: (m: FromThread) => void;
   constructor(post: (m: FromThread) => void) {
@@ -308,6 +309,16 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
         return;
       case 'press':
         if (PAD_KEYS.includes(m.e.key)) runner.press(m.e);
+        return;
+      case 'tap': {
+        const shown = m.shown ? new Map(m.shown) : null;
+        const outcome = runner.tapNow(m.input, shown ? (seq) => shown.get(seq) ?? null : undefined);
+        post({ t: 'tapped', id: m.id, outcome });
+        tellState();
+        return;
+      }
+      case 'paint':
+        runner.paintSoon();
         return;
       case 'sent':
         host.device.sent(m.seq);

@@ -8,7 +8,7 @@ import { createCanvas, loadImage, type Canvas, type Image, type SKRSContext2D } 
 import { pixelShift } from '@loksly/lcd-canvas-kit';
 import { errorMessage, isDarkTheme, localize, validate, type AnimationFrame, type AnimationPlan, type Box, type Redraw, type RenderContext, type Theme, type WidgetDefinition } from '@kiosko/sdk';
 import { toPx, type PxRect } from './layout/grid.ts';
-import { pickTurn, type TurnMemos } from './layout/stack.ts';
+import { pickTurn, turnPool, type TurnMemos } from './layout/stack.ts';
 import { legibleCjkPx, whenMatches, zoomOf, type Config, type Page, type Screen, type Tile, type WidgetInstance } from './config/model.ts';
 import { CANVAS, baseContext, kit, resolveLocale, type LogFn } from './env.ts';
 import { registerFonts, setFontLocale } from './fonts.ts';
@@ -108,6 +108,8 @@ export interface TileResult {
   cjkEnlarged?: number;
   /** The widgets of the tile that fetch at its size (`fetchSize`), shown or waiting their turn: the box each gets. */
   sizes?: TileSize[];
+  /** The widgets taking turns in it, in stack order, when there is more than one: a tap shows the next (touch.ts). */
+  pool?: string[];
 }
 
 /** The box a widget instance gets in its tile (widget pixels, rounded), its zoom and whether the screen's theme is dark: what its `fetch` is told with `fetchSize`. */
@@ -136,6 +138,8 @@ export interface ComposeResult {
    * (an animation frame) or there is no cache (previews).
    */
   sameAs: string | null;
+  /** The anti burn-in shift the tiles were painted with (`pixelShift`), px. */
+  shift: { x: number; y: number };
 }
 
 const images = new Map<string, Image | null>();
@@ -298,7 +302,9 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
     (out.sizes ??= []).push({ id: c.inst.id, width: Math.round(box.w), height: Math.round(box.h), zoom, dark: isDarkTheme(theme) });
   }
   // Only the state hooks of the others run (`visible`, `empty`, `urgent`): a widget whose turn it isn't is never painted.
-  const entries =candidates.map((r) => ({ id: r.inst.id, ...tileState(r.def, r.inst, stateCtx(r, now, working, input.cfg), { loading: loadingOf(r), failing: !!input.failedOf?.(r.inst, r.def.sources) }) }));
+  const entries = candidates.map((r) => ({ id: r.inst.id, ...tileState(r.def, r.inst, stateCtx(r, now, working, input.cfg), { loading: loadingOf(r), failing: !!input.failedOf?.(r.inst, r.def.sources) }) }));
+  const pool = turnPool(entries);
+  if (pool.length > 1) out.pool = pool;
   const forced = input.forceShown?.[tile.id];
   let shownId: string | null;
   if (forced && candidates.some((c) => c.inst.id === forced)) shownId = forced;
@@ -512,7 +518,7 @@ export function composePage(input: ComposeInput): ComposeResult {
   g.restore();
   if (screen.pixelShift.enabled && !input.preview) nextAt.v = Math.min(nextAt.v, (Math.floor(now / screen.pixelShift.periodMs) + 1) * screen.pixelShift.periodMs);
   const sameAs = painted && JSON.stringify([canvas.width, canvas.height, rotate, page.id, page.background, !!(page.background.image && images.get(page.background.image)), theme.id, theme.colors.bg, theme.colors.surface, theme.colors.surfaceEdge, theme.radius, shift, painted]);
-  return { canvas, tiles, idle: idles.length > 0 && idles.every(Boolean), nextAt: nextAt.v, animatable, sameAs };
+  return { canvas, tiles, idle: idles.length > 0 && idles.every(Boolean), nextAt: nextAt.v, animatable, sameAs, shift };
 }
 
 /** A canvas rotated for a panel mounted at `rotate` degrees. */
