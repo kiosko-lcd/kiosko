@@ -40,6 +40,11 @@
       "types": "./dist/testing.d.ts",
       "default": "./dist/testing.js"
     },
+    "./input": {
+      "source": "./src/input.ts",
+      "types": "./dist/input.d.ts",
+      "default": "./dist/input.js"
+    },
     "./capabilities": {
       "source": "./src/capabilities.ts",
       "types": "./dist/capabilities.d.ts",
