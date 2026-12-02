@@ -406,6 +406,36 @@ export interface NetworkScreens {
   /** Where it listens: 0.0.0.0 every interface (the LAN), 127.0.0.1 only this computer (a tablet on a cable with `adb reverse`), or one address. */
   host: string;
   port: number;
+  /** HTTPS: the page and the WebSocket over TLS (see `NetworkScreensTls`). Absent = plain http. */
+  tls?: NetworkScreensTls;
+}
+
+/** How the network-screens server encrypts its connections. */
+export const TLS_MODES = ['off', 'self-signed', 'files'] as const;
+export type TlsMode = (typeof TLS_MODES)[number];
+
+/**
+ * HTTPS on the network-screens server (docs/browser-screens.md, "HTTPS"), for networks where
+ * nothing may travel unencrypted. The frames are sealed end to end either way; this encrypts the
+ * page itself, and makes it a secure page (Wake Lock) where the device trusts the certificate.
+ */
+export interface NetworkScreensTls {
+  /**
+   * `off`: plain http. `self-signed`: Kiosko's own certificate, signed by a small certificate
+   * authority of its own (in Kiosko's folder, `tls/`), which devices can install. `files`: a
+   * certificate and key you give (`cert`, `key`).
+   */
+  mode: TlsMode;
+  /** files: the certificate, PEM (its chain after it), or a PKCS#12 bundle (.pfx, .p12) with its key. Read again when it changes. */
+  cert?: string;
+  /** files: its private key, PEM. Not with a PKCS#12 bundle, or a PEM that has both. */
+  key?: string;
+  /** files: the passphrase of the key or of the bundle, if it has one. */
+  passphrase?: string;
+  /** self-signed: other names (or addresses) browsers reach this computer by, besides its host name and its addresses. */
+  names?: string[];
+  /** Plain http:// on the same port answers with a redirect to https:// and nothing else. Off (the default): it gets nothing at all. */
+  redirect?: boolean;
 }
 export const DEFAULT_NETWORK_SCREENS: NetworkScreens = { enabled: false, host: '0.0.0.0', port: 7429 };
 

@@ -4,10 +4,12 @@
  * browsers waiting to be paired, pairing one with the code it shows, and
  * revoking one.
  *
- *   GET  /api/browser                     {enabled, host, port, listening, error, urls, waiting, waitSeconds}
+ *   GET  /api/browser                     {enabled, host, port, listening, secure, error, urls, tls, waiting, waitSeconds}
  *   POST /api/browser/pair                {uid, code, screenId?} → {screenId}: the key goes into that
  *                                         screen's config (or a new screen's)
  *   POST /api/screens/:id/browser/unpair  the browser forgets its key (if connected) and so does the config
+ *   GET  /api/browser/ca.crt              Kiosko's own certificate authority (HTTPS, self-signed), DER
+ *   POST /api/browser/tls/authority       a new one: devices that installed the old one must install it again
  *
  * The network-screens server itself is switched on and off in the config
  * (`networkScreens`), like everything else the editor saves. The pairing key
@@ -15,7 +17,8 @@
  */
 import { networkInterfaces } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { BrowserError, isPortrait, newScreen, setPanelSize, setRotation, starterPage, type Config, type Registry, type Runtime, type Screen } from '@kiosko/core';
+import type { ScreensTls } from './screens-tls.ts';
+import { BrowserError, isLoopback, isPortrait, newScreen, setPanelSize, setRotation, starterPage, type Config, type Registry, type Runtime, type Screen } from '@kiosko/core';
 
 export interface BrowserApiContext {
   runtime: Runtime;
@@ -23,20 +26,28 @@ export interface BrowserApiContext {
   json(res: ServerResponse, status: number, data: unknown): void;
   body(req: IncomingMessage, limit?: number): Promise<unknown>;
   /** The network-screens server now. */
-  state(): { enabled: boolean; host: string; port: number; listening: boolean; error: string | null };
+  state(): { enabled: boolean; host: string; port: number; listening: boolean; secure: boolean; error: string | null };
+  /** Its HTTPS (screens-tls.ts). */
+  tls?: ScreensTls;
+  /** Makes Kiosko's own certificate authority again, and serves a certificate of the new one. */
+  renewAuthority?(): void;
 }
 
-/** The addresses a browser on the LAN can open the viewer at. */
-export function viewerUrls(host: string, port: number): string[] {
-  const at = (h: string) => `http://${h.includes(':') ? `[${h}]` : h}:${port}/`;
-  if (host !== '0.0.0.0' && host !== '::') return [at(host)];
+/** The hosts a browser on the LAN can open the viewer at: this computer's addresses, the LAN's first. */
+export function viewerHosts(host: string): string[] {
+  if (host !== '0.0.0.0' && host !== '::') return [host];
   const out: string[] = [];
   for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) out.push(at(a.address));
+    for (const a of list ?? []) if (a.family === 'IPv4' && !a.internal) out.push(a.address);
   }
   // Private ranges first (the LAN), container bridges last.
-  const rank = (u: string) => (/\/\/192\.168\./.test(u) ? 0 : /\/\/10\./.test(u) ? 1 : /\/\/172\.(1[6-9]|2\d|3[01])\./.test(u) ? 2 : 3);
+  const rank = (h: string) => (/^192\.168\./.test(h) ? 0 : /^10\./.test(h) ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(h) ? 2 : 3);
   return out.sort((a, b) => rank(a) - rank(b));
+}
+
+/** The addresses a browser on the LAN can open the viewer at (https:// with HTTPS on). */
+export function viewerUrls(host: string, port: number, secure = false, hosts = viewerHosts(host)): string[] {
+  return hosts.map((h) => `${secure ? 'https' : 'http'}://${h.includes(':') ? `[${h}]` : h}:${port}/`);
 }
 
 /** The picture a browser of `w`×`h` device pixels wants: its orientation, and its size held landscape. */
@@ -89,7 +100,27 @@ export function browserApi(ctx: BrowserApiContext) {
   return async function handle(req: IncomingMessage, res: ServerResponse, p: string, m: string): Promise<boolean> {
     if (p === '/api/browser' && m === 'GET') {
       const st = ctx.state();
-      ctx.json(res, 200, { ...st, urls: st.listening ? viewerUrls(st.host, st.port) : [], waiting: hub.waiting(), waitSeconds: hub.waitSeconds() });
+      const hosts = viewerHosts(st.host);
+      const tls = st.secure ? (ctx.tls?.state(hosts) ?? null) : null;
+      // With HTTPS, the addresses the certificate covers first, then (yours, on the network) its names, then the ones a browser warns at.
+      const uncovered = new Set(tls?.uncovered ?? []);
+      const names = tls?.mode === 'files' && !isLoopback(st.host) ? (ctx.tls?.dnsNames() ?? []) : [];
+      const ordered = tls ? [...hosts.filter((h) => !uncovered.has(h)), ...names, ...hosts.filter((h) => uncovered.has(h))] : hosts;
+      ctx.json(res, 200, { ...st, urls: st.listening ? viewerUrls(st.host, st.port, st.secure, ordered) : [], tls, waiting: hub.waiting(), waitSeconds: hub.waitSeconds() });
+      return true;
+    }
+    if (p === '/api/browser/ca.crt' && m === 'GET') {
+      const der = ctx.tls?.authorityDer();
+      if (!der) return ctx.json(res, 404, { error: 'Kiosko\'s own certificate is not in use', code: 'browser.noAuthority' }), true;
+      res.writeHead(200, { 'content-type': 'application/x-x509-ca-cert', 'content-disposition': 'attachment; filename="kiosko-ca.crt"', 'content-length': String(der.length), 'cache-control': 'no-store' });
+      res.end(der);
+      return true;
+    }
+    if (p === '/api/browser/tls/authority' && m === 'POST') {
+      if (!ctx.tls?.authorityDer() || !ctx.renewAuthority) return ctx.json(res, 409, { error: 'Kiosko\'s own certificate is not in use', code: 'browser.noAuthority' }), true;
+      ctx.renewAuthority();
+      ctx.runtime.log('network-screens', 'made a new certificate authority on request: devices that installed the old one must install the new one');
+      ctx.json(res, 200, { ok: true, tls: ctx.tls.state(viewerHosts(ctx.state().host)) });
       return true;
     }
     if (p === '/api/browser/pair' && m === 'POST') {

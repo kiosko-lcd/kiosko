@@ -313,6 +313,19 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
           enabled: { type: 'boolean', default: false, description: 'Listen for browsers on the network.', 'x-risk': 'network' },
           host: { type: 'string', default: '0.0.0.0', description: '0.0.0.0: every network interface (the LAN). 127.0.0.1: only this computer (a tablet on a USB cable with adb reverse). Or one address of this computer.', 'x-risk': 'network' },
           port: { type: 'integer', minimum: 1, maximum: 65535, default: 7429 },
+          tls: {
+            type: 'object',
+            additionalProperties: false,
+            description: 'HTTPS: the page and its WebSocket over TLS, for networks where nothing may travel unencrypted (docs/browser-screens.md, "HTTPS"). The frames are sealed end to end either way. Absent: plain http.',
+            properties: {
+              mode: { enum: ['off', 'self-signed', 'files'], default: 'off', description: '"off": plain http. "self-signed": Kiosko\'s own certificate, signed by a small certificate authority of its own (kept in Kiosko\'s folder, tls/), which devices can install to trust it. "files": a certificate and key you give (cert, key). If the certificate can\'t be loaded the server doesn\'t listen: never plain http instead.' },
+              cert: { type: 'string', description: 'files: the certificate, PEM with its chain after it, or a PKCS#12 bundle (.pfx, .p12) with its key. Read again within a minute when the file changes.', 'x-risk': 'path' },
+              key: { type: 'string', description: 'files: its private key, PEM. Not needed with a PKCS#12 bundle or a PEM that has both.', 'x-risk': 'path' },
+              passphrase: { type: 'string', description: 'files: the passphrase of the key or of the bundle, if it has one.', 'x-secret': true },
+              names: { type: 'array', items: { type: 'string' }, maxItems: 32, description: 'self-signed: other names (or addresses) browsers reach this computer by (its name in your DNS), besides its host name and its addresses.' },
+              redirect: { type: 'boolean', default: false, description: 'Plain http:// on the same port answers with a redirect to https:// and nothing else. Off: plain http gets nothing at all.' },
+            },
+          },
         },
       },
       threads: {
