@@ -10,10 +10,17 @@
  * error) and comes back with a growing pause, or at once when the screen
  * announces itself again; on every (re)connection it pushes the screen's
  * settings (Kiosko's rotation is the truth) and the current frame.
+ *
+ * A screen that says `input` in its INFO sends taps (INPUT, as a browser
+ * screen does; no firmware does yet): handed on with the number the runner
+ * knows the frame by (`seq`), the ACKs saying when each reached the glass
+ * (`shownAt`). Kiosko tells it whether to send them and to mark them (SET
+ * `input`, `ring`).
  */
-import type { DeviceOwner, DeviceStatus } from '../devices.ts';
+import type { DeviceInputs, DeviceOwner, DeviceStatus } from '../devices.ts';
 import { isFull, type FrameUpdate } from '../frame-parts.ts';
 import { PartsChannel } from './parts-channel.ts';
+import { FrameSeqs, InputListeners, readTap } from './screen-input.ts';
 import type { PresenceInfo } from '../presence.ts';
 import { PORT } from './crypto.ts';
 import { ScreenError, T, nextSealed, openSession, sendSealed, type ScreenInfo, type Wire } from './link.ts';
@@ -128,6 +135,15 @@ export class RemoteDevice {
   private ledDirty = false;
   private dim: number | null = null;
   private dimDirty = false;
+  /** The runner's numbers for the frames (`seq`), what each message sent showed, and when it was ACKed. */
+  private readonly seqs = new FrameSeqs();
+  /** The number of the frame `latest` is. */
+  private latestSeq = 0;
+  private readonly taps = new InputListeners();
+  /** Whether Kiosko wants its taps and its mark where it was touched (`touch.mode`, `touch.feedback`). */
+  private touch = { on: true, ring: true };
+  private touchDirty = false;
+  readonly input: DeviceInputs;
   private closed = false;
   private paused = 0;
   private wire: Wire | null = null;
@@ -143,6 +159,19 @@ export class RemoteDevice {
   };
 
   constructor(cfg: RemoteConfig, log: (m: string) => void, rotate = 0, deps: RemoteDeps = {}) {
+    const self = this;
+    this.input = {
+      get kinds() {
+        return self.connected ? (self.info?.input ?? []) : [];
+      },
+      on: (l) => this.taps.on(l),
+      configure: (o) => {
+        if (o.on === this.touch.on && o.ring === this.touch.ring) return;
+        this.touch = { on: o.on, ring: o.ring };
+        this.touchDirty = true;
+        this.notify('frame');
+      },
+    };
     this.cfg = cfg;
     this.log = log;
     this.rotate = ROTATIONS.includes(rotate) ? rotate : 0;
@@ -203,9 +232,10 @@ export class RemoteDevice {
     if (this.latest && this.fresh) this.status.remote.dropped++;
     this.latest = frame;
     this.latestNum = (this.latestNum + 1) >>> 0;
+    this.latestSeq = this.seqs.hand();
     this.fresh = true;
     // The base for parts, should the screen take them.
-    this.channel.keepWhole(frame);
+    this.channel.keepWhole(frame, this.latestSeq);
     this.modeCheck();
     this.notify('frame');
   }
@@ -246,7 +276,8 @@ export class RemoteDevice {
 
   /** The runner's parts (or a whole frame as parts): kept and sent, newest first, as the screen takes them. Returns at once. */
   async update(u: FrameUpdate): Promise<void> {
-    if (!this.channel.push(u)) {
+    const seq = this.seqs.hand();
+    if (!this.channel.push(u, Date.now(), seq)) {
       this.owner?.fullWanted();
       return;
     }
@@ -254,6 +285,7 @@ export class RemoteDevice {
       const d = u.parts[0]!.data;
       this.latest = Buffer.from(d.buffer, d.byteOffset, d.byteLength);
       this.latestNum = (this.latestNum + 1) >>> 0;
+      this.latestSeq = seq;
       this.fresh = true;
     } else if (this.connected && !this.parts()) this.owner?.fullWanted();
     if (this.channel.tooBig) this.owner?.fullWanted();
@@ -294,9 +326,20 @@ export class RemoteDevice {
     this.notify('frame');
   }
 
+  /** The number of the last frame handed to it (see `Device.seq`). */
+  get seq(): number {
+    return this.seqs.seq;
+  }
+
+  /** When the frame `seq` reached the glass: the screen's ACK of it, or of a later one. */
+  shownAt(seq: number): number | null {
+    return this.seqs.shownAt(seq);
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.taps.clear();
     this.mdns.off('found', this.onFound);
     this.mdns.release();
     this.wire?.close();
@@ -397,9 +440,11 @@ export class RemoteDevice {
     // Kiosko's screen config is the truth: its rotation (and language, clock) go to the screen.
     const extra = this.deps.settings?.() ?? {};
     const bright = brightnessOf(this.cfg.brightness);
-    sendSealed(wire, session, T.SET, { rot: this.rotate, ...extra, ...(bright !== null ? { bright } : {}), ...(this.dim !== null ? { dim: this.dim } : {}) });
+    const touch = info.input?.length ? { input: this.touch.on, ring: this.touch.ring } : {};
+    sendSealed(wire, session, T.SET, { rot: this.rotate, ...extra, ...(bright !== null ? { bright } : {}), ...(this.dim !== null ? { dim: this.dim } : {}), ...touch });
     this.rotDirty = false;
     this.dimDirty = false;
+    this.touchDirty = false;
     this.ledDirty = !!this.led;
     // Whatever it shows now is not ours (or may not be): the current frame at once (or, in parts, the picture rebuilt from what was kept).
     this.fresh = !!this.latest;
@@ -434,6 +479,13 @@ export class RemoteDevice {
         sendSealed(wire, session, T.SET, { dim: this.dim ?? -1 });
         lastTx = performance.now();
       }
+      if (this.touchDirty) {
+        this.touchDirty = false;
+        if (info.input?.length) {
+          sendSealed(wire, session, T.SET, { input: this.touch.on, ring: this.touch.ring });
+          lastTx = performance.now();
+        }
+      }
       if (this.ledDirty && this.led) {
         this.ledDirty = false;
         sendSealed(wire, session, T.LED, this.led);
@@ -456,6 +508,7 @@ export class RemoteDevice {
           this.say(`${r.id}: a ${Math.round(payload.length / 1024)} KB frame is over the screen's ${Math.round(info.max / 1024)} KB: lower the JPEG quality`, true, 'remoteTooBig', { id: r.id, kb: Math.round(payload.length / 1024), max: Math.round(info.max / 1024) });
         } else if (payload) {
           num = n;
+          this.seqs.went(num, this.channel.flyingSeq);
           sendSealed(wire, session, T.PATCH, Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength));
           inflight = { num, at: performance.now(), patch: true };
           lastTx = inflight.at;
@@ -470,6 +523,7 @@ export class RemoteDevice {
           const num = this.latestNum;
           const head = Buffer.alloc(4);
           head.writeUInt32BE(num);
+          this.seqs.went(num, this.latestSeq);
           sendSealed(wire, session, T.FRAME, Buffer.concat([head, frame]));
           inflight = { num, at: performance.now() };
           lastTx = inflight.at;
@@ -505,6 +559,7 @@ export class RemoteDevice {
             this.channel.acked(a.n, a.ok !== false);
             this.modeCheck();
           }
+          if (a.ok !== false) this.seqs.acked(a.n);
           const now = performance.now();
           r.rttMs = Math.round(now - inflight.at);
           r.decodeMs = typeof a.dec === 'number' ? a.dec : null;
@@ -524,6 +579,16 @@ export class RemoteDevice {
         // It drew a page of its own over the picture: the picture again (in parts, rebuilt from what was kept, after a RESET).
         if (j.resend === true && this.parts()) this.channel.replay();
         else if (j.resend === true && this.latest) this.fresh = true;
+      } else if (m.type === T.INPUT) {
+        // A tap, if Kiosko wants them: on the frame it names, by the number the runner knows it by.
+        let j: unknown = null;
+        try {
+          j = m.json();
+        } catch {
+          /* not a tap */
+        }
+        const e = this.touch.on ? readTap(j, (wire) => this.seqs.seqOf(wire)) : null;
+        if (e) this.taps.emit(e, this.log);
       } else if (m.type === T.PING) {
         sendSealed(wire, session, T.PONG, {});
       } else if (m.type === T.TIME) {
