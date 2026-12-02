@@ -12,6 +12,23 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.23: un móvil viejo que se puede tocar
+
+- **Toca una pantalla de navegador**: un toque descarta el aviso, despierta
+  una pantalla dormida, enseña el siguiente widget de una tesela o pasa a la
+  página siguiente, que se queda un minuto. Pruébalo con el ratón:
+  **Tocar** en la imagen en vivo de la pantalla, en el editor. Mira
+  «Táctil» en [pantallas de navegador](browser-screens.md).
+- **Un móvil o una tableta viejos como pantalla**: un visor más ligero (la
+  sexta parte de memoria en una tableta lenta) que vuelve solo tras un corte
+  de red o un reinicio, y una guía: «Un móvil o una tableta viejos como
+  pantalla» en [pantallas de navegador](browser-screens.md).
+- **Arreglado**: las animaciones dentro de una tesela se cortaban en las
+  pantallas de navegador y Wi-Fi, sobre todo en un móvil en vertical.
+- **Una vez, tras actualizar**, recarga las pantallas de navegador que
+  tengas abiertas, para que usen el visor nuevo. A partir de ahora lo harán
+  solas.
+
 ## 0.2.22: solo lo que cambia, y a su hora
 
 - **Las pantallas de navegador y Wi-Fi reciben solo lo que cambió**: un

@@ -15,6 +15,47 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.23] - 2026-12-02
+
+### Added
+
+- **Touch: a tap on a browser screen** (an old phone, a tablet, a touch
+  monitor). A tap dismisses the alert (a critical one asks for a second
+  tap), wakes a screen that is asleep or dimmed for the night, cuts an
+  interlude short, shows the next widget of the tile's stack, or else goes
+  to the next page; the page then stays for a minute. If what was under the
+  finger had just changed by itself (less than 0.7 s before), the tap brings
+  back what was there. The screen's live picture in the editor has a **Tap**
+  toggle to try it with the mouse, and `POST /api/screens/<id>/tap` does the
+  same. Settings under `screen.touch`; see "Touch" in
+  [browser-screens.md](docs/browser-screens.md). Wi-Fi screens don't send
+  taps yet (#126).
+- **An old phone or tablet as a screen**: a guide in
+  [browser-screens.md](docs/browser-screens.md) with which devices work,
+  what each page costs, Chrome or Fully Kiosk Browser, Android and iPad
+  settings, battery care (charge limits, or a smart plug driven by Home
+  Assistant) and AMOLED burn-in (#127).
+
+### Changed
+
+- **Browser screens are lighter on old devices.** The viewer draws parts
+  straight onto the canvas and keeps at most 8 Mpx of decoded pictures
+  waiting; its crypto is faster in 32-bit integers. On an emulated tablet
+  with a CPU 4× slower, decoded pictures peak at 26 MB instead of 185 MB,
+  and a full-screen interlude takes about a third less of its time (#127).
+- **Browser screens come back by themselves**: within half a second of
+  the network returning, about 6 s after Kiosko restarts, and after 10 s
+  hidden they let go so Kiosko pauses the screen. A page left open when
+  Kiosko is updated loads again once, by itself, from the next update on
+  (#127).
+
+### Fixed
+
+- **Animations inside a tile are no longer cut** on browser and Wi-Fi
+  screens. Frames sent ahead counted as parts waiting, so Kiosko sent a
+  whole frame that dropped the rest of the animation: 0.6 fps instead of
+  about 12. It happened most on a phone in portrait (#127).
+
 ## [0.2.22] - 2026-12-02
 
 ### Added
@@ -524,6 +565,8 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.23]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.22...v0.2.23
+[0.2.22]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.21...v0.2.22
 [0.2.21]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.20...v0.2.21
 [0.2.20]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.19...v0.2.20
 [0.2.19]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.18...v0.2.19

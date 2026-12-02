@@ -10,6 +10,22 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.23: an old phone that you can tap
+
+- **Tap a browser screen**: a tap dismisses the alert, wakes a sleeping
+  screen, shows the next widget of a tile or goes to the next page, which
+  then stays for a minute. Try it with the mouse: **Tap** on the screen's
+  live picture in the editor. See "Touch" in
+  [browser screens](browser-screens.md).
+- **An old phone or tablet as a screen**: a lighter viewer (a sixth of the
+  memory on a slow tablet) that comes back by itself after a network cut or
+  a restart, and a guide: "An old phone or tablet as a screen" in
+  [browser screens](browser-screens.md).
+- **Fixed**: animations inside a tile were cut on browser and Wi-Fi
+  screens, most of all on a phone in portrait.
+- **Once after updating**, reload the browser screens that are open, to
+  get the new viewer. From now on they do it by themselves.
+
 ## 0.2.22: only what changes, and on time
 
 - **Browser and Wi-Fi screens get only what changed**: a ticking clock is a
