@@ -16,6 +16,7 @@
  * messages from the viewers, and a wrong pairing code makes the next one wait
  * (the hub's).
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -145,6 +146,10 @@ export class ScreensServer {
     });
     server.on('error', (e) => this.o.log?.(`network screens: ${e.message}`));
     this.server = server;
+    // Which viewer it serves, for the pages left open from before (HELLO's `viewer`).
+    const h = createHash('sha256');
+    for (const f of ['/', '/viewer.js', '/viewer.css']) h.update(this.file(f) ?? '');
+    this.o.hub.viewerTag = this.file('/viewer.js') ? h.digest('hex').slice(0, 12) : null;
     const a = server.address();
     this.bound = { host, port: typeof a === 'object' && a ? a.port : port };
     this.o.hub.setServer(true);

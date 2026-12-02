@@ -84,8 +84,9 @@ does what it can:
   or `http://127.0.0.1`, see [Cable mode](#cable-mode-android-on-usb)). A page
   at `http://192.168.x.x` is not one of them.
 - Elsewhere, a **tiny muted video** that keeps playing, which keeps most
-  mobile browsers awake. Some don't count a muted video: then use one of the
-  options below.
+  mobile browsers awake (Chrome counts it whatever its size: it plays a
+  stream made by the page). Some don't count a muted video: then use one of
+  the options below.
 
 The page's menu says which one is working. More reliable, whatever the
 browser:
@@ -111,6 +112,137 @@ all, and as a secure page (so Wake Lock works):
 
 `adb reverse` lasts until the cable is unplugged or the tablet restarts: run
 it again then (a small script or a udev rule can do it).
+
+## An old phone or tablet as a screen
+
+A phone or tablet you no longer use makes a good screen on a wall or a desk,
+on all day. What to know before you leave one there for months.
+
+### Which devices work
+
+The page needs Chrome 80, Firefox 78 or Safari 14 or later (its crypto is
+plain JavaScript, which an older browser can't run).
+
+- **Android 5 or later, with Chrome updated** from Play: the newest Chrome
+  for Android 5 is 95, for 6 it is 106, for 7 it is 119, for 8 and 9 it is
+  138. On Android 4.4 only the Chrome app (81) is new enough: not worth it.
+- **Fire tablets** with Fire OS 7 or later (Silk is Chromium).
+- **iPad Air 2, iPad mini 4, iPad (5th generation)** or later. Not the iPad
+  4 or the iPad mini 2 and 3 (iOS 12).
+
+Measured on an emulated phone (720×1280) and tablet (1200×1920) with a CPU
+4 to 6 times slower than a desktop's and an 8 Mbit/s Wi-Fi: what goes over
+the network, how busy the page keeps the device, and what Kiosko spends
+painting for it.
+
+| Page | Network | The device | Kiosko |
+|---|---|---|---|
+| A clock with seconds | 3–5 KB/s | 1–2 % | 2–7 % of a core |
+| A busy page (four graphs every second) | 75–130 KB/s | 2–10 % | 6–20 % |
+| An animation in a small tile | 30–50 KB/s | 4–10 % | 10–20 % |
+| An animation over most of the screen | 160–240 KB/s | 5–10 % | 20–45 % |
+| A full-screen interlude, 12 fps | 230–430 KB/s | 12–38 % | 40 % (phone) to 110 % (tablet) |
+
+A big tablet costs Kiosko the most while things move: lower **Max
+animation fps** on its screen if Kiosko's computer is a small one.
+
+### Chrome or a kiosk browser
+
+**Chrome** works: open the address, pair, tap for full screen, and *Add to
+Home screen* to open it without the address bar. But it doesn't start by
+itself after the phone restarts, and a notification can cover the page.
+
+**Fully Kiosk Browser** (Android 6 or later) is made for this. Set its *Start
+URL* to the page's address, and turn on *Keep Screen On* and *Launch on
+Boot*; *Kiosk Mode* (in the paid version) keeps people out of the rest of
+the phone. It shows the page in the system WebView: keep *Android System
+WebView* updated from Play.
+
+On an iPad: *Guided Access* (*Settings → Accessibility*) keeps it in Safari,
+and *Settings → Display & Brightness → Auto-Lock: Never* keeps it on.
+
+### Android settings
+
+- *Developer options → Stay awake*: the screen stays on while charging. (To
+  see Developer options, tap *Build number* in *About phone* seven times.)
+- *Display → Screen timeout*: the longest.
+- *Screen lock*: none, so after a restart it goes straight to the browser.
+- *Battery* (or *Apps → the browser → Battery*): *Unrestricted* or *Don't
+  optimize* for the browser, so power saving doesn't cut its network.
+- Android 7 and earlier: *Wi-Fi → Advanced → Keep Wi-Fi on during sleep:
+  Always*.
+- *Auto-rotate* off on a phone fixed to a wall: the screen follows the
+  device, and should not turn when it is bumped.
+
+### Battery care
+
+A phone plugged in day and night for months **swells its battery**, and a
+swollen battery can catch fire. Two ways out:
+
+- **A charge limit**, where the device has one: Samsung's *Protect battery*
+  (85 %), Sony's *Battery Care*, Lenovo tablets' battery protection mode.
+  Turn it on and leave it plugged in.
+- **A smart plug** that charges it between, say, 30 and 80 %. Home
+  Assistant can drive it: the *Home Assistant Companion* app on the phone
+  reports its battery level, and an automation switches the plug:
+
+```yaml
+- alias: "Kitchen phone: charge between 30 and 80 %"
+  trigger:
+    - platform: numeric_state
+      entity_id: sensor.kitchen_phone_battery_level
+      below: 30
+      id: low
+    - platform: numeric_state
+      entity_id: sensor.kitchen_phone_battery_level
+      above: 80
+      id: full
+  action:
+    - service: "switch.turn_{{ 'on' if trigger.id == 'low' else 'off' }}"
+      target:
+        entity_id: switch.kitchen_phone_charger
+```
+
+A battery that has already swollen (the back bulges, the screen lifts):
+unplug the phone and stop using it.
+
+### AMOLED screens
+
+An AMOLED screen (most phones from the last years, few tablets) **burns
+in** what stays still for months: tile edges, titles, a clock. An LCD
+doesn't; for a screen on all day, prefer one.
+
+- *Pixel shift (anti burn-in)*, in the screen's settings, moves the picture a
+  little every 8 minutes. On a phone 2 pixels is little: in the config file,
+  give it more, `"pixelShift": { "enabled": true, "amplitude": 6, "periodMs":
+  480000 }`.
+- A dark theme: on AMOLED, black pixels are off.
+- Off at night: an automation on the screen's *Display* switch in Home
+  Assistant (see [homeassistant.md](homeassistant.md)) makes it black.
+- Brightness no higher than the room needs.
+
+### Mounting and placement
+
+- Keep the charging port reachable, with a cable that comes out at a right
+  angle, and a good 5 V charger.
+- Let it breathe: no closed case, out of the sun and away from a radiator.
+  Heat and charging together wear the battery fastest.
+- Within good reach of the Wi-Fi: a weak signal shows as pauses in the
+  animations, not in the clock.
+
+### What the page does on its own
+
+- Back after the Wi-Fi drops or Kiosko restarts, with the picture, without a
+  reload: it tries again after about 2 s, then less often, up to every 15 s,
+  and at once when the device says it is online again; a connection that
+  doesn't open in 10 s is tried again.
+- Hidden for 10 s (the screen off, another app in front): it lets go of the
+  connection, so Kiosko stops painting for it and the phone stops taking
+  frames. Back in front, the picture comes at once.
+- When Kiosko is updated, a page left open loads again once, when nothing
+  moves on it, to get the new page.
+- The frames of an animation sent ahead are decoded a few at a time (32 MB
+  at most), so a big animated tile doesn't exhaust an old tablet's memory.
 
 ## Security
 
