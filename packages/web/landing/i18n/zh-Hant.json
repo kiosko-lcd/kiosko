@@ -269,5 +269,7 @@
   "devices-pi": "Raspberry Pi 或有螢幕的電腦",
   "devices-pi-note": "Chromium 的 kiosk 模式",
   "devices-browser-guide": "瀏覽器螢幕：手機、平板和電視 →",
+  "devices-https": "<em>加密傳輸，嚴格的網路也能用。</em>每個瀏覽器都以代碼配對，畫面加密傳輸。在不允許任何明文傳輸的地方（醫院、辦公室、候診室），頁面本身也走 HTTPS：使用 Kiosko 產生的憑證，或你所屬機構的憑證。",
+  "devices-https-link": "開啟 HTTPS →",
   "devices-fine": "Fire TV：指搭載 Fire OS 的型號。Fire TV Stick 4K Select 等搭載 Vega OS 的型號只有 Silk，能顯示頁面，但不會自動開啟。Chromecast：指具備 Google TV 的型號；舊款只能接收投放。圖示為通用示意。"
 }

@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 // @ts-expect-error plain JavaScript, run by the site build
 import { LANGS, loadTexts, plural, renderPage, sitemap } from './pages.mjs';
+// @ts-expect-error plain JavaScript, run by the site build
+import { renderMarkdown } from './docs.mjs';
 
 type Lang = { id: string; path: string; hreflang: string[]; panel: string; dir: string };
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -89,6 +91,21 @@ test('one page per language, each saying what it is and where the others are', (
     // The script's words travel as data, in the page's language.
     const data = JSON.parse(/<script type="application\/json" id="kiosko-texts">(.*?)<\/script>/.exec(page)![1]!) as Record<string, string>;
     assert.equal(data['js-json'], texts[l.id]!['js-json']);
+  }
+});
+
+test('the screens band links to the HTTPS section of the browser screens guide, in each language', () => {
+  for (const l of langs) {
+    const page = renderPage(template, texts, l.id, fill) as string;
+    const href = /<p class="secure">[\s\S]*?<a href="([^"]+)">/.exec(page)?.[1];
+    const root = l.path ? '../' : '';
+    assert.ok(href?.startsWith(`${root}${l.id === 'en' ? '' : `${l.id}/`}docs/browser-screens/#`), `${l.id}: ${href}`);
+    // The anchor is a heading of that language's guide, as its page makes it.
+    const md = readFileSync(join(here, '../../../docs', l.id === 'en' ? 'browser-screens.md' : `${l.id}/browser-screens.md`), 'utf8');
+    const ids = [...(renderMarkdown(md) as { html: string }).html.matchAll(/<h\d id="([^"]+)"/g)].map((m) => m[1]);
+    const anchor = href!.split('#')[1]!;
+    assert.ok(ids.includes(anchor), `${l.id}: "#${anchor}" is not a heading of its guide`);
+    assert.match(anchor, /^https/, `${l.id}: the HTTPS section`);
   }
 });
 
