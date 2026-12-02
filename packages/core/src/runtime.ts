@@ -311,10 +311,11 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
         if (out.result !== 'ignored') r.paintSoon();
       }
     }
-    const name = r?.screen.name ?? screenId;
-    // Debounced ones are not news; the rest go to the log (and the editor).
-    if (out.why !== 'debounce' && out.why !== 'rate') this.log(`screen:${name}`, describeTap(out), out.result === 'ignored' ? 'debug' : undefined);
-    this.lastTaps.set(screenId, out);
+    // Taps too close together are not news; the rest go to the log, and the editor (`status()`).
+    if (out.why !== 'debounce' && out.why !== 'rate') {
+      this.log(`screen:${r?.screen.name ?? screenId}`, describeTap(out), out.result === 'ignored' ? 'debug' : undefined);
+      if (r) this.lastTaps.set(screenId, out);
+    }
     this.emit('tap', { screenId, ...out });
     return out;
   }

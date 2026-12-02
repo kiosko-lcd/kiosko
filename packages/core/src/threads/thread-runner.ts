@@ -304,12 +304,10 @@ export class ThreadRunner implements Runner {
         const seq = m.seq;
         const d = this.device;
         // Taken by a device that changed meanwhile (whole frames only): a whole one goes as a frame, parts ask for one.
-        const done = d.update
-          ? d.update(m.update)
-          : m.update.parts.length === 1 && m.update.parts[0]!.w === m.update.width && m.update.parts[0]!.h === m.update.height
-            ? d.send(Buffer.from(m.update.parts[0]!.data))
-            : Promise.resolve(this.post({ t: 'full' }));
-        this.handed(seq);
+        const whole = m.update.parts.length === 1 && m.update.parts[0]!.w === m.update.width && m.update.parts[0]!.h === m.update.height;
+        const done = d.update ? d.update(m.update) : whole ? d.send(Buffer.from(m.update.parts[0]!.data)) : Promise.resolve(this.post({ t: 'full' }));
+        // Only what reached the device has a number there.
+        if (d.update || whole) this.handed(seq);
         void done.finally(() => this.post({ t: 'sent', seq }));
         return;
       }
