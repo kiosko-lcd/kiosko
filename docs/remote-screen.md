@@ -246,6 +246,11 @@ for decoded pixels, so:
   frames and parts are taken (`"ok":true`) but not drawn; when the page
   goes, it asks for the picture with `STATE resend:true`.
 
+The browser viewer ([steps.ts](../packages/web/src/viewer/steps.ts))
+decodes each step as it queues it and holds at most 8 Mpx decoded (32 MB):
+past that, the next step waits for one to be shown, and the ACK with it. It
+also takes an `at` more than 5 s ahead as "at once".
+
 What Kiosko keeps ([frame-log.ts](../packages/core/src/frame-log.ts)): every
 part given to the screen, newest last, minus those covered later. So:
 
