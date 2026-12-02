@@ -113,6 +113,7 @@
 - **Android 5 以上，並從 Play 更新 Chrome**：Android 5 能用的最新 Chrome 是 95，Android 6 是 106，Android 7 是 119，Android 8 和 9 是 138。Android 4.4 上只有 Chrome App（81）夠新：不值得。
 - **Fire 平板**，Fire OS 7 以上（Silk 以 Chromium 為基礎）。
 - **iPad Air 2、iPad mini 4、iPad（第 5 代）**及更新的機型。iPad 4 和 iPad mini 2、3（iOS 12）不行。
+- **電視**，接上 Fire TV Stick 或 Chromecast with Google TV：見[接上 Fire TV Stick 或 Chromecast 的電視](#接上-fire-tv-stick-或-chromecast-的電視)。
 
 在模擬的手機（720×1280）和平板（1200×1920）上測得，CPU 比桌上型電腦慢 4 到 6 倍，Wi-Fi 為 8 Mbit/s：網路上傳輸的資料、頁面讓裝置有多忙，以及 Kiosko 為它繪製所花的開銷。
 
@@ -190,6 +191,30 @@ AMOLED 螢幕（近幾年的大多數手機，少數平板）會把幾個月不�
 - 隱藏 10 秒後（螢幕關閉、其他 App 在前景）：它會放開連線，於是 Kiosko 不再為它繪製，手機也不再接收畫面。回到前景時，畫面立刻到來。
 - Kiosko 更新後，仍然開著的頁面會在其上沒有動靜時重新載入一次，以取得新頁面。
 - 預先傳送的動畫影格每次只解碼幾格（最多 32 MB），這樣大的動畫方格不會耗盡舊平板的記憶體。
+
+## 接上 Fire TV Stick 或 Chromecast 的電視
+
+串流棒能讓任何有 HDMI 的電視成為 Kiosko 的大螢幕。能夠自己開啟頁面的那些裝置底層是 Android，所以和手機用同一個 Kiosk 瀏覽器：Fully Kiosk Browser。尚未在真實裝置上試過：如果你裝好了一台，請告訴我們效果如何。
+
+- **Fire TV**，Fire OS 7 或更新版本（「設定 → 我的 Fire TV → 關於」）。不包括 **Fire TV Stick 4K Select** 以及其他搭載 Vega OS 的 Fire TV：它們不能安裝 Android 應用程式。它們的 Silk 瀏覽器能顯示頁面，但重新啟動後不會自動開啟。
+- **Chromecast with Google TV**（HD 或 4K）和 **Google TV Streamer**。不包括沒有遙控器的舊款 Chromecast：它們只能顯示手機或電腦投放過來的內容。
+
+在 Fire TV 上：
+
+1. 「設定 → 我的 Fire TV → 關於」：連續選擇裝置名稱七次，「我的 Fire TV」中就會出現「開發人員選項」。
+2. 從應用程式商店安裝 **Downloader**，並在「我的 Fire TV → 開發人員選項 → 安裝不明應用程式」中允許它。
+3. 在 Downloader 中開啟 `fully-kiosk.com`，安裝 Fully Kiosk Browser 的 APK。
+4. 在 Fully 中：把頁面位址設為 *Start URL*，開啟 *Keep Screen On* 和 *Launch on Boot*。配對代碼會顯示在電視上；像手機一樣，在編輯器裡輸入它。
+5. 「設定 → 顯示與音效 → 螢幕保護程式 → 開始時間：永不」。
+
+在 Google TV 上：「設定 → 系統 → 關於」，連續選擇「Android TV 作業系統版本」七次；從 Google Play 安裝 **Downloader**，並在「設定 → 應用程式 → 安全性與限制 → 不明來源」中允許它；然後執行第 3、4 步。開啟 *Keep Screen On* 後，螢幕保護程式不會啟動。
+
+關於電視：
+
+- **用串流棒自己的電源變壓器供電**，不要用電視的 USB 埠：那個埠會隨電視一起斷電，串流棒每次都要從頭啟動（*Launch on Boot* 會在一分鐘後把頁面帶回來）。
+- **電視的定時器**：很多電視在幾小時沒按遙控器後會自動關機（「自動關機」、節能設定）。把它關掉，或者用它在夜裡關機：電視耗電 60–120 W，遠多於手機。Home Assistant 也可以開關電視。
+- **OLED 電視**會像 AMOLED 手機一樣烙印：見 [AMOLED 螢幕](#amoled-螢幕)。
+- **尺寸**：在任何電視上，頁面都會要求 1920×1080，和大平板一樣多。如果執行 Kiosko 的電腦效能較弱，請調低該螢幕的**動畫最高 fps**。
 
 ## 安全性
 
