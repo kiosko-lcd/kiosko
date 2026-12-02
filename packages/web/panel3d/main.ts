@@ -17,7 +17,8 @@
  *   ?sway=28,8           how the camera sways: degrees to each side, and seconds there and back
  *   ?az=25&el=11&zoom=1  where the camera starts: degrees to the right and above, and how close
  *   ?q=high|medium|low   fixed quality instead of adapting
- *   ?mirror=0 ?brand=0   no reflection on the desk; no maker's name
+ *   ?mirror=0            no reflection on the desk
+ *   ?brand=1             the maker's name on the lower bezel, as on the real panel
  */
 import { pickLocale } from '@kiosko/sdk/i18n';
 import { TEXTS } from './texts.ts';
@@ -86,7 +87,7 @@ let scene: Scene3D;
 try {
   scene = new Scene3D(canvas, {
     panels: count,
-    brand: q.get('brand') !== '0',
+    brand: q.get('brand') === '1',
     orbit: q.get('orbit') !== '0' && !reduced,
     quality: wantsQuality === 'high' || wantsQuality === 'medium' || wantsQuality === 'low' ? wantsQuality : 'auto',
     mirror: q.get('mirror') !== '0',

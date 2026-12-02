@@ -109,7 +109,7 @@ if (view) new ResizeObserver(() => view.style.setProperty('--k', String(view.cli
 
 let scene: Scene3D | null = null;
 try {
-  scene = new Scene3D(document.querySelector<HTMLCanvasElement>('#panel')!, { panels: 3, brand: true, orbit: false, quality: 'auto', mirror: true, directed: true, crowd: !card });
+  scene = new Scene3D(document.querySelector<HTMLCanvasElement>('#panel')!, { panels: 3, brand: false, orbit: false, quality: 'auto', mirror: true, directed: true, crowd: !card });
 } catch (err) {
   // No WebGL here: the picture of the panel stays, and the page reads the same.
   console.warn('Kiosko: no 3D on this browser:', err instanceof Error ? err.message : err);
