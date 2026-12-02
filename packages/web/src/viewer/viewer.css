@@ -182,3 +182,33 @@ body[data-state='pairing'] .corner {
   opacity: 0.01;
   pointer-events: none;
 }
+
+/* Touch: taps go to Kiosko, so the browser must not take them for a scroll or a zoom; a ring marks each at once. */
+html,
+body,
+.screen {
+  touch-action: none;
+}
+
+.tap-ring {
+  position: fixed;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  animation: tap-ring 0.55s ease-out forwards;
+}
+
+@keyframes tap-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}

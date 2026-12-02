@@ -121,6 +121,8 @@ function release(img: ImageBitmap | HTMLImageElement): void {
 
 /** Steps of parts waiting for their time (PATCH), shown in order, each whole. */
 interface Step {
+  /** The PATCH it came in (a tap names the frame by it). */
+  n: number;
   at: number;
   width: number;
   height: number;
@@ -153,6 +155,7 @@ function runQueue(): void {
       release(p.img);
     }
     drew = true;
+    touchShown(s.n);
     if (!ok) {
       // Parts for a picture this viewer doesn't have (it was hidden, a step got lost): the whole picture again.
       clearQueue();
@@ -177,7 +180,7 @@ async function onPatch(p: Patch, done: (ok: boolean, decodeMs?: number) => void)
   }
   const t0 = performance.now();
   try {
-    const steps = await Promise.all(p.steps.map(async (s) => ({ at: s.at, width: p.width, height: p.height, parts: await Promise.all(s.parts.map(async (part) => ({ x: part.x, y: part.y, img: await decode(part.data) }))) })));
+    const steps = await Promise.all(p.steps.map(async (s) => ({ n: p.n, at: s.at, width: p.width, height: p.height, parts: await Promise.all(s.parts.map(async (part) => ({ x: part.x, y: part.y, img: await decode(part.data) }))) })));
     if (p.reset) clearQueue();
     queue.push(...steps);
     done(true, performance.now() - t0);
@@ -228,7 +231,9 @@ const client = new ViewerClient({
   onState: show,
   onPatch: (p, done) => void onPatch(p, done),
   now: () => performance.now(),
-  onFrame: (_n, bytes, done) => {
+  input: true,
+  onSet: touchSet,
+  onFrame: (n, bytes, done) => {
     // Hidden (another tab, the tablet asleep): taken, not drawn; it asks for the picture again when back.
     if (document.hidden) return done(true);
     const t0 = performance.now();
@@ -240,6 +245,7 @@ const client = new ViewerClient({
         const ih = 'naturalHeight' in img ? img.naturalHeight : img.height;
         put(img, 0, 0, iw, ih);
         release(img);
+        touchShown(n);
         fitCanvas();
         redraw();
         if (!hasFrame) {
@@ -381,6 +387,99 @@ forgetBtn.addEventListener('click', () => {
   clearQueue();
   redraw();
   client.forget();
+});
+
+// ---- touch: taps for Kiosko (docs/es/estudio-tactil.md) ---------------------------------------
+
+/** A tap: the finger down and up within this long (under the menu's 700 ms)… */
+const TAP_MS = 500;
+/** …moving less than this share of the window's short side, and at least `TAP_SLOP_PX`. */
+const TAP_SLOP = 0.03;
+const TAP_SLOP_PX = 12;
+
+/** Kiosko wants taps, and the ring where it was touched (SET). */
+let tapsOn = true;
+let ringOn = true;
+/** The number of the frame (or parts) drawn last: what is on the glass. */
+let glassN: number | null = null;
+/** The finger down, while it may still be a tap: where, when, on which frame, and what the page was then. */
+let down: { id: number; x: number; y: number; t: number; n: number | null; at: { x: number; y: number } | null; full: boolean; menu: boolean } | null = null;
+/** A tap asked for full screen: if it didn't come, taps go to Kiosko from then on (a browser that can't). */
+let askedFull = false;
+let fullFailed = false;
+
+function touchSet(o: { input?: boolean; ring?: boolean }): void {
+  if (o.input !== undefined) tapsOn = o.input;
+  if (o.ring !== undefined) ringOn = o.ring;
+}
+
+/** A frame (or a step of parts) is on the glass now. */
+function touchShown(n: number): void {
+  glassN = n;
+}
+
+function isFull(): boolean {
+  const doc = document as Document & { webkitFullscreenElement?: Element };
+  return !!(document.fullscreenElement || doc.webkitFullscreenElement);
+}
+
+/** Whether a tap can make the page full screen: then the first one only does that, as before. */
+function canFull(): boolean {
+  const doc = document as Document & { webkitFullscreenEnabled?: boolean };
+  return !fullFailed && !!(document.fullscreenEnabled || doc.webkitFullscreenEnabled);
+}
+
+/** A point of the window on the frame's own pixels (`redraw`'s fit undone); null on the black bars. */
+function framePoint(clientX: number, clientY: number): { x: number; y: number } | null {
+  if (!last || !last.width || !last.height) return null;
+  const r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const cx = ((clientX - r.left) * canvas.width) / r.width;
+  const cy = ((clientY - r.top) * canvas.height) / r.height;
+  const iw = last.width, ih = last.height;
+  const k = Math.min(canvas.width / iw, canvas.height / ih);
+  const w = Math.round(iw * k), h = Math.round(ih * k);
+  const x = ((cx - Math.round((canvas.width - w) / 2)) * iw) / w;
+  const y = ((cy - Math.round((canvas.height - h) / 2)) * ih) / h;
+  return x >= 0 && y >= 0 && x < iw && y < ih ? { x, y } : null;
+}
+
+/** The mark where it was touched, at once: Kiosko's answer takes a moment. */
+function ring(clientX: number, clientY: number): void {
+  const r = el('div', 'tap-ring');
+  r.style.left = `${clientX}px`;
+  r.style.top = `${clientY}px`;
+  document.body.append(r);
+  setTimeout(() => r.remove(), 600);
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return void (down = null);
+  // Full screen was asked for and didn't come: this browser can't (or won't); taps go anyway.
+  if (askedFull && !isFull()) fullFailed = true;
+  askedFull = false;
+  if (menu.contains(e.target as Node) || e.target === corner) return void (down = null);
+  down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), n: glassN, at: framePoint(e.clientX, e.clientY), full: isFull(), menu: !menu.hidden };
+});
+const slop = () => Math.max(TAP_SLOP_PX, TAP_SLOP * Math.min(window.innerWidth, window.innerHeight));
+document.addEventListener('pointermove', (e) => {
+  if (down && e.pointerId === down.id && Math.hypot(e.clientX - down.x, e.clientY - down.y) > slop()) down = null;
+});
+document.addEventListener('pointercancel', () => (down = null));
+document.addEventListener('pointerup', (e) => {
+  const d = down;
+  down = null;
+  if (!d || e.pointerId !== d.id || d.menu) return;
+  const age = performance.now() - d.t;
+  if (age >= TAP_MS || Math.hypot(e.clientX - d.x, e.clientY - d.y) > slop()) return;
+  // The first tap while not full screen only makes it so, as before.
+  if (!d.full && canFull()) {
+    askedFull = true;
+    return;
+  }
+  // Only on the picture (not its black bars), with the number of the frame that was there when the finger went down.
+  if (!tapsOn || !d.at || d.n === null || client.state.kind !== 'live' || !hasFrame) return;
+  if (client.tap(d.at.x, d.at.y, d.n, age) && ringOn) ring(d.x, d.y);
 });
 
 fitCanvas();

@@ -77,10 +77,12 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
    * takes PATCHes too and keeps the picture they build, as the page does
    * (each step drawn at its time).
    */
-  const viewer = (store = new MemStore(), size = { w: 1280, h: 800 }, parts = false) => {
+  const viewer = (store = new MemStore(), size = { w: 1280, h: 800 }, parts = false, touch = false) => {
     const v = {
       store,
       size,
+      /** What Kiosko said of taps (SET), to a viewer that sends them (`touch`). */
+      sets: [] as { input?: boolean; ring?: boolean }[],
       states: [] as ViewerState[],
       frames: [] as { n: number; bytes: number; jpeg: boolean }[],
       patches: [] as Patch[],
@@ -115,6 +117,7 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
         done(true, 3);
       },
       ...(parts ? { onPatch, now: () => performance.now() } : {}),
+      ...(touch ? { input: true, onSet: (x: { input?: boolean; ring?: boolean }) => v.sets.push(x) } : {}),
       retryMs: 50,
       maxRetryMs: 200,
     });
@@ -307,8 +310,8 @@ test('followViewer: turns on a change of orientation, resizes on a real change o
 });
 
 /** A viewer on `k`'s network-screens server. */
-function viewer(k: Awaited<ReturnType<typeof kiosko>>, store?: MemStore, size?: { w: number; h: number }, parts = false) {
-  return k.viewer(store, size, parts);
+function viewer(k: Awaited<ReturnType<typeof kiosko>>, store?: MemStore, size?: { w: number; h: number }, parts = false, touch = false) {
+  return k.viewer(store, size, parts, touch);
 }
 
 test('browser screens in parts: a viewer that says `patch` gets the picture in PATCHes, knows its clock, and what it rebuilds is the screen', async (t) => {
@@ -394,3 +397,53 @@ test('network screens in a sandbox: on 127.0.0.1 whatever the config says, unles
   const b = (await open.call('GET', '/api/browser')).body;
   assert.deepEqual([b.listening, b.host, b.sandboxed], [true, '0.0.0.0', undefined]);
 });
+
+for (const parts of [true, false]) {
+  test(`browser screens: a tap goes to Kiosko on the frame that was shown, ${parts ? 'in parts' : 'in whole frames'}; Kiosko says whether it wants them`, async (t) => {
+    const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() });
+    await k.srv.networkScreensReady();
+    const v = viewer(k, undefined, { w: 640, h: 360 }, parts, true);
+    await until(() => state(v).kind === 'pairing');
+    const w = (await k.call('GET', '/api/browser')).body.waiting[0];
+    const ok = await k.call('POST', '/api/browser/pair', { uid: w.uid, code: (state(v) as { code: string }).code });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const id = ok.body.screenId as string;
+    // Two empty pages: a tap anywhere goes to the other.
+    const cur = (await k.call('GET', '/api/state')).body;
+    const cfg = structuredClone(cur.config);
+    const sc = cfg.screens.find((x: any) => x.id === id);
+    sc.pixelShift = { enabled: false };
+    sc.pages = ['a', 'b'].map((p) => ({ id: p, name: p, grid: { cols: 1, rows: 1, gap: 0, padding: 0 }, tiles: [] }));
+    assert.equal((await k.call('PUT', '/api/config', { config: cfg, baseRev: cur.rev })).status, 200);
+    await until(() => state(v).kind === 'live');
+    await until(() => v.sets.some((x) => x.input === true && x.ring === true), 5000);
+    const screen = async () => (await k.call('GET', '/api/state')).body.status.screens.find((x: any) => x.id === id);
+    assert.deepEqual((await screen()).touch.input, ['tap']);
+    // What the viewer drew last: the number it names it by.
+    const shown = () => (parts ? v.patches.at(-1)?.n : v.frames.at(-1)?.n);
+    await until(() => shown() !== undefined && k.rt.lastFrame(id)?.pageId !== undefined, 5000);
+    await new Promise((r) => setTimeout(r, 900));
+    const from = k.rt.lastFrame(id)!.pageId;
+    const taps: any[] = [];
+    const onTap = (o: any) => void (o.screenId === id && taps.push(o));
+    k.rt.on('tap', onTap);
+    t.after(() => k.rt.off('tap', onTap));
+    assert.ok(v.client.tap(100, 50, shown()!, 40));
+    await until(() => taps.length === 1, 3000);
+    assert.equal(taps[0].result, 'page', JSON.stringify(taps[0]));
+    assert.deepEqual([taps[0].from, taps[0].x, taps[0].y], [from, 100, 50]);
+    await until(() => k.rt.lastFrame(id)?.pageId === taps[0].to, 3000);
+    assert.equal((await screen()).touch.last.result, 'page');
+    // A frame it never got, a tap that isn't one: left out.
+    await new Promise((r) => setTimeout(r, 300));
+    v.client.tap(100, 50, 999_999, 0);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(taps.length, 1);
+    // Taps off for this screen: the viewer hears it.
+    const cur2 = (await k.call('GET', '/api/state')).body;
+    const off = structuredClone(cur2.config);
+    off.screens.find((x: any) => x.id === id).touch = { mode: 'off', feedback: false };
+    assert.equal((await k.call('PUT', '/api/config', { config: off, baseRev: cur2.rev })).status, 200);
+    await until(() => v.sets.some((x) => x.input === false && x.ring === false), 5000);
+  });
+}
