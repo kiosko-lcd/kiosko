@@ -512,7 +512,14 @@ Lo que cambia en el camino:
       en chino, y los recortes de texto (`truncate` mide por caracteres).
     - *Editor web*: Inter tampoco tiene chino; basta con caer en la fuente
       del sistema (PingFang, Microsoft JhengHei/YaHei, Noto).
-    - *Colores con significado cultural*: en China y Taiwán **el rojo es
+    - *Colores con significado cultural*. *Hecho* (2026-12-03): `up` y
+      `down` en todos los temas (en los de una tinta, la tinta: manda la
+      flecha), ajuste global `risesIn` («Las subidas, en»: según el idioma,
+      verde o rojo; `auto` pone rojo en chino, japonés y coreano), Kiosko
+      los entrega ya cambiados a los widgets (también en los procesos
+      aislados y en los hilos), capacidad `trend-colors` (0.2.24), regla en
+      `docs/plugins.md` y tonos «subida» y «bajada» en los widgets JSON. Lo
+      que sigue era el plan. En China y Taiwán **el rojo es
       subir y el verde es bajar** (bolsa, precios, cualquier variación), al
       revés que en Occidente. Para errores y peligro el rojo sigue
       significando peligro (alarmas, semáforos, errores en sus propias

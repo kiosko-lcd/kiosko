@@ -7,6 +7,7 @@ import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
 import { ProfileTabs } from '../editor/Profiles.tsx';
 import { Icon } from '../icons.tsx';
 import { localize, pickLocale } from '@kiosko/sdk/i18n';
+import { risesRed, themeById, withTrend } from '@kiosko/sdk/theme';
 import { openWizard } from '../wizard/Wizard.tsx';
 import { UI_LANGUAGES, aside, clock, count, dateTime, errorText, fmtMs, labelled, listOf, restGuideUrl, sentences, t, tr, uiLanguage, weekOrder } from '../i18n.ts';
 import { app, config, edit, logs, notify, setUiTheme, status, uiTheme } from '../store.ts';
@@ -502,6 +503,40 @@ export default definePlugin({
   );
 }
 
+/** Settings → Rises in: the colour of a rise (a fall gets the other), with how it looks in the panels' theme. */
+function RisesIn() {
+  const cfg = config.value!;
+  const a = app.value!;
+  const current = cfg.risesIn ?? 'auto';
+  // `auto` is decided by the panels' language: the server's, when the config says `auto` too.
+  const colors = withTrend(themeById(cfg.theme), risesRed(current, cfg.locale && cfg.locale !== 'auto' ? cfg.locale : a.locale)).colors;
+  const pct = new Intl.NumberFormat(uiLanguage(), { style: 'percent', signDisplay: 'always', minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return (
+    <>
+      <h3>
+        <Icon name="trending-up" size={16} /> {tr('settings.risesIn')}
+      </h3>
+      <p class="muted small">{tr('settings.risesInHint')}</p>
+      <div class="segmented">
+        {(
+          [
+            ['auto', tr('settings.auto')],
+            ['green', tr('rises.green')],
+            ['red', tr('rises.red')],
+          ] as const
+        ).map(([v, l]) => (
+          <button class={current === v ? 'on' : ''} onClick={() => edit((d) => (d.risesIn = v))}>
+            {l}
+          </button>
+        ))}
+      </div>
+      <p class="small rises-sample" aria-hidden="true">
+        <span style={{ color: colors.up }}>▲ {pct.format(0.012)}</span> <span style={{ color: colors.down }}>▼ {pct.format(-0.008)}</span>
+      </p>
+    </>
+  );
+}
+
 export function Settings() {
   const cfg = config.value!;
   const a = app.value!;
@@ -577,6 +612,7 @@ export function Settings() {
               </button>
             ))}
           </div>
+          <RisesIn />
         </section>
         <section class="card">
           <h3>

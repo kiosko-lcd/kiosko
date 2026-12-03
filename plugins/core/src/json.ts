@@ -24,6 +24,8 @@ const TONE_LABELS: Record<Tone, Localized> = {
   info: L('Blue (note)', 'Azul (aviso)', 'Blau (Hinweis)', '藍色（提示）', '蓝色（提示）'),
   warn: L('Amber (watch)', 'Ámbar (ojo)', 'Bernstein (aufpassen)', '琥珀色（注意）', '琥珀色（注意）'),
   alert: L('Red (needs you)', 'Rojo (te necesita)', 'Rot (braucht dich)', '紅色（需要處理）', '红色（需要处理）'),
+  up: L('Rise (green or red, as Settings say)', 'Subida (verde o roja, según Ajustes)', 'Anstieg (grün oder rot, laut Einstellungen)', '上漲（依設定為綠色或紅色）', '上涨（按设置为绿色或红色）'),
+  down: L('Fall (the other colour)', 'Bajada (el otro color)', 'Rückgang (die andere Farbe)', '下跌（另一種顏色）', '下跌（另一种颜色）'),
   accent: L('Accent', 'Acento', 'Akzent', '強調色', '强调色'),
   dim: L('Dim', 'Tenue', 'Gedämpft', '淡色', '暗淡'),
 };

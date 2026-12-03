@@ -612,7 +612,9 @@ Y adaptaciones de lo que ya existe:
 
 ### Fase 3: convenciones
 
-- **Z12. Subidas y bajadas (S).**
+- **Z12. Subidas y bajadas (S).** *Hecho* (2026-12-03): `up`/`down` en
+  todos los temas, ajuste `risesIn` («Las subidas, en»: según el idioma,
+  verde o rojo) y capacidad `trend-colors` (Kiosko 0.2.24).
   - Tokens `up`/`down` en el tema.
   - Ajuste verde/rojo con el valor por defecto del idioma.
   - Regla en `docs/plugins.md`.

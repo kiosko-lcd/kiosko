@@ -5,7 +5,8 @@
  */
 
 /** The theme's colours a threshold may give a value. */
-export const TONES = ['ok', 'info', 'warn', 'alert', 'accent', 'dim'] as const;
+/** Colours a threshold can give: the semaphore, a rise or a fall (`up`/`down`, swapped where rises are red), the accent, dim. */
+export const TONES = ['ok', 'info', 'warn', 'alert', 'up', 'down', 'accent', 'dim'] as const;
 export type Tone = (typeof TONES)[number];
 
 /** A number from a JSON value: numbers, and text that is only a number (`"21.5"`, `" 3 "`). */

@@ -31,7 +31,7 @@ import { posixTz } from './remote/tz.ts';
 import { BrowserHub } from './browser/hub.ts';
 import { dimFor, dimmedAtNight } from './remote/backlight.ts';
 import { TapGate, describeTap, type TapIgnored, type TapInput, type TapOutcome } from './touch.ts';
-import { baseContext, resolveLocale, type LogFn } from './env.ts';
+import { baseContext, resolveLocale, trendTheme, type LogFn } from './env.ts';
 import type { Registry } from './registry.ts';
 import { PLAY_IDLE_MS, ScreenRunner, TICK_MS, type FrameInfo, type Runner, type RunnerHost } from './screen-runner.ts';
 import { planThreads, threadsMode, type ThreadWhy } from './threads/plan.ts';
@@ -214,7 +214,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
 
   /** The config's theme at `now`: its `themeSchedule`, else its `theme` (a screen may have its own, see `screenThemeAt`). */
   theme(now = Date.now()): Theme {
-    return themeById(themeChoice(this.config, null, false, now, this.themeClock).id);
+    return trendTheme(themeById(themeChoice(this.config, null, false, now, this.themeClock).id), this.config);
   }
 
   /** Remembers each theme schedule's answer until its next switch point (see config/theme-schedule.ts). */
@@ -851,8 +851,9 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
    */
   thumbnail(type: string, width: number, height: number, options: Record<string, unknown> = {}, title?: string, look: ThumbnailLook = {}): Buffer {
     const cfg = withLook(this.config, look);
-    // The look asked for, else the config's theme now (its schedule's, if it has one).
-    return composeWidget({ cfg, registry: this.registry, theme: look.theme ? themeById(look.theme) : this.theme(), type, width, height, options, ...(title ? { title } : {}) }).canvas.toBuffer('image/png');
+    // The look asked for, else the config's theme now (its schedule's, if it has one); rises and falls as the look's language reads them.
+    const theme = trendTheme(themeById(look.theme ?? themeChoice(this.config, null, false, Date.now(), this.themeClock).id), cfg);
+    return composeWidget({ cfg, registry: this.registry, theme, type, width, height, options, ...(title ? { title } : {}) }).canvas.toBuffer('image/png');
   }
 }
 

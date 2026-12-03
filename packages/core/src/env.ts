@@ -5,7 +5,7 @@
 import { makeDirSync } from './pseudo-fs.ts';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import * as kit from '@loksly/lcd-canvas-kit';
-import { createBaseContext, type BaseContext, type CanvasApi } from '@kiosko/sdk';
+import { createBaseContext, risesRed, withTrend, type BaseContext, type CanvasApi, type Theme } from '@kiosko/sdk';
 import type { Config } from './config/model.ts';
 import { paths } from './paths.ts';
 import { loadImageScaled } from './scaled-images.ts';
@@ -23,6 +23,15 @@ export function systemLocale(): string {
 
 export function resolveLocale(cfg: Pick<Config, 'locale'>): string {
   return !cfg.locale || cfg.locale === 'auto' ? systemLocale() : cfg.locale;
+}
+
+/**
+ * `theme` as widgets get it under this config: `up` and `down` swapped where
+ * rises are red (`risesIn`, or by the language when it's `auto`), so no widget
+ * decides that for itself.
+ */
+export function trendTheme(theme: Theme, cfg: { locale?: string | undefined; risesIn?: string | undefined }): Theme {
+  return withTrend(theme, risesRed(cfg.risesIn, resolveLocale({ locale: cfg.locale ?? 'auto' })));
 }
 
 /**

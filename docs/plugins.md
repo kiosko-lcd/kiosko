@@ -180,7 +180,7 @@ export default definePlugin({ id: 'crypto', name: 'Crypto', version: '1.0.0', wi
 
 `ctx.box` `{x,y,w,h}` · `ctx.options` · `ctx.data` · `ctx.sources` · `ctx.now` ·
 `ctx.theme.colors` (`bg surface surfaceEdge ink inkDim inkFaint accent alert
-warn info ok`) · `ctx.theme.fonts` (`sans sansBold mono monoBold`) ·
+warn info ok up down`) · `ctx.theme.fonts` (`sans sansBold mono monoBold`) ·
 `ctx.kit` (text with tracking and small caps, `truncate`, `fitSize`,
 `wrapLines`, `sparkBars`, weather and moon icons…) · `ctx.canvas`
 (`createCanvas`, `loadImage`) · `ctx.locale` and `ctx.t({ en, es })` ·
@@ -227,6 +227,14 @@ Rules of thumb that come from running these panels 24/7:
 
 - **Darkness is the normal state.** Use `ink`/`inkDim` for information and spend
   `alert`/`warn` only on what needs the user.
+- **A rise or a fall is `up` or `down`**, never `ok`/`alert`: a price, a
+  score or a count against yesterday is a variation, not good or bad news.
+  Kiosko swaps them where rises are red (China, Taiwan, Japan, Korea; the
+  user's **Settings → Rises in**), so paint `up` for a rise and let it be.
+  Never colour alone: an arrow or a sign next to the number says it too, on
+  an e-ink screen (where both are the ink) and for colour-blind readers.
+  `up`/`down` came with Kiosko 0.2.24 (capability `trend-colors`); for older
+  ones, `ctx.theme.colors.up ?? <your own green>`.
 - **Decode images in `fetch`**, keep them in a module-level cache, paint them
   in `render`. Use `ctx.canvas.loadImage`, never your own `@napi-rs/canvas`.
 - **Fit text, don't overflow it**: `kit.fitSize`, `kit.truncate`,
@@ -488,6 +496,11 @@ these when you add or rename one.
     never ratios 0–1, even when the source gives a ratio.
   - **Temperatures are °C** (`unit: '°C'`), integers.
   - Durations used as thresholds follow the duration rule (`warnMs`, `alertMs`).
+- **Rises and falls** are `colors.up` and `colors.down` with an arrow or a
+  sign, never `ok`/`alert` (see *The render context*). Which colour a rise is
+  belongs to the user (**Settings → Rises in**, the config's `risesIn`), not
+  to a plugin: no option of your own for it on Kiosko 0.2.24 and later
+  (`hasCapability('trend-colors')`).
 - **Durations** are milliseconds with `t.duration()` and a name ending in
   `Ms` (`rotateMs`, `staleMs`, `holdMs`, `historyMs`, `maxAgeMs`). The editor
   shows them in s, min or h, so there is no reason for `…Min`, `…Minutes` or
@@ -717,6 +730,7 @@ instead of guessing from the version number:
 | `devices` | screens from plugins (`devices`, `permissions.screens`), frames adapted to them, the `ink` theme | 0.2.17 |
 | `animation-sync` | `animationSync`: a widget's animations together on every screen | 0.2.22 |
 | `touch` | `tap`, `viewMs`, `tapActs` and `ctx.view`: a tap on a touch screen reaches the widget under the finger | 0.2.24 |
+| `trend-colors` | `theme.colors.up` and `down` for rises and falls, swapped where rises are red (`risesIn`) | 0.2.24 |
 
 The audit, isolation and `permissions.env` are not capabilities: they are
 what Kiosko does to a plugin, not something a plugin uses, and a plugin

@@ -59,7 +59,8 @@ valores.
 
 **Colores según el valor** es una lista de reglas; la primera que se cumple
 le da su color al valor (verde, azul, ámbar, rojo, el acento del tema o
-tenue):
+tenue; o **subida** y **bajada** para una variación, verde y rojo o al revés
+según diga **Ajustes → Las subidas, en**):
 
 | Regla | Se cumple cuando el valor es |
 |---|---|

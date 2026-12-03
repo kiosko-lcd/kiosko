@@ -61,7 +61,8 @@ höchstens 500 Werte.
 
 **Farben nach Wert** ist eine Liste von Regeln; die erste, die zutrifft, gibt
 dem Wert seine Farbe (Grün, Blau, Bernstein, Rot, die Akzentfarbe des Themas
-oder Gedämpft):
+oder Gedämpft; oder **Anstieg** und **Rückgang** für eine Veränderung, grün
+und rot oder umgekehrt, wie **Einstellungen → Anstiege in** sagt):
 
 | Regel | Trifft zu, wenn der Wert … ist |
 |---|---|

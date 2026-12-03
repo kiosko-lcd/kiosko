@@ -20,7 +20,7 @@ const branch = (union: S, tag: string) => union.oneOf.find((b: S) => (b.properti
 // The keys of each type, checked by the compiler: adding a field to model.ts
 // without listing it here fails `npm run check`; the test below then fails
 // until the schema describes it too.
-const CONFIG_KEYS = { $schema: 1, version: 1, locale: 1, timeFormat: 1, theme: 1, themeSchedule: 1, location: 1, workday: 1, sources: 1, plugins: 1, screens: 1, server: 1, homeassistant: 1, networkScreens: 1, push: 1, threads: 1, setup: 1, bootAnimation: 1, sourceProfiles: 1 } satisfies Record<keyof Config, 1>;
+const CONFIG_KEYS = { $schema: 1, version: 1, locale: 1, timeFormat: 1, risesIn: 1, theme: 1, themeSchedule: 1, location: 1, workday: 1, sources: 1, plugins: 1, screens: 1, server: 1, homeassistant: 1, networkScreens: 1, push: 1, threads: 1, setup: 1, bootAnimation: 1, sourceProfiles: 1 } satisfies Record<keyof Config, 1>;
 const SCREEN_KEYS = { id: 1, name: 1, enabled: 1, width: 1, height: 1, rotate: 1, device: 1, pages: 1, pinnedPage: 1, interludes: 1, pixelShift: 1, sleepWhenIdle: 1, jpegQuality: 1, maxBytes: 1, maxFps: 1, readingDistance: 1, textScale: 1, diagonalIn: 1, alerts: 1, touch: 1, thread: 1, context: 1, theme: 1, themeSchedule: 1, dither: 1 } satisfies Record<keyof Screen, 1>;
 const PAGE_KEYS = { id: 1, name: 1, enabled: 1, durationMs: 1, when: 1, grid: 1, gravity: 1, background: 1, tiles: 1, showWhen: 1, inRotation: 1 } satisfies Record<keyof Page, 1>;
 const TILE_KEYS = { id: 1, x: 1, y: 1, w: 1, h: 1, locked: 1, widgets: 1, rotateMs: 1, chrome: 1 } satisfies Record<keyof Tile, 1>;
@@ -36,6 +36,7 @@ const FULL: Config = {
   version: 1,
   locale: 'en',
   timeFormat: '12h',
+  risesIn: 'red',
   theme: 'paper',
   themeSchedule: [{ at: 'sunrise-15', theme: 'paper' }, { at: '20:30', theme: 'midnight' }],
   location: { latitude: 40.4, longitude: -3.7, name: 'Madrid' },
@@ -301,9 +302,12 @@ test('garbage never throws', () => {
   }
 });
 
-test('shared settings: time format, zoom, the widget switches and source timing', () => {
+test('shared settings: time format, rises in, zoom, the widget switches and source timing', () => {
   assert.deepEqual(schema.properties.timeFormat.enum, ['auto', '24h', '12h']);
   assert.equal(schema.properties.timeFormat['x-ui'].labels['24h'].es, '24 horas');
+  assert.deepEqual(schema.properties.risesIn.enum, ['auto', 'green', 'red']);
+  assert.equal(schema.properties.risesIn.default, 'auto');
+  assert.equal(schema.properties.risesIn['x-ui'].labels.red['zh-Hant'], '紅色');
   assert.deepEqual(Object.keys(schema.properties.workday.properties), ['days', 'start', 'end', 'hours', 'holidays', 'byDay']);
   const list = branch(schema.$defs.widget, 'demo/list');
   assert.equal(list.properties.zoom.$ref, '#/$defs/zoom');
