@@ -203,3 +203,43 @@ test('image: webcam URLs get the time, so no cache answers them', () => {
   // A URL with its own placeholder is left as written, even with the switch on.
   assert.equal(imageUrl(`${cam}?_={now}`, now, true), `${cam}?_=${now}`);
 });
+
+// ---------- taps (touch T2) ----------
+
+test('list: on a touch screen a tap turns the page when the items don\'t fit, and comes back after the last; when they fit, it passes', async () => {
+  const { tapWidget, renderWidget } = await import('@kiosko/sdk/testing');
+  const eight = 'one\ntwo\nthree\nfour\nfive\nsix\nseven\neight';
+  const o = { options: { items: eight, rows: 3 }, size: { w: 400, h: 200 } };
+  assert.deepEqual(renderWidget(list, o).texts, ['one', 'two', 'three', '+5 more']);
+  assert.deepEqual(await tapWidget(list, { fx: 0.5, fy: 0.5 }, o), { view: 1 });
+  assert.deepEqual(renderWidget(list, { ...o, view: 1 }).texts, ['four', 'five', 'six', '+2 more']);
+  assert.deepEqual(await tapWidget(list, { fx: 0.5, fy: 0.5 }, { ...o, view: 1 }), { view: 2 });
+  assert.deepEqual(renderWidget(list, { ...o, view: 2 }).texts, ['seven', 'eight']);
+  // After the last page, the first again (the view goes away).
+  assert.deepEqual(await tapWidget(list, { fx: 0.5, fy: 0.5 }, { ...o, view: 2 }), { view: null });
+  // A page that no longer exists (the list got shorter): the first.
+  assert.deepEqual(renderWidget(list, { ...o, view: 9 }).texts, ['one', 'two', 'three', '+5 more']);
+  // Everything fits: not for the list, the tile's (the next widget of its stack, or the next page).
+  assert.deepEqual(await tapWidget(list, { fx: 0.5, fy: 0.5 }, { options: { items: 'one\ntwo' }, size: { w: 400, h: 200 } }), { pass: true });
+});
+
+test('image: on a touch screen a tap brings the next picture of a folder or the URL\'s again; a single file or nothing passes', async () => {
+  const { tapWidget } = await import('@kiosko/sdk/testing');
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-image-tap-'));
+  try {
+    writeFileSync(join(dir, 'a.png'), '');
+    const tap = (src: string) => tapWidget(image, { fx: 0.5, fy: 0.5 }, { options: { src }, data: { img: null }, demo: false });
+    assert.deepEqual(await tap(dir), { refresh: true });
+    assert.deepEqual(await tap('https://cam.example/now.jpg'), { refresh: true });
+    assert.deepEqual(await tap(join(dir, 'a.png')), { pass: true });
+    assert.deepEqual(await tap(''), { pass: true });
+    assert.deepEqual(await tap(join(dir, 'missing')), { pass: true });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the core plugin\'s taps pass checkTaps', async () => {
+  const { checkTaps } = await import('@kiosko/sdk/testing');
+  assert.deepEqual(await checkTaps(plugin), []);
+});

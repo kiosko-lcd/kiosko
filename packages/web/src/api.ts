@@ -438,7 +438,7 @@ export interface ScreenTouchStatus {
 
 /** What a tap did (core's touch.ts `TapOutcome`). */
 export interface TapOutcome {
-  result: 'ignored' | 'alert' | 'wake' | 'interlude' | 'stack' | 'page';
+  result: 'ignored' | 'alert' | 'wake' | 'interlude' | 'widget' | 'stack' | 'page';
   why?: string;
   at: number;
   x?: number;
@@ -450,6 +450,9 @@ export interface TapOutcome {
   alert?: string;
   confirm?: boolean;
   until?: number;
+  /** `widget`: what its answer did (the instance is in `to`). */
+  view?: 'set' | 'cleared';
+  refresh?: boolean;
 }
 
 /** What a screen really does: frames sent per second, ms painting (on its thread) and encoding each one. */
