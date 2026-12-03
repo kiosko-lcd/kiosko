@@ -10,7 +10,7 @@
  * time and, with `trcc serve`, a copy on disk.
  */
 import { EventEmitter } from 'node:events';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, freemem, totalmem } from 'node:os';
 import { localize, themeById, validate, type AlertLevel, type DeviceInput, type PadEvent, type Theme } from '@kiosko/sdk';
 import { AlertBoard, type ActiveAlert, type PluginAlert } from './alerts.ts';
 import { MAX_CONCURRENT } from './animation.ts';
@@ -808,6 +808,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
         /** The main thread's JavaScript heap and the whole process' memory, in bytes. */
         ...memory(),
       },
+      /** The machine's memory, for the editor to say when a widget may not fit (`resources.memoryMb`). */
+      machine: machineMemory(),
       /** How busy the main thread was since the last status (0–1). */
       mainLoad: this.mainLoad(),
       sources: this.hub.status(),
@@ -873,6 +875,20 @@ function memory(): { heapBytes: number; rssBytes: number } {
     return { heapBytes: process.memoryUsage().heapUsed, rssBytes: process.memoryUsage.rss() };
   } catch {
     return { heapBytes: 0, rssBytes: 0 };
+  }
+}
+
+/**
+ * The machine's memory, in bytes: all of it, and what is free for a program
+ * to take without the system swapping (Linux's MemAvailable, Windows'
+ * available memory; null on macOS, whose free figure leaves out the cache it
+ * would give back, and where it can't be read).
+ */
+export function machineMemory(platform = process.platform): { totalBytes: number; availableBytes: number | null } | null {
+  try {
+    return { totalBytes: totalmem(), availableBytes: platform === 'darwin' ? null : freemem() };
+  } catch {
+    return null;
   }
 }
 

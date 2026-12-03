@@ -15,7 +15,7 @@ import type { Config } from './config/model.ts';
 import type { IsolationStatus } from './isolation/host.ts';
 import type { IsolationSupport } from './isolation/support.ts';
 import type { PluginDescriptor } from './isolation/protocol.ts';
-import { capabilitiesIn, capabilitiesOf, defaultsOf, localize, toJsonSchema, typesIn, type Choice, type DeviceDefinition, type InterludeDefinition, type PluginDefinition, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
+import { capabilitiesIn, capabilitiesOf, defaultsOf, localize, toJsonSchema, typesIn, type Choice, type DeviceDefinition, type InterludeDefinition, type PluginDefinition, type PluginResources, type SourceDefinition, type TemplateTile, type WidgetDefinition } from '@kiosko/sdk';
 
 export interface LoadedPlugin {
   def: PluginDefinition;
@@ -55,6 +55,18 @@ export interface IsolatedHost {
 export type IsolationNote = 'devices';
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
+
+/** What a plugin or widget declares it costs, for the editor: the figures that make sense, its note in one language. */
+export function resourcesOf(r: PluginResources | undefined, L: (x: Parameters<typeof localize>[0]) => string): { memoryMb?: number; cpu?: 'low' | 'medium' | 'high'; note?: string } | undefined {
+  if (!r || typeof r !== 'object') return undefined;
+  const note = r.note === undefined ? '' : L(r.note);
+  const out = {
+    ...(typeof r.memoryMb === 'number' && Number.isFinite(r.memoryMb) && r.memoryMb >= 0 ? { memoryMb: Math.round(r.memoryMb) } : {}),
+    ...(r.cpu === 'low' || r.cpu === 'medium' || r.cpu === 'high' ? { cpu: r.cpu } : {}),
+    ...(note ? { note } : {}),
+  };
+  return Object.keys(out).length ? out : undefined;
+}
 
 /** A circle among a plugin's own sources (`SourceDefinition.sources`), as the types along it, or null. */
 function ownSourceCycle(def: PluginDefinition): string[] | null {
@@ -442,6 +454,8 @@ export class Registry {
       /** The languages its texts come in (declared, or read from its texts). */
       languages: declaredLanguages(def),
       permissions: def.permissions ?? {},
+      /** What it costs to run, as it declares (`kiosko plugins check --resources` measures it), its note in this language. */
+      ...(resourcesOf(def.resources, L) ? { resources: resourcesOf(def.resources, L)! } : {}),
       /** What it needs from other plugins, and whether that is here (installed and on). */
       requires: typesIn(def.requires).map((type) => ({ type, plugin: pluginOf(type), ok: has(type) })),
       /** The capabilities of Kiosko it requires (all here: it would not have loaded otherwise). */
@@ -474,6 +488,8 @@ export class Registry {
         searchText: [w.name, w.description].flatMap((x) => (x === undefined ? [] : typeof x === 'string' ? [x] : Object.values(x))).join(' '),
         size: w.size ?? {},
         chrome: w.chrome ?? 'card',
+        /** What it costs, when it differs from the rest of its plugin. */
+        ...(resourcesOf(w.resources, L) ? { resources: resourcesOf(w.resources, L)! } : {}),
         options: w.options ? toJsonSchema(w.options) : null,
         sources: w.sources ?? [],
         hasFetch: !!w.fetch,

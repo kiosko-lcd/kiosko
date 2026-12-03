@@ -393,6 +393,12 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
   size?: { min?: Size; preferred?: Size; max?: Size };
   /** How the cell frames it: a card with optional title (default) or bare, edge to edge (scenes, photos). */
   chrome?: 'card' | 'bare';
+  /**
+   * What this widget costs to run, when it differs much from the rest of its
+   * plugin (a scene full of drawn animals next to a clock): see the plugin's
+   * `resources` and `kiosko plugins check --resources`.
+   */
+  resources?: PluginResources;
   /** Options, as a schema: typed, validated and turned into a form by the editor. */
   options?: OF;
   /** Ids of shared sources (`plugin/source`) whose data the widget receives in `ctx.sources`. */
@@ -900,8 +906,25 @@ export interface PluginDefinition {
   pricing?: { model: 'free' };
   /** A page to support its author (also `funding` in package.json). */
   funding?: string;
-  /** What it costs to run, roughly, for the store (`memoryMb` while painting, `cpu`). */
-  resources?: { memoryMb?: number; cpu?: 'low' | 'medium' | 'high'; note?: Localized };
+  /**
+   * What it costs to run, roughly: shown on its card in the editor and in the
+   * store, and a warning when one of its widgets is added on a machine short
+   * of memory. Measure it with `kiosko plugins check --resources`. An
+   * isolated plugin's process gets a memory cap that follows `memoryMb`.
+   */
+  resources?: PluginResources;
+}
+
+/**
+ * What a plugin (or one of its widgets) costs to run. `memoryMb`: the memory
+ * it adds to Kiosko while it paints (its caches, its pictures), not counting
+ * Kiosko itself; `cpu`: how much of a core it keeps busy (`low` a clock,
+ * `high` a scene that animates often); `note`: why, in a few words.
+ */
+export interface PluginResources {
+  memoryMb?: number;
+  cpu?: 'low' | 'medium' | 'high';
+  note?: Localized;
 }
 
 /**

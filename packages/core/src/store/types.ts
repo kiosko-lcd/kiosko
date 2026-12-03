@@ -59,6 +59,13 @@ export interface StoreRelease {
   addedPermissions?: Permissions;
 }
 
+/** What a plugin (or a widget) declares it costs to run: memory it adds while painting, CPU, why. */
+export interface StoreResources {
+  memoryMb?: number;
+  cpu?: 'low' | 'medium' | 'high';
+  note?: Texts;
+}
+
 export interface StoreWidget {
   type: string;
   name: Texts;
@@ -74,6 +81,8 @@ export interface StoreWidget {
   /** PANEL_PRESETS ids where it fits as the panel is sold (not turned). */
   presets?: string[];
   animated?: boolean;
+  /** What it costs to run, when its plugin says so for it apart. */
+  resources?: StoreResources;
   /** A picture, by language tag (`en` first), as a path from the site's root (`gallery/img/weather-forecast.png`). */
   shots?: Record<string, string>;
   /** Its size. */
@@ -133,7 +142,7 @@ export interface StorePlugin {
   /** Plugin ids it needs, and uses when they are there. */
   requires: string[];
   optional: string[];
-  resources?: { memoryMb?: number; cpu?: 'low' | 'medium' | 'high' };
+  resources?: StoreResources;
   widgets: StoreWidget[];
   interludes: { type: string; name: Texts; description?: Texts; icon?: string; poster?: string; video?: string }[];
   /** The kinds of screen it brings (e-ink boards, USB panels), with what they show. Missing: none. */

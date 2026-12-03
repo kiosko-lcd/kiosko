@@ -80,7 +80,8 @@
             }
           },
           "animated": { "type": "boolean" },
-          "urgent": { "type": "boolean" }
+          "urgent": { "type": "boolean" },
+          "resources": { "$ref": "#/$defs/resources" }
         }
       }
     },
@@ -164,13 +165,15 @@
     },
     "pricing": { "type": "object", "required": ["model"], "properties": { "model": { "const": "free" } } },
     "funding": { "type": "string" },
+    "resources": { "$ref": "#/$defs/resources" }
+  },
+  "$defs": {
     "resources": {
+      "description": "What it costs to run: memoryMb it adds to Kiosko while painting (measured with kiosko plugins check --resources), cpu, and a note",
       "type": "object",
       "properties": { "memoryMb": { "type": "number", "minimum": 0 }, "cpu": { "enum": ["low", "medium", "high"] }, "note": { "$ref": "#/$defs/localized" } },
       "additionalProperties": false
-    }
-  },
-  "$defs": {
+    },
     "localized": {
       "anyOf": [
         { "type": "string" },

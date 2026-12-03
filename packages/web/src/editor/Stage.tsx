@@ -10,6 +10,7 @@ import { READING_CM, legibleCjkPx, mmPerPx, newTile, newWidget, zoomOf, type Pag
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
 import { t as fill, tr } from '../i18n.ts';
+import { warnIfTight } from '../resources.tsx';
 import { config, draftPage, edit, lastFrame, liveMode, notify, page, redo, screen, selectedTile, selectedWidget, showGrid, status, trueSize, undo, widgets } from '../store.ts';
 
 /** Type of the widget being dragged from the library (DnD can't read data during dragover). */
@@ -393,6 +394,7 @@ export function addTileAt(type: string, rect: Rect): void {
   });
   selectedTile.value = t.id;
   selectedWidget.value = w.id;
+  warnIfTight(type);
 }
 
 /** Adds a widget at the first free spot (library click). */
@@ -440,6 +442,8 @@ export function stackWidget(tileId: string, type: string): void {
   selectedTile.value = tileId;
   selectedWidget.value = w.id;
   notify(tr('toast.stacked'), 'ok');
+  // After: a warning, when there is one, says more than "stacked".
+  warnIfTight(type);
 }
 
 export function deleteTile(id: string): void {

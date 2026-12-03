@@ -186,3 +186,24 @@ test("threadPlugins: what a screen's thread loads, in order: built-in ones by id
     f.done();
   }
 });
+
+test('catalog: what a plugin and a widget say they cost to run, the note in the editor\'s language', () => {
+  const r = new Registry();
+  r.add(definePlugin({
+    id: 'photos',
+    name: 'Photos',
+    version: '1.0.0',
+    resources: { memoryMb: 60.4, cpu: 'low', note: { en: 'Kept at the size shown', es: 'Al tamaño al que se ven' } },
+    widgets: [
+      { id: 'wall', name: 'Wall', resources: { memoryMb: 55 }, render() {} },
+      { id: 'one', name: 'One', render() {} },
+    ],
+  }));
+  r.add(definePlugin({ id: 'plain', name: 'Plain', version: '1.0.0', widgets: [{ id: 'w', name: 'W', render() {} }] }));
+  const c = r.catalog('es');
+  const photos = c.find((p) => p.id === 'photos')!;
+  assert.deepEqual(photos.resources, { memoryMb: 60, cpu: 'low', note: 'Al tamaño al que se ven' });
+  assert.deepEqual(photos.widgets.map((w) => w.resources ?? null), [{ memoryMb: 55 }, null]);
+  // Nothing declared: nothing said.
+  assert.equal('resources' in c.find((p) => p.id === 'plain')!, false);
+});

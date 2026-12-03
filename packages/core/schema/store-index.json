@@ -21,6 +21,7 @@
   },
   "$defs": {
     "localized": { "type": "object", "required": ["en"], "additionalProperties": { "type": "string" } },
+    "resources": { "type": "object", "properties": { "memoryMb": { "type": "number", "minimum": 0 }, "cpu": { "enum": ["low", "medium", "high"] }, "note": { "$ref": "#/$defs/localized" } }, "description": "What it costs to run, as the plugin declares it: memoryMb it adds to Kiosko while painting, cpu, a note" },
     "platform": { "enum": ["linux", "darwin", "win32"] },
     "panelClass": { "enum": ["bar", "landscape", "square", "round", "portrait"] },
     "region": { "type": "string", "pattern": "^([A-Z]{2}|EU)$" },
@@ -109,7 +110,7 @@
         "riskyOptions": { "type": "integer", "minimum": 0, "description": "How many; the detail in plugins/<id>.json" },
         "requires": { "type": "array", "items": { "type": "string" }, "description": "Plugin ids" },
         "optional": { "type": "array", "items": { "type": "string" } },
-        "resources": { "type": "object", "properties": { "memoryMb": { "type": "number" }, "cpu": { "enum": ["low", "medium", "high"] } } },
+        "resources": { "$ref": "#/$defs/resources" },
         "widgets": {
           "type": "array",
           "items": {
@@ -127,6 +128,7 @@
               "ideal": { "type": "array", "items": { "$ref": "#/$defs/panelClass" } },
               "presets": { "type": "array", "items": { "type": "string" } },
               "animated": { "type": "boolean" },
+              "resources": { "$ref": "#/$defs/resources" },
               "shots": { "type": "object", "required": ["en"], "additionalProperties": { "$ref": "#/$defs/sitePath" }, "description": "A picture by language" },
               "shotSize": { "$ref": "#/$defs/size" }
             }

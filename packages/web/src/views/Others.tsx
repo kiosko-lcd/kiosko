@@ -15,6 +15,7 @@ import { DemoNote } from '../demo/ui.tsx';
 import { StoreSheet, StoreView } from './Store.tsx';
 import { route } from '../store.ts';
 import { KioskoCard, kioskoCount } from './KioskoUpdate.tsx';
+import { Resources } from '../resources.tsx';
 
 /** Runs a plugin action, shows how it went and takes the new state. */
 async function pluginAction(run: () => Promise<AppState | { state: AppState; problem: string | null }>, done: string): Promise<void> {
@@ -405,6 +406,7 @@ export default definePlugin({
               )}
             </div>
             <Permissions p={p} />
+            <Resources r={p.resources} />
             <PluginJobs p={p} />
             <AuditBadge p={p} />
             {!p.builtin && !isOfficial(p.id) && <Isolation p={p} />}

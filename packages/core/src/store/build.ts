@@ -11,7 +11,7 @@ import { licenseKind, parseLicense } from '../licenses.ts';
 import type { AuditReport } from '../plugin-audit.ts';
 import { packageMeta, type PluginManifest } from '../plugin-meta.ts';
 import { fitsPresets } from './fit.ts';
-import type { Badge, StoreIndex, StorePlugin, StorePluginFile, StoreRelease, StoreWidget, Texts, Tier, Withdrawn, WithdrawnEntry } from './types.ts';
+import type { Badge, StoreIndex, StorePlugin, StorePluginFile, StoreRelease, StoreResources, StoreWidget, Texts, Tier, Withdrawn, WithdrawnEntry } from './types.ts';
 
 /** What npm's registry returns for a package (only what is read here). */
 export interface Packument {
@@ -76,6 +76,17 @@ export function weeklyDownloads(daily: readonly number[]): number {
   weeks.sort((a, b) => a - b);
   const mid = weeks.length / 2;
   return weeks.length % 2 ? weeks[Math.floor(mid)]! : Math.round((weeks[mid - 1]! + weeks[mid]!) / 2);
+}
+
+/** A manifest's `resources` as the store keeps them: only well-formed values; nothing when there are none. */
+export function storeResources(r: { memoryMb?: unknown; cpu?: unknown; note?: Localized } | undefined): StoreResources | undefined {
+  if (!r || typeof r !== 'object') return undefined;
+  const out: StoreResources = {
+    ...(typeof r.memoryMb === 'number' && Number.isFinite(r.memoryMb) && r.memoryMb >= 0 ? { memoryMb: Math.round(r.memoryMb) } : {}),
+    ...(r.cpu === 'low' || r.cpu === 'medium' || r.cpu === 'high' ? { cpu: r.cpu } : {}),
+    ...(r.note !== undefined && texts(r.note) ? { note: texts(r.note)! } : {}),
+  };
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** A manifest text as the index keeps it: an object with `en`. */
@@ -233,6 +244,7 @@ export function entryFrom(i: EntryInput): { plugin: StorePlugin; file: StorePlug
       ideal: f.ideal,
       presets: f.presets,
       ...(w.animated ? { animated: true } : {}),
+      ...(storeResources(w.resources) ? { resources: storeResources(w.resources)! } : {}),
       ...(shot ? { shots: shot.files, shotSize: { w: shot.w, h: shot.h } } : {}),
     };
   });
@@ -279,7 +291,7 @@ export function entryFrom(i: EntryInput): { plugin: StorePlugin; file: StorePlug
     riskyOptions: m?.riskyOptions.length ?? 0,
     requires: [...new Set((m?.requires ?? []).map((r) => r.plugin))].filter((x) => x !== id),
     optional: [...new Set((m?.optional ?? []).map((r) => r.plugin))].filter((x) => x !== id),
-    ...(m?.resources ? { resources: { ...(m.resources.memoryMb !== undefined ? { memoryMb: m.resources.memoryMb } : {}), ...(m.resources.cpu ? { cpu: m.resources.cpu } : {}) } } : {}),
+    ...(storeResources(m?.resources) ? { resources: storeResources(m?.resources)! } : {}),
     widgets,
     interludes: (m?.interludes ?? []).map((x) => ({
       type: x.type,

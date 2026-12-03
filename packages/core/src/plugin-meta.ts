@@ -6,7 +6,7 @@
  * identity, authorship, versions, permissions, languages, widgets with their
  * sizes, options and screenshots.
  */
-import { SDK_CAPABILITIES, SDK_VERSION, capabilitiesIn, capabilitiesOf, defaultsOf, kioskoFor, missingCapabilities, risksOf, typesIn, satisfies, toJsonSchema, type Field, type Localized, type Permissions, type Platform, type PluginDefinition, type PluginMarkets, type Risk } from '@kiosko/sdk';
+import { SDK_CAPABILITIES, SDK_VERSION, capabilitiesIn, capabilitiesOf, defaultsOf, kioskoFor, missingCapabilities, risksOf, typesIn, satisfies, toJsonSchema, type Field, type Localized, type Permissions, type Platform, type PluginDefinition, type PluginMarkets, type PluginResources, type Risk } from '@kiosko/sdk';
 
 const PLATFORMS: Platform[] = ['linux', 'darwin', 'win32'];
 
@@ -130,6 +130,8 @@ export interface ManifestWidget {
   screenshots?: ManifestScreenshot[];
   animated: boolean;
   urgent: boolean;
+  /** What this widget costs to run, when it says so apart from its plugin. */
+  resources?: PluginResources;
 }
 
 /** A kind of screen a plugin brings (the SDK's device.ts), as the store lists it. */
@@ -209,7 +211,7 @@ export interface PluginManifest {
   pricing?: { model: 'free' };
   /** A page to support its author. */
   funding?: string;
-  resources?: { memoryMb?: number; cpu?: 'low' | 'medium' | 'high'; note?: Localized };
+  resources?: PluginResources;
 }
 
 /** The manifest's `capabilities` and `kiosko` for what a plugin requires (nothing when it requires none). */
@@ -265,7 +267,7 @@ export function languagesOf(def: PluginDefinition): string[] {
     }
     for (const [k, x] of Object.entries(o)) if (typeof x !== 'function' && k !== 'default') walk(x, k);
   };
-  walk({ name: def.name, description: def.description, widgets: def.widgets, sources: def.sources, interludes: def.interludes, devices: def.devices, templates: def.templates, jobs: def.jobs });
+  walk({ name: def.name, description: def.description, resources: def.resources, widgets: def.widgets, sources: def.sources, interludes: def.interludes, devices: def.devices, templates: def.templates, jobs: def.jobs });
   if (!out.size) out.add('en');
   return [...out].sort((a, b) => (a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b)));
 }
@@ -364,6 +366,7 @@ export function pluginManifest(def: PluginDefinition, o: { screenshots?: Record<
       ...(o.shots?.[w.id]?.length ? { screenshots: o.shots[w.id] } : {}),
       animated: !!w.animation,
       urgent: !!w.urgent,
+      ...(w.resources ? { resources: w.resources } : {}),
     })),
     sources: (def.sources ?? []).map((s) => ({
       type: `${def.id}/${s.id}`,
