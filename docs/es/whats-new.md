@@ -12,6 +12,18 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.25: pantallas a salvo de los ordenadores cuánticos de mañana
+
+- **Lo que mandas a tus pantallas ESP32 y de navegador queda en privado**
+  incluso frente a un futuro ordenador cuántico: el emparejamiento y cada
+  sesión añaden ML-KEM-768. Una pantalla ESP32 necesita el firmware 0.1.6:
+  **Actualizar el firmware a 0.1.6** en su tarjeta. Después pulsa BOOT en la
+  pantalla y **Volver a emparejar**, para que su clave también lo sea. Las
+  pantallas de navegador abiertas se recargan solas.
+- **El protocolo antiguo de las pantallas Wi-Fi desaparece en la primera
+  versión después del 3 de febrero de 2027**: hasta entonces el registro de
+  Kiosko nombra cada pantalla con un firmware anterior.
+
 ## 0.2.24: widgets que responden al toque, alertas que se van y siete plugins nuevos
 
 - **Toca un widget**: en un móvil o una tableta, la Lista de Kiosko pasa de

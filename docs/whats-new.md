@@ -10,6 +10,17 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.25: screens safe from tomorrow's quantum computers
+
+- **What goes to your ESP32 and browser screens stays private** even from a
+  future quantum computer: pairing and every session add ML-KEM-768. An ESP32
+  screen needs firmware 0.1.6: **Update firmware to 0.1.6** on its card.
+  Then press BOOT on the screen and **Pair again**, so that its key is
+  quantum-safe too. Open browser screens reload themselves.
+- **The old protocol of Wi-Fi screens goes in the first release after
+  3 February 2027**: until then Kiosko's log names each screen on older
+  firmware.
+
 ## 0.2.24: widgets that answer a tap, alerts that go, seven new plugins
 
 - **Tap a widget**: on a phone or tablet, Kiosko's List turns its page and

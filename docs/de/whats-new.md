@@ -13,6 +13,19 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.25: Bildschirme, sicher vor den Quantencomputern von morgen
+
+- **Was an deine ESP32- und Browser-Bildschirme geht, bleibt privat**, auch
+  vor einem künftigen Quantencomputer: Kopplung und jede Sitzung nutzen
+  zusätzlich ML-KEM-768. Ein ESP32-Bildschirm braucht Firmware 0.1.6:
+  **Firmware auf 0.1.6 aktualisieren** auf seiner Karte. Danach BOOT am
+  Bildschirm drücken und **Neu koppeln**, damit auch sein Schlüssel
+  quantensicher ist.
+  Offene Browser-Bildschirme laden sich selbst neu.
+- **Das alte Protokoll der WLAN-Bildschirme entfällt in der ersten Version
+  nach dem 3. Februar 2027**: Bis dahin nennt Kioskos Protokoll jeden
+  Bildschirm mit älterer Firmware.
+
 ## 0.2.24: Widgets, die auf Tippen antworten, Alarme, die gehen, sieben neue Plugins
 
 - **Ein Widget antippen**: Auf einem Handy oder Tablet blättert Kioskos
