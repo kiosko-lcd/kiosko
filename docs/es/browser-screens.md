@@ -22,6 +22,9 @@ Lo que tienes:
   escuchando solo en este ordenador.
 - **HTTPS donde no pueda viajar nada sin cifrar**: con un certificado que crea
   Kiosko, o con el de tu organización. Mira [HTTPS](#https-páginas-cifradas).
+- **Sonido**, si lo activas: un aviso sonoro y una frase corta leída en voz
+  alta, para las llamadas de una sala de espera o una alerta. Mira
+  [Sonido](#sonido).
 
 ## Encender las pantallas por la red
 
@@ -125,6 +128,46 @@ probarlo sin tableta.
 
 Solo un navegador emparejado puede tocar: los toques viajan cifrados, en la
 misma sesión que la imagen.
+
+## Sonido
+
+Una pantalla de navegador puede sonar: un aviso corto y, si se pide, una
+frase leída en voz alta con la voz del propio navegador, en el idioma de
+Kiosko. Es lo que necesita una sala de espera: la llamada suena y la tele
+dice «Turno A 42, consulta 3».
+
+- **Se activa por pantalla**: su tarjeta → **Sonido: avisos sonoros y
+  llamadas habladas**, y su **Volumen**. **Probar el sonido** toca un aviso
+  y «Prueba de sonido» en ella al momento, esté activado o no.
+- **Qué suena**: una alerta con `sound` cuando toma la pantalla (`chime`, o
+  `speak` para leer también su título); y un widget que lo pida: las
+  llamadas de la [sala de espera](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room)
+  (para plugins: [plugins.md](../plugins.md#sound)). Cada cosa suena una vez
+  por pantalla, y nada de hace más de un minuto: un reinicio, o una pantalla
+  que vuelve, no repite llamadas viejas.
+- **Horas de silencio**: las de la pantalla (**Alertas a pantalla
+  completa**) la callan también, salvo una alerta crítica. Una pantalla
+  apagada no suena.
+- **El primer toque**: un navegador no suena hasta que alguien ha tocado la
+  página (su regla de reproducción automática). Una pantalla con un sonido
+  esperando muestra **Toca para activar el sonido**; un toque y suena (el
+  último, si llegó hace menos de medio minuto). Tócala una vez al montarla, y
+  después de recargarla. El menú de la página (mantén pulsado) tiene también
+  **Activar el sonido**, que toca un aviso para comprobarlo. Un navegador de
+  quiosco con la reproducción automática permitida (Chrome con
+  `--autoplay-policy=no-user-gesture-required`, *Autoplay videos* en Fully
+  Kiosk) no necesita el toque.
+- **La voz** es la del dispositivo: su voz de texto a voz para ese idioma
+  (Android: Ajustes → Sistema → Idiomas → Salida de texto a voz). Si no hay,
+  el navegador usa otra o no dice nada; el aviso suena igual.
+- **Los avisos** los hace la página (sin archivos de sonido): `ding`,
+  `dingdong` (las llamadas, por defecto) y `soft`. Alertas: `soft` para
+  información, `dingdong` para un aviso, `ding` para una crítica.
+- **Nunca nombres**: lo que se lee en voz alta son turnos y destinos; la
+  sala de espera nunca dice un nombre, y un plugin tampoco debe.
+- Los paneles USB y las pantallas Wi-Fi (ESP32) no tienen altavoz: lo
+  ignoran. Una página abierta antes de Kiosko 0.2.25 no suena: recárgala (la
+  tarjeta de la pantalla lo dice).
 
 ## Tamaño y orientación
 
@@ -332,7 +375,9 @@ Para una red donde no pueda viajar nada sin cifrar:
 - **Las pantallas Wi-Fi** (ESP32) cifran cada mensaje tras emparejarse
   (ChaCha20-Poly1305, mira [remote-screens.md](remote-screens.md)).
 - **Los pushes** de scripts van al puerto del editor: en este ordenador, o
-  por un túnel SSH ([rest-webhook.md](rest-webhook.md)).
+  por un túnel SSH. Con **Push desde la red** activado, otros ordenadores
+  los mandan a este servidor, por su HTTPS
+  ([rest-webhook.md](rest-webhook.md#desde-otro-ordenador)).
 - **Home Assistant** por MQTT: da un broker `mqtts://`
   ([homeassistant.md](../homeassistant.md)).
 - **Los plugins** traen sus datos de las direcciones que se les dan (la
@@ -544,7 +589,14 @@ Lo que expone el servidor de pantallas por la red, a cualquiera de tu red:
 - un WebSocket donde un navegador demuestra que tiene una clave de
   emparejamiento o espera a ser emparejado mostrando un código;
 - con el [certificado propio de Kiosko](#el-certificado-propio-de-kiosko), el
-  certificado de su autoridad (`/ca.crt`), que no contiene ningún secreto.
+  certificado de su autoridad (`/ca.crt`), que no contiene ningún secreto;
+- solo con **Push desde la red** activado (apagado por defecto): `POST` (o
+  `PUT`) `/api/push/<nombre>`, cada uno con el token de su nombre y los
+  mismos límites que en el puerto del editor, y la página de recepción
+  (`/call/`), que tampoco contiene ningún secreto
+  ([rest-webhook.md](rest-webhook.md#desde-otro-ordenador)). Leer u olvidar
+  un push sigue en el puerto del editor; una dirección que manda diez tokens
+  equivocados en un minuto espera al resto del minuto.
 
 Todo lo demás responde 404. Es un servidor aparte, no el del editor con menos
 permisos: no tiene ninguna ruta al editor, a su API, a la configuración, a los
@@ -612,6 +664,12 @@ De qué no protege:
   dispositivo ([El certificado propio de Kiosko](#el-certificado-propio-de-kiosko)),
   o comprueba que tu certificado cubre la dirección que abres (la tarjeta
   muestra las que no cubre, y los navegadores que lo rechazaron).
+- **No suena**: ¿está el **Sonido** de la pantalla activado, y fuera de sus
+  horas de silencio? Toca la pantalla una vez (**Toca para activar el
+  sonido**). **Probar el sonido** en su tarjeta: «ninguna página que
+  reproduzca sonido» es una página antigua, recárgala. Si sigue callada: el
+  volumen multimedia del dispositivo, y una voz de texto a voz para el
+  idioma.
 
 Los mensajes están en
 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts):
@@ -621,4 +679,6 @@ recibe los fotogramas por partes, cada una mostrada en su momento según un
 reloj compartido con Kiosko
 ([Frames in parts](../remote-screen.md#frames-in-parts)): a la tableta solo le
 llega lo que cambia (un reloj que avanza son unos pocos KB, no la imagen
-entera), y al recargar vuelve a ver la imagen al instante.
+entera), y al recargar vuelve a ver la imagen al instante. Un visor que
+reproduce sonido dice `sound: 1` en su INFO y recibe CUE `{chime, say,
+lang, vol}`, sellado como lo demás; los visores anteriores nunca lo reciben.

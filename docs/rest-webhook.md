@@ -167,11 +167,29 @@ The latest payload of each name, and a short history of them for the curve
 (up to 240 or 64 KB), are kept in memory and in `push.json` next to the
 config file, so a restart doesn't blank a tile that changes once a day.
 
-### Only on this computer
+### From another computer
 
 Kiosko's editor and API listen on `127.0.0.1:7420`, this computer only, and
 pushes come in the same way. To push from somewhere else:
 
+- **Pushes from the network**: in **Screens → Network screens (browsers)**,
+  turn on **Pushes from the network**. The network-screens server (port
+  7429, [browser-screens.md](browser-screens.md)) then also takes `POST`
+  (or `PUT`) `/api/push/<name>` from other computers, with the same tokens,
+  limits and size, and nothing else of the API: reading (`GET`) or
+  forgetting (`DELETE`) a push, and everything else, stay on this computer.
+  Turn its [HTTPS](browser-screens.md#https-encrypted-pages) on first: the
+  token goes with every push, and over plain http anyone on the network
+  could read it. The card shows the address and a `curl`:
+
+  ```sh
+  curl -X POST --cacert kiosko-ca.crt -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
+    -d '{"id": "A-042", "to": "Room 3"}' https://192.168.1.10:7429/api/push/waiting-room
+  ```
+
+  (`--cacert` with Kiosko's own certificate: download its authority from
+  the same card.) An address that sends ten wrong tokens in a minute gets
+  `429` for the rest of it.
 - **Run the script here**, where Kiosko runs (cron, a systemd timer, a git
   hook, a self-hosted CI runner).
 - **Or bring the port over a tunnel**, from the other machine:
@@ -179,8 +197,32 @@ pushes come in the same way. To push from somewhere else:
   `http://127.0.0.1:7420/…` there.
 - Or a small script here that fetches what it needs and pushes it.
 
-Don't open the port to your network (`server.host: 0.0.0.0`) for this: the
-whole editor would be open too.
+Don't open the editor's port to your network (`server.host: 0.0.0.0`) for
+this: the whole editor would be open too.
+
+### Reception page
+
+`/call/` is a small page to call the next ticket of a waiting room (the
+[waiting-room plugin](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room))
+without writing a script: on this computer at `http://127.0.0.1:7420/call/`
+and, with **Pushes from the network** on, from any computer at
+`https://<kiosko>:7429/call/`. **Settings → Push** and the network screens'
+card link to it.
+
+- **Setup**, once: the push name (`waiting-room` by default), its token,
+  the queue if the board shows several, the ticket letter and the
+  destination ("Room 3").
+- **Call next** sends `{"id": "A-042", "to": "Room 3", "action": "call"}`
+  and counts on (the next ticket can be typed over); **Call again** sends
+  `recall`; **Cancel the call**, `cancel`.
+- The token stays in that browser: for the session, or on that computer if
+  you tick **Remember the token**. The page has no field for names: only
+  tickets and destinations, which the whole room sees and hears.
+- In the browser's language (English, Spanish, German, Chinese), usable
+  with the keyboard and a screen reader.
+
+With the screen's [sound](browser-screens.md#sound) on, each call chimes
+and is read aloud on the browser screens that show the board.
 
 ### Why pushes don't need `X-Kiosko: 1`
 
