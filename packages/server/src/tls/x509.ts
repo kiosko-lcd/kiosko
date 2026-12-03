@@ -165,10 +165,33 @@ const SIG_ALG = seq(oid(OID.ecdsaSha256));
 const ext = (id: string, critical: boolean, value: Buffer) => seq(oid(id), ...(critical ? [bool(true)] : []), octets(value));
 const name = (cn: string) => seq(set(seq(oid(OID.o), utf8('Kiosko'))), set(seq(oid(OID.cn), utf8(cn))));
 
-/** The key identifier of a public key: SHA-1 of its point (RFC 5280 4.2.1.2, method 1). */
+/**
+ * The key identifier of a public key: the leftmost 160 bits of SHA-256 of its point (RFC 7093 2,
+ * method 1). Kiosko 0.2.24 and earlier used SHA-1 (RFC 5280 4.2.1.2); either is only a name for the
+ * key, and an authority made then keeps its own (subjectKeyIdOf).
+ */
 function keyId(pub: KeyObject): Buffer {
   const j = pub.export({ format: 'jwk' });
-  return createHash('sha1').update(Buffer.concat([Buffer.from([4]), Buffer.from(j.x!, 'base64url'), Buffer.from(j.y!, 'base64url')])).digest();
+  return createHash('sha256').update(Buffer.concat([Buffer.from([4]), Buffer.from(j.x!, 'base64url'), Buffer.from(j.y!, 'base64url')])).digest().subarray(0, 20);
+}
+
+/** A certificate's subject key identifier, or null when it has none. */
+export function subjectKeyIdOf(der: Buffer): Buffer | null {
+  const want = oid(OID.subjectKeyId);
+  // Certificate → TBSCertificate → its [3] extensions → the SEQUENCE of them.
+  const exts = childrenOf(childrenOf(der)[0]!).find((c) => c[0] === 0xa3);
+  if (!exts) return null;
+  for (const e of childrenOf(childrenOf(exts)[0]!)) {
+    const parts = childrenOf(e);
+    if (!parts[0]!.equals(want)) continue;
+    // extnValue: an OCTET STRING holding the KeyIdentifier, itself an OCTET STRING.
+    const inner = parts.at(-1)!;
+    const { start, end } = readTlv(inner, 0);
+    const id = inner.subarray(start, end);
+    const v = readTlv(id, 0);
+    return id[0] === 0x04 ? Buffer.from(id.subarray(v.start, v.end)) : null;
+  }
+  return null;
 }
 
 const pem = (label: string, der: Buffer) => `-----BEGIN ${label}-----\n${der.toString('base64').replace(/.{1,64}/g, '$&\n')}-----END ${label}-----\n`;
@@ -268,7 +291,8 @@ export function makeServerCert(authority: Issued, o: ServerCertOptions): Issued 
   if (!general.length) throw new Error('a certificate needs at least one name or address');
   return issue({
     subject: o.name ?? 'Kiosko network screens',
-    issuer: { name: caSubject, key: caKey, id: keyId(createPublicKey(caKey)) },
+    // Its own identifier, as written in it: one made by an older Kiosko named its key another way.
+    issuer: { name: caSubject, key: caKey, id: subjectKeyIdOf(caDer) ?? keyId(createPublicKey(caKey)) },
     days: o.days ?? 397,
     now: o.now ?? new Date(),
     extensions: [

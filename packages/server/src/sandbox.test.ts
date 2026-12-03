@@ -66,7 +66,7 @@ function snapshot(dir: string): Map<string, string> {
     for (const name of readdirSync(d)) {
       const p = join(d, name);
       const s = statSync(p);
-      out.set(relative(dir, p).split('\\').join('/'), s.isDirectory() ? 'dir' : `${s.size}:${s.mtimeMs}:${createHash('sha1').update(readFileSync(p)).digest('hex')}`);
+      out.set(relative(dir, p).split('\\').join('/'), s.isDirectory() ? 'dir' : `${s.size}:${s.mtimeMs}:${createHash('sha256').update(readFileSync(p)).digest('hex')}`);
       if (s.isDirectory()) walk(p);
     }
   };
