@@ -15,6 +15,88 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.24] - 2026-12-03
+
+### Added
+
+- **A tap reaches the widget under the finger** (touch, second step). A
+  widget can answer a tap on a browser screen: show another view of itself
+  (a small state that goes back after `viewMs`, a minute by default), fetch
+  its data again, or let the tap go on to the tile and the page as before.
+  What the finger touched is what is answered: the data and view of the
+  frame on the glass, and a tap on something that had just changed by
+  itself doesn't reach it (the same 0.7 s as before). Kiosko's **List**
+  pages through what doesn't fit, and **Image** brings the next picture of
+  its folder or fetches its address again. The editor's **Tap** says what
+  the widget did. It works for screens in their own threads and for
+  isolated plugins. For plugin authors: `tap`, `viewMs`, `tapActs` and
+  `ctx.view`, the `touch` capability, and `tapWidget` and `checkTaps` in
+  `@kiosko/sdk/testing`; see "Taps" in [Writing plugins](docs/plugins.md)
+  (#135).
+- **Rises and falls in your colours.** Settings has **Rises in**:
+  automatic, green or red. Automatic paints rises red in Chinese (as in
+  China and Taiwan) and green elsewhere; errors and warnings keep their
+  colours. Every theme has rise and fall colours of its own, separate from
+  the status ones, and the JSON widgets get **Rise** and **Fall** tones
+  that follow the setting. For plugin authors: `theme.colors.up` and
+  `down`, already swapped, and the `trend-colors` capability; a variation
+  is painted with them and an arrow or a sign, never with `ok`/`alert`
+  (#134).
+- **Alerts leave the panel by themselves.** In each screen's alert
+  settings, Info and Warning alerts leave the panel by themselves after 15
+  minutes by default, counted from when they first came; critical ones stay
+  until seen unless you set a time for them too. A closed alert
+  stays in the editor's list, not on the panel (#136).
+- **Browser screens over HTTPS**, for networks where nothing may travel in
+  the clear: Kiosko's own certificate, from a small authority of its own
+  fenced to this computer's names and local addresses, or your
+  organisation's (PEM or PKCS#12, read again when it is renewed). Off by
+  default; **Encryption (HTTPS)** on the editor's Network screens card. A
+  page left open on http follows the switch by itself. See "HTTPS" in
+  [browser-screens.md](docs/browser-screens.md) (#130).
+- **A TV as a screen**: "A TV with a Fire TV Stick or a Chromecast" in
+  [browser-screens.md](docs/browser-screens.md): which sticks work, Fully
+  Kiosk Browser on each, the screensaver, the TV's timers and burn-in
+  (#129).
+
+### Fixed
+
+- **Old alerts no longer come back as new.** Kiosko forgot that an alert
+  had been seen as soon as its plugin stopped returning it for a moment (a
+  Bluetooth door sensor heard every few minutes), and after a restart. Now
+  it remembers each alert for a day after it was last returned, also
+  across restarts, so a seen or closed alert stays so while it is the same
+  event (#136).
+
+### Plugin releases
+
+Seven new optional official plugins, offered in the store and the editor
+(#132, #133):
+
+- **3d-printer 0.1.0**: your 3D printer (Klipper with Moonraker, OctoPrint,
+  Bambu Lab in LAN mode): the model's picture, progress, time left, layer,
+  temperatures and the camera; alerts when a print fails or is done.
+- **photos 0.1.0**: a photo frame from a folder or Immich, fitted to the
+  tile's shape and the same on every screen; on this day, and a slideshow
+  interlude.
+- **streaming 0.1.0**: an on-air light and the stream's numbers from OBS,
+  Twitch and YouTube, never the chat's text; going live can bring up a
+  page of its own.
+- **transit 0.1.0**: your stop's next departures through Transitous, in
+  real time where the operator publishes it, and when to leave.
+- **finance 0.1.0**: currencies (ECB) and coins (CoinGecko) with no key,
+  stocks with a free key; a quote with the day's curve, a list, a ticker,
+  which exchanges are open and a portfolio kept on this machine.
+- **waiting-room 0.1.0**: a call display for waiting rooms, codes only,
+  by Kiosko's push API, MQTT or a queue system's JSON.
+- **uptime 0.1.1**: websites, ports and certificates checked from this
+  machine, or read from Uptime Kuma or Gatus.
+
+And:
+
+- **switchbot 0.2.1**: a door's alert holds while its sensor is heard late,
+  and says how old the reading is.
+
 ## [0.2.23] - 2026-12-02
 
 ### Added

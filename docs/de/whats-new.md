@@ -13,6 +13,24 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.24: Widgets, die auf Tippen antworten, Alarme, die gehen, sieben neue Plugins
+
+- **Ein Widget antippen**: Auf einem Handy oder Tablet blättert Kioskos
+  Liste um und das Bild zeigt das nächste; auch Plugins können auf ein
+  Tippen antworten. Ausprobieren mit **Tippen** im Livebild eines
+  Bildschirms im Editor.
+- **Alarme verschwinden von selbst** nach 15 Minuten vom Panel (Info- und
+  Warnungsalarme; kritische bleiben, bis du sie gesehen hast), und eine gesehene kommt nicht wieder, auch nicht nach einem
+  Neustart. Einstellbar in den Warnungs-Einstellungen jedes Bildschirms.
+- **Anstiege in Grün oder Rot**: Einstellungen → Anstiege in. Automatisch
+  heißt Rot auf Chinesisch und Grün sonst.
+- **Browser-Bildschirme über HTTPS**, mit Kioskos eigenem Zertifikat oder
+  deinem: „HTTPS“ in [Browser-Bildschirme](browser-screens.md). Dazu eine
+  Anleitung für einen Fernseher mit Fire TV Stick oder Chromecast.
+- **Sieben neue Plugins** unter **Plugins → Store**: 3D-Drucker,
+  Fotorahmen, Streaming (OBS, Twitch, YouTube), Nahverkehr, Märkte, ein
+  Aufrufsystem für Wartezimmer und die Erreichbarkeit deiner Dienste.
+
 ## 0.2.23: ein altes Handy, das man antippen kann
 
 - **Einen Browser-Bildschirm antippen**: Ein Tippen schließt die Warnung,

@@ -12,6 +12,25 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.24: widgets que responden al toque, alertas que se van y siete plugins nuevos
+
+- **Toca un widget**: en un móvil o una tableta, la Lista de Kiosko pasa de
+  página y la Imagen enseña la siguiente; los plugins también pueden
+  responder al toque. Pruébalo con **Tocar** en la imagen en vivo de una
+  pantalla, en el editor.
+- **Las alertas se quitan solas del panel** a los 15 minutos (las de Aviso
+  y Atención; las críticas siguen hasta que las veas), y una
+  que ya viste no vuelve, ni tras reiniciar. Se cambia en los ajustes de
+  alertas de cada pantalla.
+- **Las subidas en verde o en rojo**: Ajustes → Las subidas, en. En
+  automático, rojo en chino y verde en los demás idiomas.
+- **Pantallas de navegador por HTTPS**, con un certificado de Kiosko o el
+  tuyo: «HTTPS» en [pantallas de navegador](browser-screens.md). Y una guía
+  para una tele con un Fire TV Stick o un Chromecast.
+- **Siete plugins nuevos** en **Plugins → Tienda**: impresora 3D, marco de
+  fotos, directos (OBS, Twitch, YouTube), transporte público, mercados,
+  llamador para salas de espera y el estado de tus servicios.
+
 ## 0.2.23: un móvil viejo que se puede tocar
 
 - **Toca una pantalla de navegador**: un toque descarta el aviso, despierta
