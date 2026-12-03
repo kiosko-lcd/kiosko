@@ -467,6 +467,7 @@ export const zhHant: Dictionary = {
   'iso.filesOwn': '只讀取自己的資料夾',
   'iso.filesMore': '讀取自己的資料夾，以及另外 {n} 個已宣告的位置',
   'iso.running': '執行中 · {mb} MB',
+  'iso.runningCap': '執行中 · {mb} / {cap} MB',
   'res.memory': '記憶體',
   'res.memoryValue': '約 {mb} MB',
   'res.cpu.low': '處理器負擔輕',

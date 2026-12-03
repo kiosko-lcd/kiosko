@@ -467,6 +467,7 @@ export const de: Dictionary = {
   'iso.filesOwn': 'Liest nur seine eigenen Ordner',
   'iso.filesMore': 'Liest seine eigenen Ordner und {n} weitere, die es angibt',
   'iso.running': 'läuft · {mb} MB',
+  'iso.runningCap': 'läuft · {mb} von {cap} MB',
   'res.memory': 'Speicher',
   'res.memoryValue': 'etwa {mb} MB',
   'res.cpu.low': 'Schont den Prozessor',

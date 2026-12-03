@@ -467,6 +467,7 @@ export const zhHans: Dictionary = {
   'iso.filesOwn': '只读取自己的文件夹',
   'iso.filesMore': '读取自己的文件夹，以及另外 {n} 个已声明的位置',
   'iso.running': '运行中 · {mb} MB',
+  'iso.runningCap': '运行中 · {mb} / {cap} MB',
   'res.memory': '内存',
   'res.memoryValue': '约 {mb} MB',
   'res.cpu.low': '处理器负担轻',

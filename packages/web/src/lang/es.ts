@@ -467,6 +467,7 @@ export const es: Dictionary = {
   'iso.filesOwn': 'Solo lee sus carpetas',
   'iso.filesMore': 'Lee sus carpetas y {n} más que declara',
   'iso.running': 'en marcha · {mb} MB',
+  'iso.runningCap': 'en marcha · {mb} de {cap} MB',
   'res.memory': 'Memoria',
   'res.memoryValue': 'unos {mb} MB',
   'res.cpu.low': 'Poco procesador',

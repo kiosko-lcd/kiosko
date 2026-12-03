@@ -165,7 +165,7 @@ function Isolation({ p }: { p: PluginInfo }) {
         extra.length ? t('iso.filesMore', { n: extra.length }) : tr('iso.filesOwn'),
       ]
     : [];
-  const state = !iso ? '' : iso.state === 'running' ? t('iso.running', { mb: Math.round(iso.rss / 1048576) }) : iso.state === 'failed' ? t('iso.failed', { why: iso.lastError ?? '' }) : iso.state === 'restarting' ? tr('iso.restarting') : tr('iso.starting');
+  const state = !iso ? '' : iso.state === 'running' ? (iso.capMb ? t('iso.runningCap', { mb: Math.round(iso.rss / 1048576), cap: iso.capMb }) : t('iso.running', { mb: Math.round(iso.rss / 1048576) })) : iso.state === 'failed' ? t('iso.failed', { why: iso.lastError ?? '' }) : iso.state === 'restarting' ? tr('iso.restarting') : tr('iso.starting');
   return (
     <div class={`iso-line ${on ? 'on' : ''}`}>
       <div class="iso-head">

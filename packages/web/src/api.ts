@@ -127,6 +127,8 @@ export interface PluginIsolation {
   lastError: string | null;
   grant: { read: string[]; write: string[]; declared?: string[]; exec: boolean; network: 'fenced' | 'open' | 'unfenced'; native: boolean } | null;
   since: number | null;
+  /** Its memory cap, in MB (from what it declares; missing from older servers). */
+  capMb?: number;
 }
 
 /** What a plugin or widget declares it costs to run (`resources`), its note in the editor's language. */

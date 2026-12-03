@@ -27,6 +27,9 @@ export function defaultProcessEntry(): URL {
   return ['./process-main.js', './process-main.ts'].map((f) => new URL(f, import.meta.url)).find((u) => existsSync(u)) ?? new URL('./process-main.ts', import.meta.url);
 }
 
+/** The memory cap of a plugin that declares none, in MB: what the process holds idle (Node, the canvas, the SDK: 140 to 200 MB) and some room. */
+export const DEFAULT_MEMORY_MB = 256;
+
 export interface HostOptions {
   id: string;
   /** The plugin's folder and its entry file. */
@@ -39,7 +42,7 @@ export interface HostOptions {
   cfg: ContextConfig;
   /** The process' entry (see `defaultProcessEntry`). */
   processEntry?: URL;
-  /** The cap of its memory, in MB (V8's heap gets three quarters). Default 256. */
+  /** The cap of its memory, in MB (V8's heap gets three quarters). Default 256; `createIsolator` sets it from what the plugin declares (`isolationMemoryMb`). */
   memoryMb?: number;
   /** The environment to pick its variables from. Default: Kiosko's. */
   env?: NodeJS.ProcessEnv;
@@ -65,6 +68,8 @@ export interface IsolationStatus {
   grant: IsolationGrant | null;
   /** When its current process started (epoch ms). */
   since: number | null;
+  /** Its memory cap, in MB. */
+  capMb: number;
 }
 
 /** System variables every process may see: where home is, the search path, the language, the temp folder. */
@@ -139,7 +144,7 @@ export class IsolatedPlugin implements Caller {
   private emits = new Map<number, (ref: number, value: unknown) => void>();
   /** Watches to set up again when the process is started again. */
   private watches = new Map<number, Calls['watch']['args']>();
-  private st: IsolationStatus = { state: 'starting', pid: null, rss: 0, heap: 0, restarts: 0, lastError: null, grant: null, since: null };
+  private st: IsolationStatus = { state: 'starting', pid: null, rss: 0, heap: 0, restarts: 0, lastError: null, grant: null, since: null, capMb: DEFAULT_MEMORY_MB };
   private failures = 0;
   private timer: NodeJS.Timeout | null = null;
   private ready: Promise<PluginDescriptor> | null = null;
@@ -151,6 +156,16 @@ export class IsolatedPlugin implements Caller {
     this.o = o;
     this.id = o.id;
     this.permissions = o.permissions;
+    this.st.capMb = o.memoryMb ?? DEFAULT_MEMORY_MB;
+  }
+
+  /**
+   * A new memory cap (its definition declares more than its manifest said):
+   * the resident size is checked against it from now on; V8's heap gets its
+   * share the next time its process starts.
+   */
+  setMemoryMb(mb: number): void {
+    this.st.capMb = mb;
   }
 
   status(): IsolationStatus {
@@ -187,7 +202,7 @@ export class IsolatedPlugin implements Caller {
       }
     }
     const { args, grant } = permissionArgs(this.permissions, { plugin: this.o.folder, ...this.o.dirs }, this.o.support, this.o.home ? { home: this.o.home } : {});
-    const heapMb = Math.max(32, Math.round((this.o.memoryMb ?? 256) * 0.75));
+    const heapMb = Math.max(32, Math.round(this.st.capMb * 0.75));
     const entry = this.o.processEntry ?? defaultProcessEntry();
     const execArgv = [...inheritedFlags(), ...args, `--max-old-space-size=${heapMb}`, '--disable-warning=SecurityWarning', '--disable-warning=ExperimentalWarning'];
     const child = fork(entry, [], { execArgv, serialization: 'advanced', stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: environmentFor(this.permissions, this.o.env ?? process.env) });
@@ -200,10 +215,9 @@ export class IsolatedPlugin implements Caller {
     child.stdout?.on('data', lines);
     child.stderr?.on('data', lines);
     // Over its cap, whoever measured it (it, in its reports; Kiosko, from outside): stopped, and started again.
-    const cap = (this.o.memoryMb ?? 256) * 1024 * 1024;
     const overCap = (rss: number) => {
-      if (rss <= cap || child !== this.child || child.exitCode !== null || child.signalCode !== null) return;
-      this.st.lastError = `it used ${Math.round(rss / 1048576)} MB, over its cap of ${this.o.memoryMb ?? 256} MB`;
+      if (rss <= this.st.capMb * 1048576 || child !== this.child || child.exitCode !== null || child.signalCode !== null) return;
+      this.st.lastError = `it used ${Math.round(rss / 1048576)} MB, over its cap of ${this.st.capMb} MB`;
       this.log(`stopped: ${this.st.lastError}`);
       child.kill('SIGKILL');
     };

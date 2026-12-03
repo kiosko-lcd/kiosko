@@ -465,6 +465,7 @@ export const en = {
   'iso.filesOwn': 'Reads only its own folders',
   'iso.filesMore': 'Reads its own folders and {n} more it declares',
   'iso.running': 'running · {mb} MB',
+  'iso.runningCap': 'running · {mb} of {cap} MB',
   'res.memory': 'Memory',
   'res.memoryValue': 'about {mb} MB',
   'res.cpu.low': 'Light on the processor',

@@ -12,9 +12,16 @@
  * once, outside any paint (a few ms).
  *
  * One worker, started the first time it is needed, unref'd (it never keeps
- * Kiosko alive), started again if it dies. Without worker threads (or if
- * the worker can't start) it falls back to a plain `loadImage`.
+ * Kiosko alive), started again if it dies. Where there are no worker
+ * threads (an isolated plugin's process: Node's permission model refuses
+ * them) the same is done in this thread: the paint of that process waits,
+ * Kiosko's doesn't, and the image kept is the small one all the same (a
+ * plain `loadImage` would keep the full-size one: 48 MB for a 12-megapixel
+ * photo). There, the full-size one is collected right after
+ * (`collectAfterShrinking`): left to V8, two or three of them are held at
+ * once, 110 MB more at the peaks of a photo frame instead of 17.
  */
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { Worker } from 'node:worker_threads';
 import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
@@ -32,35 +39,53 @@ export function scaledSize(w: number, h: number, size: ScaleSize): { width: numb
   return { width: Math.max(1, Math.round(w * s)), height: Math.max(1, Math.round(h * s)) };
 }
 
+type CanvasLib = { createCanvas: typeof createCanvas; loadImage: typeof loadImage; scaledSize: typeof scaledSize };
+
+/**
+ * An image's bytes, shrunk for `size`: re-encoded (JPEG, or PNG when they
+ * were PNG, for its transparency), or `same` when it is small enough already.
+ * Runs in the worker (by its source, so it names nothing but `lib`) and,
+ * without one, here.
+ */
+export async function shrink(src: Buffer, size: ScaleSize, lib: CanvasLib): Promise<{ same: true } | { same?: false; bytes: Buffer }> {
+  const img = await lib.loadImage(src);
+  const to = lib.scaledSize(img.width, img.height, size);
+  if (to.width >= img.width && to.height >= img.height) return { same: true };
+  const c = lib.createCanvas(to.width, to.height);
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, to.width, to.height);
+  const png = src[0] === 0x89 && src[1] === 0x50;
+  return { bytes: png ? await c.encode('png') : await c.encode('jpeg', 90) };
+}
+
 // The worker: CommonJS by eval, with the canvas library resolved from here.
 const WORKER = `
 const { parentPort, workerData } = require('node:worker_threads');
 const { readFile } = require('node:fs/promises');
 const { createCanvas, loadImage } = require(workerData.canvas);
 const scaledSize = ${scaledSize.toString()};
+const shrink = ${shrink.toString()};
 parentPort.on('message', async (job) => {
   try {
     const src = typeof job.src === 'string' ? await readFile(job.src) : Buffer.from(job.src);
-    const img = await loadImage(src);
-    const to = scaledSize(img.width, img.height, job.size);
-    if (to.width >= img.width && to.height >= img.height) {
-      // Already small enough: the bytes as they are.
-      parentPort.postMessage({ id: job.id, ok: true, same: true });
-      return;
-    }
-    const c = createCanvas(to.width, to.height);
-    const g = c.getContext('2d');
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(img, 0, 0, to.width, to.height);
-    const png = src[0] === 0x89 && src[1] === 0x50;
-    const out = png ? await c.encode('png') : await c.encode('jpeg', 90);
-    const ab = out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+    const r = await shrink(src, job.size, { createCanvas, loadImage, scaledSize });
+    // Already small enough: the bytes as they are.
+    if (r.same) return parentPort.postMessage({ id: job.id, ok: true, same: true });
+    const ab = r.bytes.buffer.slice(r.bytes.byteOffset, r.bytes.byteOffset + r.bytes.byteLength);
     parentPort.postMessage({ id: job.id, ok: true, bytes: ab }, [ab]);
   } catch (err) {
     parentPort.postMessage({ id: job.id, ok: false, error: err && err.message ? err.message : String(err) });
   }
 });
 `;
+
+let collect: (() => void) | undefined;
+
+/** In a process whose JavaScript thread is its own (an isolated plugin's): run the collector after shrinking an image here. */
+export function collectAfterShrinking(gc: (() => void) | undefined): void {
+  collect = gc;
+}
 
 type Pending = { resolve: (r: { same?: boolean; bytes?: ArrayBuffer }) => void; reject: (e: Error) => void };
 
@@ -98,7 +123,7 @@ function startWorker(): Worker | null {
     worker = w;
     return w;
   } catch {
-    // No worker threads here: plain loadImage from now on.
+    // No worker threads here: shrunk in this thread from now on.
     broken = true;
     return null;
   }
@@ -115,7 +140,13 @@ function warm(img: Image): Image {
 export async function loadImageScaled(src: string | Buffer | Uint8Array, size: ScaleSize): Promise<Image> {
   if (!(size.width > 0) || !(size.height > 0)) throw new Error('loadImageScaled: width and height must be over 0');
   const w = startWorker();
-  if (!w) return warm(await loadImage(src));
+  if (!w) {
+    const bytes = typeof src === 'string' ? await readFile(src) : Buffer.from(src.buffer, src.byteOffset, src.byteLength);
+    const r = await shrink(bytes, size, { createCanvas, loadImage, scaledSize });
+    // The full-size image is no one's now: gone at once, not two or three images later.
+    if (!r.same) collect?.();
+    return warm(await loadImage(r.same ? bytes : r.bytes));
+  }
   const id = nextId++;
   const job = typeof src === 'string' ? src : src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength);
   const r = await new Promise<{ same?: boolean; bytes?: ArrayBuffer }>((resolve, reject) => {
