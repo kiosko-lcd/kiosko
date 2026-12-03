@@ -10,6 +10,24 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.24: widgets that answer a tap, alerts that go, seven new plugins
+
+- **Tap a widget**: on a phone or tablet, Kiosko's List turns its page and
+  Image shows the next picture; plugins can answer a tap too. Try it with
+  **Tap** on a screen's live picture in the editor.
+- **Alerts leave the panel by themselves** after 15 minutes (Info and
+  Warning ones; critical ones stay until you see them), and one you have
+  seen doesn't come back, not even after a restart. Change it in each
+  screen's alert settings.
+- **Rises in green or red**: Settings → Rises in. Automatic paints rises red
+  in Chinese and green elsewhere.
+- **Browser screens over HTTPS**, with Kiosko's own certificate or yours:
+  "HTTPS" in [browser screens](browser-screens.md). And a guide for a TV
+  with a Fire TV Stick or a Chromecast.
+- **Seven new plugins** in **Plugins → Store**: a 3D printer, a photo
+  frame, streaming (OBS, Twitch, YouTube), public transport, markets, a
+  waiting room call display and your services' uptime.
+
 ## 0.2.23: an old phone that you can tap
 
 - **Tap a browser screen**: a tap dismisses the alert, wakes a sleeping
