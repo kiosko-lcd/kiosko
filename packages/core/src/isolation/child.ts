@@ -264,7 +264,7 @@ export async function runPluginProcess(): Promise<void> {
     },
     state(a) {
       const w = widget(a.type);
-      const st = { options: a.options, data: take(a.data), sources: takeAll(a.sources), now: a.now, working: a.working, workday: a.workday, ...(a.location ? { location: a.location } : {}) };
+      const st = { options: a.options, data: take(a.data), sources: takeAll(a.sources), now: a.now, working: a.working, workday: a.workday, ...(a.location ? { location: a.location } : {}), ...(a.view !== undefined ? { view: a.view } : {}) };
       const out: Calls['state']['result'] = {};
       const errors: Record<string, string> = {};
       for (const k of ['visible', 'empty', 'urgent', 'idle'] as const) {
@@ -326,6 +326,8 @@ export async function runPluginProcess(): Promise<void> {
         kit,
         canvas: CANVAS,
         preview: a.preview,
+        ...(a.view !== undefined ? { view: a.view } : {}),
+        ...(a.touch ? { touch: true } : {}),
       };
       const t0 = performance.now();
       try {
@@ -333,6 +335,32 @@ export async function runPluginProcess(): Promise<void> {
         return picture(c, performance.now() - t0);
       } catch (err) {
         return picture(c, performance.now() - t0, errorText(err));
+      }
+    },
+    async tap(a, id) {
+      const w = widget(a.type);
+      if (!w.tap) return { pass: true };
+      const ac = new AbortController();
+      controllers.set(id, ac);
+      try {
+        const answer = await w.tap({
+          ...base(a.now, a.cfg),
+          options: a.options,
+          data: take(a.data),
+          sources: takeAll(a.sources),
+          now: a.now,
+          working: a.working,
+          workday: a.workday,
+          ...(a.location ? { location: a.location } : {}),
+          ...(a.view !== undefined ? { view: a.view } : {}),
+          event: a.event,
+          box: { x: 0, y: 0, w: a.box.w, h: a.box.h },
+          signal: ac.signal,
+          canvas: CANVAS,
+        });
+        return (answer && typeof answer === 'object' ? plain(answer) : {}) as Calls['tap']['result'];
+      } finally {
+        controllers.delete(id);
       }
     },
     async prepare(a) {
@@ -397,7 +425,7 @@ export async function runPluginProcess(): Promise<void> {
       widgets: widgets.map((w) => ({
         // Options are data (fields of the SDK's schema): copied as they are.
         plain: plain(w) as Record<string, unknown>,
-        hooks: { fetch: !!w.fetch, intervalOf: !!w.intervalOf, redraw: typeof w.redraw === 'function', visible: !!w.visible, urgent: !!w.urgent, alerts: !!w.alerts, empty: !!w.empty, idle: !!w.idle, demo: !!w.demo, animation: !!w.animation },
+        hooks: { fetch: !!w.fetch, intervalOf: !!w.intervalOf, redraw: typeof w.redraw === 'function', visible: !!w.visible, urgent: !!w.urgent, alerts: !!w.alerts, empty: !!w.empty, idle: !!w.idle, demo: !!w.demo, animation: !!w.animation, tap: typeof w.tap === 'function' },
         ...(w.redraw !== undefined && typeof w.redraw !== 'function' ? { redraw: w.redraw } : {}),
         ...(w.demo ? { demo: demoOf(() => w.demo!({ options: defaults(w.options) as never, now: Date.now(), locale: cfg.locale })) } : {}),
       })),

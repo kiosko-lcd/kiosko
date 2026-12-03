@@ -1561,7 +1561,7 @@ Lo que cambia en el camino:
     aislamiento impide, la auditoría lo avisa antes de instalar.
 71. **Pantallas táctiles: un toque.** Estudio y diseño en
     [estudio-tactil.md](estudio-tactil.md) (2026-12-01). *Hechas T0 y T1*
-    (2026-12-02, `feat/touch-tap`):
+    (2026-12-02, `feat/touch-tap`) *y T2* (2026-12-03, `feat/touch-widgets`):
     - `runtime.tap` con el orden de §3.1 (alerta, despertar, interludio,
       pila, página), la ventana de cambio de 0,7 s que recupera lo de antes,
       el antirrebote, la crítica con dos toques y la vuelta sola a los
@@ -1574,8 +1574,15 @@ Lo que cambia en el camino:
       detectado en la página, sus coordenadas sin el ajuste, el anillo y
       `touch-action: none`. Las ESP32 ya aceptan `INPUT` (sin firmware que
       lo mande).
-    - Falta: widgets que responden (T2), firmware (T3), dispositivos de
-      plugins (T4).
+    - T2: el widget bajo el dedo responde (`tap`, `viewMs`, `tapActs`,
+      `ctx.view`, `ctx.touch`, capacidad `touch`): otra vista, datos nuevos
+      o pasar el toque a la tesela; los que actúan, solo con `touch.mode:
+      all` y nunca sobre lo que acaba de cambiar solo. En hilos y aislados;
+      `tapWidget` y `checkTaps` en `@kiosko/sdk/testing` y en `kiosko
+      plugins check`; «Tocar» del editor dice qué respondió. Lista e Imagen
+      de Kiosko, los primeros.
+    - Falta: la tienda y los plugins oficiales (T2), firmware (T3),
+      dispositivos de plugins (T4).
     - *Qué*: una pantalla táctil manda «me han tocado aquí» y Kiosko
       descarta la alerta, despierta la pantalla, corta el interludio, deja
       responder al widget tocado o pasa al siguiente widget de la pila o a la

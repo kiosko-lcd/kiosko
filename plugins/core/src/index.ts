@@ -255,6 +255,36 @@ export function parseItems(text: string): { text: string; detail: string }[] {
     .filter((x) => x.text);
 }
 
+/** Rows of the list for its box: the same plan for `render` and for `tap` (what is drawn is what is tapped). */
+function listPlan(box: { x: number; y: number; w: number; h: number }, count: number, items: { detail?: string }[], options: { rows?: number; layout?: string }) {
+  return listLayout(box, count, options, {
+    sizes: { 'one-line': { min: 18, max: 44 }, detailed: { min: 36, max: 76 } },
+    // Two lines only when some item has a detail and every row has room for them.
+    auto: (b, n) => (items.some((x) => x.detail) && b.h / n >= 40 ? 'detailed' : 'one-line'),
+    minRows: 3,
+  });
+}
+
+/**
+ * Which items page `page` of the list shows (a tap turns the page: see
+ * `list.tap`), and its plan; page 0 is the list as always. A page past the
+ * end (the list got shorter) is the first.
+ */
+function listPage(box: { x: number; y: number; w: number; h: number }, items: { detail?: string }[], options: { rows?: number; layout?: string }, page: number): { from: number; plan: ReturnType<typeof listPlan>; pages: number } {
+  let from = 0;
+  let pages = 0;
+  let found: { from: number; plan: ReturnType<typeof listPlan> } | null = null;
+  while (from < items.length || pages === 0) {
+    const plan = listPlan(box, items.length - from, items.slice(from), options);
+    if (pages === page) found = { from, plan };
+    pages++;
+    // A box too small for a single row shows nothing more by turning.
+    if (plan.shown <= 0) break;
+    from += plan.shown;
+  }
+  return { ...(found ?? { from: 0, plan: listPlan(box, items.length, items, options) }), pages };
+}
+
 export const list = defineWidget({
   id: 'list',
   name: { en: 'List', es: 'Lista', de: 'Liste', 'zh-Hant': '清單', 'zh-Hans': '列表' },
@@ -272,16 +302,22 @@ export const list = defineWidget({
     ...listOptions({ layouts: ['one-line', 'detailed'] }),
   }),
   empty: ({ options }) => !parseItems(options.items).length,
+  // On a touch screen a tap shows the next items, when they don't all fit; after the last ones, the first again.
+  viewMs: 60_000,
+  tap({ options, box, view }) {
+    const items = parseItems(options.items);
+    const page = typeof view === 'number' ? view : 0;
+    const { pages } = listPage(box, items, options, page);
+    if (pages <= 1) return { pass: true };
+    return { view: page + 1 < pages ? page + 1 : null };
+  },
   render(g, ctx) {
     const { box, options, theme, kit } = ctx;
-    const items = parseItems(options.items);
-    if (!items.length) return drawEmpty(g, ctx, ctx.t({ en: 'Nothing on the list', es: 'Nada en la lista', de: 'Nichts auf der Liste', 'zh-Hant': '清單是空的', 'zh-Hans': '列表为空' }));
-    const plan = listLayout(box, items.length, options, {
-      sizes: { 'one-line': { min: 18, max: 44 }, detailed: { min: 36, max: 76 } },
-      // Two lines only when some item has a detail and every row has room for them.
-      auto: (b, n) => (items.some((x) => x.detail) && b.h / n >= 40 ? 'detailed' : 'one-line'),
-      minRows: 3,
-    });
+    const all = parseItems(options.items);
+    if (!all.length) return drawEmpty(g, ctx, ctx.t({ en: 'Nothing on the list', es: 'Nada en la lista', de: 'Nichts auf der Liste', 'zh-Hant': '清單是空的', 'zh-Hans': '列表为空' }));
+    // A page a tap turned to: the items from there (see `tap`).
+    const { from, plan } = listPage(box, all, options, typeof ctx.view === 'number' ? ctx.view : 0);
+    const items = all.slice(from);
     const detailed = plan.layout === 'detailed';
     const { textSize: ts, detailSize: ds } = plan;
     const dot = Math.max(2, ts * 0.22);
@@ -407,6 +443,16 @@ export const image = defineWidget({
     const path = (await stat(options.src)).isDirectory() ? await nextInFolder(options.src) : options.src;
     if (!path) throw new Error(`no pictures in ${options.src}`);
     return { img: await load(canvas, path) };
+  },
+  // On a touch screen a tap brings the next picture of a folder, or the URL's again (a webcam's latest).
+  async tap({ options }) {
+    if (!options.src) return { pass: true };
+    if (/^https?:/.test(options.src)) return { refresh: true };
+    try {
+      return (await stat(options.src)).isDirectory() ? { refresh: true } : { pass: true };
+    } catch {
+      return { pass: true };
+    }
   },
   render(g, { box, data, options, theme, kit, t: tr }) {
     const img = data?.img;

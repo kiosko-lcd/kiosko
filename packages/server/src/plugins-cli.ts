@@ -88,7 +88,7 @@ async function check(dir: string, argv: string[]): Promise<{ errors: number; war
   if (why) issues.push({ level: 'warn', where: 'plugin', message: `this Kiosko can't run it: ${why}` });
   if (pkg.version && pkg.version !== def.version) issues.push({ level: 'warn', where: 'package.json', message: `version ${pkg.version} differs from the definition's ${def.version}` });
   // Painting needs the canvas: from Kiosko's own copy.
-  const { checkPlugin } = await import('@kiosko/sdk/testing');
+  const { checkPlugin, checkTaps } = await import('@kiosko/sdk/testing');
   // The same problem at the same size in every theme and language is one line.
   const painted = new Map<string, { type: string; size: string; problem: string; looks: string[] }>();
   for (const p of checkPlugin(def, { locales: declaredLanguages(def, meta) })) {
@@ -100,6 +100,8 @@ async function check(dir: string, argv: string[]): Promise<{ errors: number; war
     painted.set(key, g);
   }
   for (const g of painted.values()) issues.push({ level: /threw/.test(g.problem) ? 'error' : 'warn', where: `${g.type} ${g.size}`, message: `${g.problem}${g.looks.length ? ` (${lookList(g.looks)})` : ''}` });
+  // Widgets that answer a tap (touch): tapped in their middle and corners, and painted with the view chosen.
+  for (const p of await checkTaps(def, { locales: declaredLanguages(def, meta) })) issues.push({ level: /threw/.test(p.problem) ? 'error' : 'warn', where: `${p.type}${p.where ? ` ${p.where}` : ''}`, message: p.problem });
   // What its built code can do that its permissions don't say (plugin-audit.ts).
   const report = auditPlugin(resolve(dir), { permissions: def.permissions ?? {} });
   if (!report.files.length) issues.push({ level: 'warn', where: 'audit', message: 'no built JavaScript to audit: run its build (npm run build) and check again' });

@@ -30,6 +30,7 @@ import type { Alert, Choice, InterludeDefinition, JobDefinition, PluginDefinitio
 import type { MessagePort } from 'node:worker_threads';
 import { pack, unpack } from '../threads/clone.ts';
 import type { Caller, Calls, ContextConfig, Op, Picture, PluginDescriptor, StateAnswer, Wire } from './protocol.ts';
+import { TAP_TIMEOUT_MS } from '../touch.ts';
 
 /** How long what a synchronous hook last answered is used before it is asked again (in the background). */
 export const ANSWER_TTL_MS = 5_000;
@@ -197,13 +198,14 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
     let demo: unknown;
     let demoMade = false;
     let look = '';
-    const stateKey = (st: { options: unknown; data: unknown; sources: Record<string, unknown>; working: boolean }) => `${JSON.stringify(st.options)}|${idOf(st.data)}|${sourcesKey(st.sources)}|${st.working}`;
-    type St = { options: any; data: unknown; sources: Record<string, unknown>; now: number; working: boolean; workday: import('@kiosko/sdk').Workday; location?: import('@kiosko/sdk').Location | undefined };
+    // The view a tap chose is part of the state: the hooks may answer otherwise, and it is painted.
+    const stateKey = (st: { options: unknown; data: unknown; sources: Record<string, unknown>; working: boolean; view?: unknown }) => `${JSON.stringify(st.options)}|${idOf(st.data)}|${sourcesKey(st.sources)}|${st.working}|${JSON.stringify(st.view ?? null)}`;
+    type St = { options: any; data: unknown; sources: Record<string, unknown>; now: number; working: boolean; workday: import('@kiosko/sdk').Workday; location?: import('@kiosko/sdk').Location | undefined; view?: unknown };
     const slotOf = (st: St) => `${type}|${JSON.stringify(st.options)}`;
     const stateOf = (st: St): StateAnswer | undefined =>
       states.get(
         `${type}|${stateKey(st)}`,
-        () => withData(caller, 'state', (byValue) => ({ type, options: st.options as Record<string, unknown>, data: wire(st.data, byValue), sources: wires(st.sources, byValue), now: st.now, working: st.working, workday: st.workday, ...(st.location ? { location: st.location } : {}) })),
+        () => withData(caller, 'state', (byValue) => ({ type, options: st.options as Record<string, unknown>, data: wire(st.data, byValue), sources: wires(st.sources, byValue), now: st.now, working: st.working, workday: st.workday, ...(st.location ? { location: st.location } : {}), ...(st.view !== undefined ? { view: st.view } : {}) })),
         undefined,
         slotOf(st),
       );
@@ -234,6 +236,32 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
       // `look`: the theme and language of the last paint. A state painted in another theme (a switch by the
       // time of day) waits for its picture again, so even a widget that never redraws gets the new one.
       redraw: (st) => (painted.has(`${stateKey(st)}|${look}`) ? realRedraw(st) : { everyMs: WAITING_REDRAW_MS }),
+      // A tap is asked of its process, in the coordinates its pictures are painted in (its box at 0,0).
+      tap: wd.hooks.tap
+        ? (ctx) => {
+            const cfg = o.cfg?.() ?? {};
+            return withData(
+              caller,
+              'tap',
+              (byValue) => ({
+                type,
+                options: ctx.options as Record<string, unknown>,
+                data: wire(ctx.data, byValue),
+                sources: wires(ctx.sources, byValue),
+                now: ctx.now,
+                working: ctx.working,
+                workday: ctx.workday,
+                ...(ctx.location ? { location: ctx.location } : {}),
+                ...(ctx.view !== undefined ? { view: ctx.view } : {}),
+                event: { ...ctx.event, x: ctx.event.x - ctx.box.x, y: ctx.event.y - ctx.box.y },
+                box: { w: ctx.box.w, h: ctx.box.h },
+                timeoutMs: TAP_TIMEOUT_MS,
+                cfg: { workday: ctx.workday, ...cfg, locale: ctx.locale, ...(ctx.location ? { location: ctx.location } : {}) },
+              }),
+              { signal: ctx.signal, timeoutMs: TAP_TIMEOUT_MS + 1_000 },
+            );
+          }
+        : undefined,
       demo: wd.hooks.demo
         ? () => {
             if (!demoMade) {
@@ -257,7 +285,7 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
         const step = stepOf(realRedraw(ctx));
         const slot = step ? Math.floor(ctx.now / step) : 0;
         const size = `${pw}x${ph}@${scale.toFixed(3)}`;
-        const key = `${state}|${size}|${slot}|${ctx.preview}`;
+        const key = `${state}|${size}|${slot}|${ctx.preview}|${!!ctx.touch}`;
         const at = `${JSON.stringify(ctx.options)}|${size}|${ctx.preview}`;
         const hit = pictures.get(key);
         const pic = hit?.canvas ?? lastAt.get(at);
@@ -281,6 +309,8 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
           ...(ctx.location ? { location: ctx.location } : {}),
           theme: ctx.theme,
           preview: ctx.preview,
+          ...(ctx.view !== undefined ? { view: ctx.view } : {}),
+          ...(ctx.touch ? { touch: true } : {}),
           cfg: { workday: ctx.workday, ...cfg, locale: ctx.locale, ...(ctx.location ? { location: ctx.location } : {}) },
         })).then(
           (p) => {

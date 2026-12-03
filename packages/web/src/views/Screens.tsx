@@ -600,12 +600,16 @@ function tapText(o: TapOutcome, s: Screen): string {
   if (o.back && (o.result === 'page' || o.result === 'stack')) return t('tap.back', { to });
   if (o.result === 'page') return t('tap.page', { to });
   if (o.result === 'stack') return t('tap.stack', { to });
+  // The widget answered: another view, back to its own, fresh data, or simply taken.
+  if (o.result === 'widget') return t(o.view === 'set' ? 'tap.widgetView' : o.view === 'cleared' ? 'tap.widgetBack' : o.refresh ? 'tap.widgetRefresh' : 'tap.widget', { to });
   if (o.result === 'alert') return tr(o.confirm ? 'tap.confirm' : 'tap.alert');
   if (o.result === 'wake') return tr('tap.wake');
   if (o.result === 'interlude') return tr('tap.interlude');
   if (o.why === 'settle') return tr('tap.settle');
   if (o.why === 'onePage') return tr('tap.onePage');
   if (o.why === 'off') return tr('tap.off');
+  if (o.why === 'failed') return tr('tap.failed');
+  if (o.why === 'tapping') return tr('tap.tapping');
   return tr('tap.ignored');
 }
 

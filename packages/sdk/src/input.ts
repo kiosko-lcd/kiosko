@@ -4,9 +4,16 @@
  * Kiosko decides what the tap does (dismiss an alert, wake the screen, the
  * next widget of a stack, the next page).
  *
- * Pure types: no Node. The core, the browser viewer and plugins that bring a
- * screen use them.
+ * Pure types: no Node. The core, the browser viewer, plugins that bring a
+ * screen and widgets that answer a tap use them.
  */
+import type { Capability } from './capabilities.ts';
+
+/**
+ * A Kiosko that hands taps to the widget under the finger (`tap`, `view`,
+ * `tapActs` in `WidgetDefinition`) has this capability.
+ */
+export const TOUCH_CAPABILITY = 'touch' as const satisfies Capability;
 
 /**
  * What a person did on a screen. Only `tap` for now; a long press, a swipe
@@ -33,4 +40,32 @@ export interface DeviceInput {
   seq?: number;
   /** Ms from the finger going down to sending this. Missing: 0. */
   age?: number;
+}
+
+/**
+ * A tap as a widget gets it (`WidgetDefinition.tap`): where on the widget,
+ * and how long what it showed there had been on the glass.
+ */
+export interface TapEvent {
+  kind: InputKind;
+  /**
+   * Where, in the coordinates `render` paints in (those of `ctx.box`), the
+   * widget's zoom undone. Always inside the box: a tap on a card's title or
+   * padding goes to the tile (the next widget of its stack), not to the
+   * widget.
+   */
+  x: number;
+  y: number;
+  /** The same, as fractions of the widget's box: 0 left/top … 1 right/bottom. */
+  fx: number;
+  fy: number;
+  /** When the finger went down (ms since the epoch, Kiosko's clock). */
+  at: number;
+  /**
+   * How long what the widget showed (its data and its view, painted as
+   * they were) had been on the glass when the finger went down, in ms.
+   * Little means it had just changed: a list whose rows moved may prefer to
+   * do nothing. Widgets that act (`tapActs`) are not even asked then.
+   */
+  changedMs: number;
 }

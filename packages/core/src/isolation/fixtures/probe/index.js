@@ -39,6 +39,20 @@ export default {
       },
       demo: () => ({ data: { n: 5 } }),
     },
+    {
+      // Touch (T2): its tap tells what it was asked with; its right edge passes; its view paints red.
+      id: 'tapper',
+      name: 'Tapper',
+      viewMs: 5000,
+      tap({ event, box, view, data }) {
+        if (event.fx > 0.9) return { pass: true };
+        return { view: { x: event.x, y: event.y, w: box.w, bx: box.x, n: data?.n ?? null, prev: view ?? null } };
+      },
+      render(g, { box, view, touch }) {
+        g.fillStyle = view ? '#ff0000' : touch ? '#00ff00' : '#0000ff';
+        g.fillRect(box.x, box.y, box.w, box.h);
+      },
+    },
   ],
   sources: [
     {
