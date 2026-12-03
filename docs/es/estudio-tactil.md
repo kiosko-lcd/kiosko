@@ -4,7 +4,7 @@ Fecha: 2026-12-01. Amplía el punto 59 del [plan](plan.md#pendiente)
 («Entrada desde el dispositivo» de las pantallas ESP32), el 60 (cualquier
 navegador como pantalla) y el 68 (plugins que aportan tipos de pantalla).
 Era un estudio; las fases T0 y T1 (§8) están hechas desde el 2026-12-02 con
-las decisiones de §9.
+las decisiones de §9, y la T2 (widgets que responden) desde el 2026-12-03.
 
 **Objetivo:** que una pantalla táctil le diga a Kiosko «me han tocado aquí» y
 que Kiosko haga algo útil con ello: descartar una alerta, despertar la
@@ -1063,13 +1063,50 @@ Cada fase se puede probar y publicar sola.
 
   Prueba en los dispositivos de §2.4 que sean navegador (un Android viejo,
   una Fire) y con ratón en un PC.
-- **T2. Widgets que responden.**
+- **T2. Widgets que responden.** *Hecha en el núcleo (2026-12-03), con
+  pantallas virtuales, en hilos y con plugins aislados; falta en los
+  plugins oficiales y en la tienda.*
   - `tap`, `view`, `viewMs`, `tapActs` y `ctx.touch`, también en hilos y
     procesos aislados.
   - `testing.ts`, `checkPlugin`, la tienda y la capacidad `touch` en
     `CAPABILITY_SINCE`.
   - `docs/plugins.md` (5 idiomas).
   - Primeros widgets: `weather`, `calendar` y `homeassistant`.
+
+  Cómo quedó, y en qué se aparta de lo de arriba:
+  - **El paso 5.1 lo decide `decideTap`**, puro como el resto: el punto en
+    la caja del widget (con su zoom deshecho, `widgetPoint`) y `changedMs`
+    desde el primer fotograma que lo pintó igual (la misma pintura de la
+    tesela en la caché y la misma vista). Lo hace el `ScreenRunner`: una
+    respuesta puede tardar (5 s como mucho, `TAP_TIMEOUT_MS`) y mientras
+    se descartan los toques en esa tesela (`tapping`). Un `pass` vuelve a
+    decidir con lo que había en el cristal (5.2 y 6).
+  - **La vista se guarda por pantalla e instancia** en su runner, con su
+    caducidad; entra en la clave de la caché de teselas y en las respuestas
+    de los procesos aislados. Tras responder un widget, la tesela se queda
+    en él `holdMs` (una pila no se va mientras alguien lo usa).
+  - **`refresh`** lo hace el hilo principal (el único que lee datos): un
+    hilo de pantalla lo pide con un mensaje `refresh`. `ctx.touch` llega a
+    los hilos con el modo del dispositivo (`DeviceMode.touch`).
+  - **Aislados:** `tap` es una petición más a su proceso, con la caja en
+    0,0 como sus pinturas.
+  - **`checkPlugin` no toca:** es síncrona y la usan todos los plugins; las
+    comprobaciones de §4.10 están en `checkTaps` (asíncrona, un `tap` puede
+    serlo), que `kiosko plugins check` también ejecuta, una vez por widget
+    y problema.
+  - **Tipos:** `tap` es un método (así un widget con vistas tipadas sigue
+    siendo un `WidgetDefinition`) y sus datos van con `NoInfer`: el orden
+    de `tap` y `fetch` no cambia qué tipo de datos se infiere. `TapContext`
+    trae también `canvas`.
+  - **Primeros widgets: los de Kiosko**, no los de plugins oficiales (esos
+    van en sus repos): **Lista** pasa de página al tocarla cuando no cabe
+    (una vista) e **Imagen** trae la siguiente de su carpeta o la webcam de
+    nuevo (`refresh`).
+  - `docs/plugins.md` solo existe en inglés: la sección «Taps» va ahí.
+  - Falta: la tienda («Responde al toque», «Actúa al tocarlo», §4.11), el
+    aviso del inspector para pasar una pantalla a `all`, el aviso de zonas
+    pequeñas con `diagonalIn` (§3.4) y adoptarlo en los plugins oficiales
+    (el marco de fotos: «la siguiente al tocar»).
 - **T3. Firmware con táctil.**
   - Capa de táctil en la capa de placa, empezando por la placa elegida en
     §2.4.

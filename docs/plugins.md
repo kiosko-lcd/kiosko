@@ -173,6 +173,7 @@ export default definePlugin({ id: 'crypto', name: 'Crypto', version: '1.0.0', wi
 | `animation(ctx)` | A short animation inside the tile, or `null`. Returns a plan `{ id, frames, fps, params?, interruptible?, hold? }`; the runtime paints every frame by calling `render` with `ctx.anim = { plan, i, t }` (`t` is 0..1; the first and last frame are the still picture and are not sent), then plays them at `min(fps, screen maxFps)` and ends with a real still repaint. Any widget on show may ask, as if it were alone; how many play together on a screen is the runtime's decision (one for now: the others wait their turn, longest wait first). Asked with `ctx.trigger`: `'idle'` now and then (see `animationGap`, default 20-60 s, random in the range) or `'data'` when the instance's data or one of its sources changed (`ctx.prev` has the old ones; see `animationCooldownMs`). Use `ctx.rnd()` instead of `Math.random`. See *Animations* below. |
 | `animationGap`, `animationCooldownMs` | `{ minMs, maxMs }` between the `idle` questions; and the least time from the end of an animation to a `data` one. |
 | `animationSync` | `true`: every screen that shows the widget with the same options is asked at the same moments, with the same `ctx.rnd`, and plays the answer from the same instant. Kiosko 0.2.22; older ones ignore it. See *Animations*. |
+| `tap(ctx)`, `viewMs`, `tapActs` | What a tap on the widget does, on a screen with touch: a new view, fresh data, or passed on to the tile. Kiosko 0.2.24; older ones ignore them. See *Taps*. |
 | `demo(ctx)` | `{ data?, sources?, options? }` sample content. Make it look real; it's what people see first. |
 
 ### The render context
@@ -185,9 +186,10 @@ warn info ok`) · `ctx.theme.fonts` (`sans sansBold mono monoBold`) ·
 (`createCanvas`, `loadImage`) · `ctx.locale` and `ctx.t({ en, es })` ·
 `ctx.fmt` (times and ages, below) · `ctx.location` (the user's place, if
 set) · `ctx.workday` (the user's working week) · `ctx.preview` (true in the
-editor) · `ctx.working` (work hours). `visible`, `urgent`, `idle`, `empty` and
-`redraw` get `options`, `data`, `sources`, `now`, `working`, `workday` and
-`location`.
+editor) · `ctx.working` (work hours) · `ctx.view` (the view a tap chose, see
+*Taps*) · `ctx.touch` (the screen takes taps). `visible`, `urgent`, `idle`,
+`empty` and `redraw` get `options`, `data`, `sources`, `now`, `working`,
+`workday`, `location` and `view`.
 
 **Times and ages.** `ctx.fmt` writes them the same way in every widget, in
 the user's language and with the clock of Settings → Time format:
@@ -711,6 +713,7 @@ instead of guessing from the version number:
 | `jobs` | background jobs (`jobs`) | 0.2.17 |
 | `devices` | screens from plugins (`devices`, `permissions.screens`), frames adapted to them, the `ink` theme | 0.2.17 |
 | `animation-sync` | `animationSync`: a widget's animations together on every screen | 0.2.22 |
+| `touch` | `tap`, `viewMs`, `tapActs` and `ctx.view`: a tap on a touch screen reaches the widget under the finger | 0.2.24 |
 
 The audit, isolation and `permissions.env` are not capabilities: they are
 what Kiosko does to a plugin, not something a plugin uses, and a plugin
@@ -1180,6 +1183,80 @@ Publish from CI with npm's *trusted publishing* (the release workflow
 `kiosko plugins new` writes): your releases get provenance, which the store
 will show.
 
+
+## Taps
+
+On a screen with touch (a phone or a tablet as a browser screen, a touch
+monitor, an ESP32 with a touch panel) a tap first does what only Kiosko
+can: it dismisses a full-screen alert, wakes a sleeping screen, cuts an
+interlude short. On a page, it goes to the widget under the finger, when
+the widget has `tap`; otherwise, or when the widget passes it on, it shows
+the next widget of the tile's stack, or else the next page. The study
+behind it is `docs/es/estudio-tactil.md`.
+
+```js
+defineWidget({
+  id: 'forecast',
+  // ...
+  viewMs: 30_000,                                  // a view lasts this long without another tap (default 60 s, at most an hour)
+  tap: ({ event, view }) => {
+    const day = Math.min(2, Math.floor(event.fx * 3)); // three columns: which one was tapped
+    return { view: view === day ? null : day };       // the same again: back to the summary
+  },
+  render(g, ctx) {
+    if (typeof ctx.view === 'number') return drawDay(g, ctx, ctx.view);
+    drawSummary(g, ctx);
+    if (ctx.touch) drawHint(g, ctx, ctx.t({ en: 'Tap a day', es: 'Toca un día' }));
+  },
+});
+```
+
+- **What `tap` gets.** `ctx.event` is where: `x`, `y` in the coordinates
+  `render` paints in (those of `ctx.box`, its zoom undone) and `fx`, `fy`
+  as fractions of the box (0 to 1), `at`, and `changedMs`, how long what
+  the widget showed had been on the glass when the finger went down.
+  `data`, `sources` and `view` are those of the frame that was touched,
+  not the latest: the row the person saw is the row they tapped. Lay out
+  with one function for `render` and `tap`, so what is drawn is what is
+  tapped. A tap on the card's title or padding is the tile's, never the
+  widget's.
+- **What it answers.** `{ view }` (small plain JSON, at most 4 KB; `null`
+  goes back to the normal view): the tile is painted again at once with
+  it in `ctx.view`, for `viewMs` without another tap on the widget.
+  `{ refresh: true }`: its `fetch` runs again now (the next picture of a
+  folder, a webcam's latest). `{ pass: true }`: not for it, the tile does
+  what it does without `tap`. Nothing: taken, nothing changes. A view is
+  kept per screen: the tablet in the hall doesn't change the panel in the
+  office.
+- **`render` stays pure.** It paints from `ctx.view` as it does from
+  `ctx.data`; there are no buttons or callbacks. Several "buttons" are a
+  `render` that draws them and a `tap` that looks at where the point fell.
+- **It may take its time** (`async`), up to 5 s: then `ctx.signal` aborts
+  and the tap counts as failed. Taps on the same tile meanwhile are
+  dropped.
+- **A tap that acts outside the panel** (turns a light on, retries a
+  pipeline) declares `tapActs: true`. A screen asks it only when its owner
+  allows it (`touch.mode: "all"`; the default `navigate` only changes what
+  is seen), and never when what it shows changed by itself less than
+  `touch.settleMs` (0.7 s) before the finger went down: the next tap does.
+  Send what was seen (`ctx.data` is the touched frame's: "turn off" if it
+  showed on), never a toggle.
+- **Hints** (`ctx.touch`) only where they mean something: it is set on
+  screens that take taps.
+- **Isolated plugins** get `tap` in their process too, with the box at
+  0,0 as their pictures are painted.
+- **Older Kiosko** ignores `tap`, `viewMs` and `tapActs`: the widget shows
+  its normal view. If it only makes sense with touch, put `touch` in
+  `requires` (see *Capabilities*).
+
+In tests, `tapWidget(widget, { fx, fy } | { x, y }, { options, data, view,
+size })` from `@kiosko/sdk/testing` asks `tap` the way Kiosko does and
+returns its answer; `renderWidget(widget, { view, touch })` paints a view;
+`checkTaps(plugin)` taps each widget in the middle and the corners at its
+sizes and checks the views (`kiosko plugins check` runs it). Two of
+Kiosko's own widgets answer taps: **List** turns its page when the items
+don't fit (a view), and **Image** brings the next picture of its folder
+(`refresh`).
 
 ## Animations
 
