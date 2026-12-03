@@ -5,7 +5,7 @@
  */
 import { createServer, type Server, type Socket } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
-import { LABEL_AUTH_D, LABEL_AUTH_K, authMac, equal, open, seal, sessionKeys, spakeRespond, type Session } from './crypto.ts';
+import { KEM_EK_LEN, LABEL2_AUTH_D, LABEL2_AUTH_K, LABEL_AUTH_D, LABEL_AUTH_K, authMac, authMac2, equal, kemAnswer, open, seal, sessionKeys, sessionKeys2, spakeRespond, type Session } from './crypto.ts';
 import { T, Wire } from './link.ts';
 import { readPatch, type Patch } from './patch.ts';
 
@@ -30,6 +30,14 @@ export interface FakeOptions {
   patch?: boolean;
   /** Its clock (ms): what it answers TIME with. Default `performance.now()`. */
   clock?: () => number;
+  /**
+   * The protocol its firmware speaks: 2 (default), or 1 for a firmware from before it.
+   * A protocol 2 one pairs with protocol 2 only, and once it holds a protocol 2 key (or
+   * had a protocol 2 session) refuses protocol 1 sessions, as the firmware does.
+   */
+  proto?: 1 | 2;
+  /** Its key came from a protocol 2 pairing (or it had a protocol 2 session): protocol 1 refused. */
+  pq?: boolean;
 }
 
 /** Messages a Wire has read off the socket and nobody has taken yet. */
@@ -51,6 +59,10 @@ export class FakeScreen {
   fw: string;
   patch: boolean;
   clock: () => number;
+  proto: 1 | 2;
+  pq: boolean;
+  /** The protocol of each session it opened, in order. */
+  readonly protos: number[] = [];
   /** The PATCHes it took, in order. */
   readonly patches: Patch[] = [];
   readonly frames: { num: number; jpeg: Buffer; at: number }[] = [];
@@ -90,6 +102,8 @@ export class FakeScreen {
     this.fw = o.fw ?? '0.0.0';
     this.patch = !!o.patch;
     this.clock = o.clock ?? (() => performance.now());
+    this.proto = o.proto ?? 2;
+    this.pq = o.pq ?? false;
     this.server = createServer((s) => void this.handle(s));
   }
 
@@ -124,8 +138,8 @@ export class FakeScreen {
     if (this.server.listening) await new Promise((r) => this.server.close(r));
   }
 
-  private info(nd: Buffer) {
-    return { proto: 1, uid: this.uid, id: this.id, model: this.model, w: 172, h: 320, rot: this.rot, fw: this.fw, max: this.max, nonce: nd.toString('hex'), paired: !!this.key, pairing: !this.key, ...(this.patch ? { patch: 1 } : {}) };
+  private info(nd: Buffer, proto: number) {
+    return { proto, uid: this.uid, id: this.id, model: this.model, w: 172, h: 320, rot: this.rot, fw: this.fw, max: this.max, nonce: nd.toString('hex'), paired: !!this.key, pairing: !this.key, ...(this.patch ? { patch: 1 } : {}) };
   }
 
   private async handle(sock: Socket): Promise<void> {
@@ -134,22 +148,39 @@ export class FakeScreen {
     sock.on('close', () => this.socks.delete(sock));
     const w = new Wire(sock);
     try {
-      const h = await w.plain<{ nonce: string; want: string }>(T.HELLO);
+      const h = await w.plain<{ nonce: string; want: string; proto?: number; protos?: number[] }>(T.HELLO);
       const nk = Buffer.from(h.nonce, 'hex');
       const nd = randomBytes(32);
-      w.sendPlain(T.INFO, this.info(nd));
-      if (h.want === 'pair') return await this.pair(w);
+      // As the firmware: protocol 2 if Kiosko offers it (and it speaks it), else protocol 1.
+      const v = this.proto === 2 && Array.isArray(h.protos) && h.protos.includes(2) ? 2 : h.proto === 1 ? 1 : 0;
+      if (!v) return this.refuse(w, 'proto');
+      if (v === 1 && this.proto === 2 && (h.want === 'pair' || (h.want === 'session' && this.pq))) return this.refuse(w, 'proto');
+      w.sendPlain(T.INFO, this.info(nd, v));
+      if (h.want === 'pair') return await this.pair(w, v);
       if (h.want !== 'session') return w.close();
-      const a = await w.plain<{ mac: string }>(T.AUTH);
+      const a = await w.plain<{ mac: string; ek?: string }>(T.AUTH);
       if (!this.key) return this.refuse(w, 'notPaired');
-      if (!equal(Buffer.from(a.mac, 'hex'), authMac(this.key, LABEL_AUTH_K, nk, nd, this.uid))) return this.refuse(w, 'badKey');
+      let s: Session, ok: Record<string, string>;
+      if (v === 2) {
+        const ek = Buffer.from(String(a.ek ?? ''), 'hex');
+        if (ek.length !== KEM_EK_LEN || !equal(Buffer.from(a.mac, 'hex'), authMac2(this.key, LABEL2_AUTH_K, nk, nd, this.uid, ek))) return this.refuse(w, 'badKey');
+        const ans = kemAnswer(ek);
+        ok = { mac: authMac2(this.key, LABEL2_AUTH_D, nk, nd, this.uid, ek, ans.ct).toString('hex'), ct: ans.ct.toString('hex') };
+        s = sessionKeys2(this.key, ans.ss, nk, nd, ek, ans.ct, 'screen');
+        this.pq = true;
+      } else {
+        if (!equal(Buffer.from(a.mac, 'hex'), authMac(this.key, LABEL_AUTH_K, nk, nd, this.uid))) return this.refuse(w, 'badKey');
+        ok = { mac: authMac(this.key, LABEL_AUTH_D, nk, nd, this.uid).toString('hex') };
+        s = sessionKeys(this.key, nk, nd, 'screen');
+      }
       this.current?.destroy();
       this.current = sock;
       this.wire = w;
       this.sessions++;
+      this.protos.push(v);
       this.events.push('session');
-      w.sendPlain(T.AUTH_OK, { mac: authMac(this.key, LABEL_AUTH_D, nk, nd, this.uid).toString('hex') });
-      await this.session(w, sessionKeys(this.key, nk, nd, 'screen'));
+      w.sendPlain(T.AUTH_OK, ok);
+      await this.session(w, s);
     } catch {
       /* the peer went, or sent garbage: as the firmware, just close */
     } finally {
@@ -163,16 +194,18 @@ export class FakeScreen {
     setTimeout(() => w.close(), 20);
   }
 
-  private async pair(w: Wire): Promise<void> {
+  private async pair(w: Wire, v: number): Promise<void> {
     await w.plain(T.PAIR_START);
     if (this.key) return this.refuse(w, 'pairingClosed');
     w.sendPlain(T.PAIR_READY, { ttl: 120 });
-    const x = await w.plain<{ X: string }>(T.PAIR_X, 120_000);
-    const r = spakeRespond(this.uid, this.code, Buffer.from(x.X, 'hex'));
-    w.sendPlain(T.PAIR_Y, { Y: r.Y.toString('hex'), c: r.cB.toString('hex') });
+    const x = await w.plain<{ X: string; ek?: string }>(T.PAIR_X, 120_000);
+    const ek = v === 2 ? Buffer.from(String(x.ek ?? ''), 'hex') : undefined;
+    const r = spakeRespond(this.uid, this.code, Buffer.from(x.X, 'hex'), { ...(ek ? { ek } : {}) });
+    w.sendPlain(T.PAIR_Y, { Y: r.Y.toString('hex'), ...(r.ct ? { ct: r.ct.toString('hex') } : {}), c: r.cB.toString('hex') });
     const c = await w.plain<{ c: string }>(T.PAIR_CONFIRM);
     if (!equal(Buffer.from(c.c, 'hex'), r.cA)) return this.refuse(w, 'badCode');
     this.key = r.key;
+    this.pq = v === 2;
     this.events.push('paired');
     w.sendPlain(T.PAIR_OK, {});
   }

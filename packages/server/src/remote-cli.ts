@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { createInterface } from 'node:readline/promises';
-import { Pairing, REMOTE_PORT, loadConfig, normalize, otaUpdate, probe, remoteBrowser, saveConfig, screenLogs, unpairScreen, type Config, type Registry, type Screen } from '@kiosko/core';
+import { Pairing, REMOTE_PORT, REMOTE_PROTO, REMOTE_PROTO_V1_END, loadConfig, normalize, otaUpdate, probe, remoteBrowser, saveConfig, screenLogs, unpairScreen, type Config, type Registry, type Screen } from '@kiosko/core';
 import { remoteScreen } from './remote-api.ts';
 
 const say = (s: string) => console.log(s);
@@ -71,10 +71,12 @@ export async function remoteCommand(args: string[], o: { configPath: string; por
       const code = await rl.question('Code shown on the screen: ');
       rl.close();
       const key = (await p.finish(code)).toString('hex');
+      const pq = p.proto === REMOTE_PROTO;
+      if (!pq) say(`warning: ${info.id}'s firmware (${info.fw}) pairs with protocol 1 only, which a future quantum computer could break. Protocol 1 is deprecated and its support ends on ${REMOTE_PROTO_V1_END}: update its firmware, then pair it again`);
       const next = structuredClone(cfg);
       const target = (opt('--screen') && next.screens.find((s) => s.id === opt('--screen'))) || next.screens.find((s) => s.device.driver === 'remote' && s.device.uid === info.uid);
-      if (target) target.device = { driver: 'remote', uid: info.uid, id: info.id, key, ...(isUid ? {} : { host: at.host }) };
-      else next.screens.push(remoteScreen(await o.registry(), info, key, 'en', isUid ? undefined : at.host));
+      if (target) target.device = { driver: 'remote', uid: info.uid, id: info.id, key, ...(pq ? { pq } : {}), ...(isUid ? {} : { host: at.host }) };
+      else next.screens.push(remoteScreen(await o.registry(), info, key, 'en', isUid ? undefined : at.host, pq));
       saveConfig(normalize(next), o.configPath);
       say(`paired; saved in ${o.configPath}${target ? ` (screen "${target.name}")` : ' as a new screen'}. A Kiosko running here picks it up when it restarts.`);
       return 0;
@@ -94,16 +96,16 @@ export async function remoteCommand(args: string[], o: { configPath: string; por
       const key = /^[0-9a-f]{64}$/.test(s.device.key ?? '') ? Buffer.from(s.device.key!, 'hex') : null;
       if (!key) throw new Error(`screen "${s.name}" is not paired`);
       const at = await where(s.device);
-      if (sub === 'logs') say(await screenLogs(at.host, at.port, key, s.device.uid));
+      if (sub === 'logs') say(await screenLogs(at.host, at.port, key, { expectUid: s.device.uid, pq: s.device.pq === true }));
       else if (sub === 'ota') {
         let last = -1;
-        await otaUpdate(at.host, at.port, key, s.device.uid, image!, (sent, total) => {
+        await otaUpdate(at.host, at.port, key, { expectUid: s.device.uid, pq: s.device.pq === true }, image!, (sent, total) => {
           const pct = Math.floor((sent * 100) / total);
           if (pct >= last + 10) process.stdout.write(`${(last = pct)}% `);
         });
         say('\nupdated: the screen restarts into it (and goes back by itself if this Kiosko cannot talk to it)');
       } else {
-        await unpairScreen(at.host, at.port, key, s.device.uid);
+        await unpairScreen(at.host, at.port, key, { expectUid: s.device.uid, pq: s.device.pq === true });
         const next = structuredClone(cfg);
         const t = next.screens.find((x) => x.id === s.id)!;
         if (t.device.driver === 'remote') delete t.device.key;

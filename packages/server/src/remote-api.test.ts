@@ -57,6 +57,7 @@ test('remote screens: pair from the editor, the key goes to the config, the scre
     assert.equal(s.device.driver, 'remote');
     assert.equal(s.device.uid, fake.uid);
     assert.equal(s.device.key, fake.key!.toString('hex'));
+    assert.equal(s.device.pq, true, 'a protocol 2 pairing: protocol 1 refused from now on');
     // The glass is 172×320 and turned 90°: the page is 320×172, and the screen keeps turning it.
     assert.deepEqual([s.width, s.height, s.rotate], [320, 172, 90]);
     // mDNS can't find a fake: give it its address, as a user on another subnet would.

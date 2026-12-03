@@ -54,8 +54,14 @@ function viewerOptions(outdir) {
     sourcemap: watch ? 'inline' : false,
     legalComments: 'linked',
     logLevel: 'info',
+    // Before anything else: its ML-KEM (@noble/post-quantum, via @noble/hashes) calls Object.hasOwn as it
+    // loads, which Chrome < 93 and Safari < 15.4 don't have (esbuild's target lowers syntax, not built-ins).
+    banner: { js: VIEWER_POLYFILLS },
   };
 }
+
+/** Built-ins the viewer's dependencies use that its oldest targets lack (see viewerOptions). */
+const VIEWER_POLYFILLS = 'Object.hasOwn||(Object.hasOwn=function(o,k){return Object.prototype.hasOwnProperty.call(o,k)});';
 
 async function buildViewer(out) {
   const dir = join(out, 'viewer');

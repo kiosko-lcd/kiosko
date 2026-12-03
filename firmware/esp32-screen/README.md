@@ -88,6 +88,11 @@ back to the previous one by itself:
 - **JPEG.** It uses the decoder in the chip's ROM (TJpgDec), called
   directly from `display.c`, about 90 ms for a 320×172 frame. esp_jpeg's own
   build with RGB565 output hung this board on the second image.
+- **Protocol 2, post-quantum** (0.1.6). Pairing and every session add
+  ML-KEM-768 to SPAKE2 (see the protocol's "Protocol versions"). The code is
+  PQClean's, in `components/mlkem768/`. Encapsulating needs ~13 KB of stack,
+  so it runs in a short-lived task of its own. A key from a protocol 2
+  pairing, or that had a protocol 2 session, refuses protocol 1 (NVS `pq`).
 - **Frames in parts** (0.1.5). The screen says `patch`, so Kiosko sends it
   only what changed (`PATCH`, see the protocol). Each piece is a small JPEG,
   decoded straight to the glass at its place and turned with the rest by

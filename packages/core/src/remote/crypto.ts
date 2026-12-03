@@ -1,14 +1,32 @@
 /**
- * The crypto of the remote screen protocol, v1 (docs/remote-screen.md), the
- * same as firmware/esp32-screen/main/ks_proto.c: pairing by SPAKE2 (RFC 9382,
+ * The crypto of the remote screen protocol (docs/remote-screen.md), the same
+ * as firmware/esp32-screen/main/ks_proto.c: pairing by SPAKE2 (RFC 9382,
  * P-256, SHA-256) on a 6-digit code the screen shows, mutual proof of the
  * pairing key with fresh nonces, and a session sealed with ChaCha20-Poly1305
  * under an implicit sequence number per direction.
+ *
+ * Protocol 2 adds ML-KEM-768 (FIPS 203) to both: its secret goes into the
+ * pairing key and into every session's keys, so what is recorded today can't
+ * be opened by breaking P-256 later (a quantum computer). Protocol 1 (SPAKE2
+ * alone) is still spoken to screens whose firmware has nothing newer.
  */
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { N, G, decodePoint, encodePoint, mul, pointAdd, pointNeg, scalarBytes, scalarFrom, type Point } from './p256.ts';
+import { kemDecaps, kemEncaps, kemKeygen } from '../browser/portable.ts';
 
-export const PROTO = 1;
+export { KEM_CT_LEN, KEM_EK_LEN } from '../browser/portable.ts';
+
+/** The protocol this Kiosko speaks: 2, pairing and sessions with ML-KEM. */
+export const PROTO = 2;
+/**
+ * The one before: SPAKE2 alone. Spoken only to a screen whose firmware has nothing else.
+ * @deprecated Kiosko and the screen firmware drop it in their first release after
+ * {@link PROTO_V1_END}: a screen still on firmware before 0.1.6 then stops connecting.
+ */
+export const PROTO_V1 = 1;
+/** The day protocol 1's support ends (see PROTO_V1). Said in the warnings; nothing switches on it. */
+export const PROTO_V1_END = '2027-02-03';
+export type Proto = typeof PROTO | typeof PROTO_V1;
 export const PORT = 7428;
 export const NONCE_LEN = 32;
 export const KEY_LEN = 32;
@@ -28,8 +46,12 @@ export function spakePoints(): { M: Point; N: Point } {
   return mn;
 }
 
+/** Protocol 1's session proofs. */
 export const LABEL_AUTH_K = 'KSv1 auth kiosko';
 export const LABEL_AUTH_D = 'KSv1 auth screen';
+/** Protocol 2's. */
+export const LABEL2_AUTH_K = 'KSv2 auth kiosko';
+export const LABEL2_AUTH_D = 'KSv2 auth screen';
 
 const hkdf = (ikm: Buffer, salt: Buffer, info: string, len: number) => Buffer.from(hkdfSync('sha256', ikm, salt, Buffer.from(info), len));
 const hmac = (key: Buffer, ...parts: (Buffer | string)[]) => {
@@ -42,9 +64,39 @@ export function equal(a: Buffer, b: Buffer): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** HMAC-SHA256(key, label || nk || nd || uid). */
+const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest();
+
+/** HMAC-SHA256(key, label || nk || nd || uid): protocol 1's proof of the pairing key. */
 export function authMac(key: Buffer, label: string, nk: Buffer, nd: Buffer, uid: string): Buffer {
   return hmac(key, label, nk, nd, uid);
+}
+
+/**
+ * Protocol 2's proof: HMAC-SHA256(key, label || nk || nd || uid || SHA256(ek) [|| SHA256(ct)]).
+ * Kiosko's covers the session's ML-KEM key `ek`; the screen's, that and its ciphertext `ct`.
+ */
+export function authMac2(key: Buffer, label: string, nk: Buffer, nd: Buffer, uid: string, ek: Uint8Array, ct?: Uint8Array): Buffer {
+  return hmac(key, label, nk, nd, uid, sha256(ek), ...(ct ? [sha256(ct)] : []));
+}
+
+/** A session's ML-KEM-768 exchange, Kiosko's side: `ek` goes out, `secret(ct)` takes the screen's answer. */
+export class SessionKem {
+  readonly ek: Buffer;
+  private readonly dk: Uint8Array;
+  constructor(seed?: Uint8Array) {
+    const k = kemKeygen(seed);
+    this.ek = Buffer.from(k.ek);
+    this.dk = k.dk;
+  }
+  secret(ct: Uint8Array): Buffer {
+    return Buffer.from(kemDecaps(ct, this.dk));
+  }
+}
+
+/** The screen's side of a session's ML-KEM exchange (the fake screen of the tests, the browser hub's tests). */
+export function kemAnswer(ek: Uint8Array, m?: Uint8Array): { ct: Buffer; ss: Buffer } {
+  const r = kemEncaps(ek, m);
+  return { ct: Buffer.from(r.ct), ss: Buffer.from(r.ss) };
 }
 
 /** One direction of a session: its key and the number of the next message. */
@@ -60,6 +112,16 @@ export interface Session {
 /** HKDF(pairing key, nk || nd, "KSv1 session") → Kiosko→screen key, screen→Kiosko key. */
 export function sessionKeys(key: Buffer, nk: Buffer, nd: Buffer, side: 'kiosko' | 'screen'): Session {
   const okm = hkdf(key, Buffer.concat([nk, nd]), 'KSv1 session', 64);
+  const k2d = okm.subarray(0, 32), d2k = okm.subarray(32);
+  return side === 'kiosko' ? { tx: { key: Buffer.from(k2d), seq: 0n }, rx: { key: Buffer.from(d2k), seq: 0n } } : { tx: { key: Buffer.from(d2k), seq: 0n }, rx: { key: Buffer.from(k2d), seq: 0n } };
+}
+
+/**
+ * Protocol 2's: HKDF(ikm = pairing key || ML-KEM secret, salt = nk || nd || SHA256(ek) || SHA256(ct),
+ * "KSv2 session") → Kiosko→screen key, screen→Kiosko key.
+ */
+export function sessionKeys2(key: Buffer, ss: Uint8Array, nk: Buffer, nd: Buffer, ek: Uint8Array, ct: Uint8Array, side: 'kiosko' | 'screen'): Session {
+  const okm = hkdf(Buffer.concat([key, ss]), Buffer.concat([nk, nd, sha256(ek), sha256(ct)]), 'KSv2 session', 64);
   const k2d = okm.subarray(0, 32), d2k = okm.subarray(32);
   return side === 'kiosko' ? { tx: { key: Buffer.from(k2d), seq: 0n }, rx: { key: Buffer.from(d2k), seq: 0n } } : { tx: { key: Buffer.from(d2k), seq: 0n }, rx: { key: Buffer.from(k2d), seq: 0n } };
 }
@@ -93,11 +155,11 @@ export function open(d: Direction, hdr: Buffer, body: Buffer): { type: number; p
   return { type: pt[0]!, payload: pt.subarray(1) };
 }
 
-// ---- SPAKE2 --------------------------------------------------------------------
+// ---- SPAKE2 (with ML-KEM in protocol 2) ----------------------------------------------
 
-/** w = SHA256("KSv1 pake w" || uid || ":" || code) mod n. */
-export function spakeW(uid: string, code: string): bigint {
-  const h = createHash('sha256').update('KSv1 pake w').update(uid).update(':').update(code).digest();
+/** w = SHA256("KSv<proto> pake w" || uid || ":" || code) mod n. */
+export function spakeW(uid: string, code: string, proto: Proto = PROTO): bigint {
+  const h = createHash('sha256').update(`KSv${proto} pake w`).update(uid).update(':').update(code).digest();
   return scalarFrom(h) % N;
 }
 
@@ -107,9 +169,9 @@ function le64(n: number): Buffer {
   return b;
 }
 
-/** RFC 9382's transcript: each piece with its 8-byte little-endian length. */
-export function transcript(uid: string, X: Buffer, Y: Buffer, K: Buffer, w: bigint): Buffer {
-  const parts = [Buffer.from(ID_A), Buffer.from(uid), X, Y, K, scalarBytes(w)];
+/** RFC 9382's transcript, then (protocol 2) ML-KEM's key and ciphertext: each piece with its 8-byte little-endian length. */
+export function transcript(uid: string, X: Buffer, Y: Buffer, K: Buffer, w: bigint, kem?: { ek: Uint8Array; ct: Uint8Array }): Buffer {
+  const parts: Uint8Array[] = [Buffer.from(ID_A), Buffer.from(uid), X, Y, K, scalarBytes(w), ...(kem ? [kem.ek, kem.ct] : [])];
   return Buffer.concat(parts.flatMap((p) => [le64(p.length), p]));
 }
 
@@ -121,10 +183,13 @@ export interface SpakeKeys {
   cB: Buffer;
 }
 
-export function spakeKeys(tt: Buffer): SpakeKeys {
+/** The key schedule. Protocol 2 (`ss`, ML-KEM's secret): IKM = SHA256(TT) || ss, labels "KSv2 …". */
+export function spakeKeys(tt: Buffer, ss?: Uint8Array): SpakeKeys {
   const h = createHash('sha256').update(tt).digest();
-  const kc = hkdf(h, Buffer.alloc(0), 'KSv1 confirm', 64);
-  return { key: hkdf(h, Buffer.alloc(0), 'KSv1 pair key', 32), cA: hmac(kc.subarray(0, 32), tt), cB: hmac(kc.subarray(32), tt) };
+  const v = ss ? 'KSv2' : 'KSv1';
+  const ikm = ss ? Buffer.concat([h, ss]) : h;
+  const kc = hkdf(ikm, Buffer.alloc(0), `${v} confirm`, 64);
+  return { key: hkdf(ikm, Buffer.alloc(0), `${v} pair key`, 32), cA: hmac(kc.subarray(0, 32), tt), cB: hmac(kc.subarray(32), tt) };
 }
 
 const randomScalar = () => {
@@ -134,35 +199,63 @@ const randomScalar = () => {
   }
 };
 
-/** Kiosko's half (A): X = x·G + w·M, then the keys from the screen's Y. */
+/**
+ * Kiosko's half (A): X = x·G + w·M (and, protocol 2, an ML-KEM-768 key `ek`
+ * sent with it), then the keys from the screen's Y (and ciphertext).
+ * `x` and `kemSeed`: the tests' vectors only.
+ */
 export class SpakeA {
+  readonly proto: Proto;
   readonly X: Buffer;
+  /** Protocol 2: the ML-KEM key that goes with X. */
+  readonly ek: Buffer | null;
+  private readonly dk: Uint8Array | null;
   private readonly x: bigint;
   private readonly w: bigint;
   private readonly uid: string;
-  constructor(uid: string, code: string, x?: bigint) {
+  constructor(uid: string, code: string, o: { proto?: Proto; x?: bigint; kemSeed?: Uint8Array } = {}) {
+    this.proto = o.proto ?? PROTO;
     this.uid = uid;
-    this.w = spakeW(uid, code);
-    this.x = x ?? randomScalar();
+    this.w = spakeW(uid, code, this.proto);
+    this.x = o.x ?? randomScalar();
     this.X = encodePoint(pointAdd(mul(this.x, G), mul(this.w, spakePoints().M)));
+    if (this.proto === PROTO) {
+      const k = kemKeygen(o.kemSeed);
+      this.ek = Buffer.from(k.ek);
+      this.dk = k.dk;
+    } else {
+      this.ek = null;
+      this.dk = null;
+    }
   }
-  finish(Yb: Buffer): SpakeKeys & { K: Buffer } {
+  /** The screen's Y, and (protocol 2) its ML-KEM ciphertext. */
+  finish(Yb: Buffer, ct?: Uint8Array): SpakeKeys & { K: Buffer } {
     const Y = decodePoint(Yb);
     const K = mul(this.x, pointAdd(Y, pointNeg(mul(this.w, spakePoints().N))));
     if (!K) throw new Error('bad Y');
     const Kb = encodePoint(K);
-    return { ...spakeKeys(transcript(this.uid, this.X, encodePoint(Y), Kb, this.w)), K: Kb };
+    if (!this.dk || !this.ek) return { ...spakeKeys(transcript(this.uid, this.X, encodePoint(Y), Kb, this.w)), K: Kb };
+    if (!ct) throw new Error('no ML-KEM ciphertext');
+    const ss = kemDecaps(ct, this.dk);
+    return { ...spakeKeys(transcript(this.uid, this.X, encodePoint(Y), Kb, this.w, { ek: this.ek, ct }), ss), K: Kb };
   }
 }
 
-/** The screen's half (B), for the fake screen of the tests: what the firmware does. */
-export function spakeRespond(uid: string, code: string, Xb: Buffer, y?: bigint): SpakeKeys & { Y: Buffer; K: Buffer } {
-  const w = spakeW(uid, code);
+/**
+ * The screen's half (B), for the fake screen of the tests: what the firmware
+ * does. Protocol 2 when Kiosko sent an ML-KEM key (`ek`): it answers with a
+ * ciphertext. `y` and `m`: the tests' vectors only.
+ */
+export function spakeRespond(uid: string, code: string, Xb: Buffer, o: { ek?: Uint8Array; y?: bigint; m?: Uint8Array } = {}): SpakeKeys & { Y: Buffer; K: Buffer; ct: Buffer | null } {
+  const proto: Proto = o.ek ? PROTO : PROTO_V1;
+  const w = spakeW(uid, code, proto);
   const X = decodePoint(Xb);
-  const yy = y ?? randomScalar();
+  const yy = o.y ?? randomScalar();
   const Y = encodePoint(pointAdd(mul(yy, G), mul(w, spakePoints().N)));
   const K: Point = mul(yy, pointAdd(X, pointNeg(mul(w, spakePoints().M))));
   if (!K) throw new Error('bad X');
   const Kb = encodePoint(K);
-  return { ...spakeKeys(transcript(uid, encodePoint(X), Y, Kb, w)), Y, K: Kb };
+  if (!o.ek) return { ...spakeKeys(transcript(uid, encodePoint(X), Y, Kb, w)), Y, K: Kb, ct: null };
+  const { ct, ss } = kemEncaps(o.ek, o.m);
+  return { ...spakeKeys(transcript(uid, encodePoint(X), Y, Kb, w, { ek: o.ek, ct }), ss), Y, K: Kb, ct: Buffer.from(ct) };
 }

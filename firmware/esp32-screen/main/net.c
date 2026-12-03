@@ -147,7 +147,7 @@ static void txt_update(void)
     mdns_txt_item_t txt[] = {
         { "id", app_settings.id }, { "uid", app_uid }, { "model", BOARD_MODEL },
         { "w", w }, { "h", h }, { "rot", rot }, { "fw", esp_app_get_description()->version },
-        { "proto", "1" }, { "paired", app_settings.paired ? "1" : "0" },
+        { "proto", "2" }, { "paired", app_settings.paired ? "1" : "0" },
     };
     mdns_service_txt_set("_kiosko-screen", "_tcp", txt, sizeof(txt) / sizeof(txt[0]));
 }
