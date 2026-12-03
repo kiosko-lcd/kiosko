@@ -18,8 +18,14 @@ export { KEM_CT_LEN, KEM_EK_LEN } from '../browser/portable.ts';
 
 /** The protocol this Kiosko speaks: 2, pairing and sessions with ML-KEM. */
 export const PROTO = 2;
-/** The one before: SPAKE2 alone. Spoken only to a screen whose firmware has nothing else. */
+/**
+ * The one before: SPAKE2 alone. Spoken only to a screen whose firmware has nothing else.
+ * @deprecated Kiosko and the screen firmware drop it in their first release after
+ * {@link PROTO_V1_END}: a screen still on firmware before 0.1.6 then stops connecting.
+ */
 export const PROTO_V1 = 1;
+/** The day protocol 1's support ends (see PROTO_V1). Said in the warnings; nothing switches on it. */
+export const PROTO_V1_END = '2027-02-03';
 export type Proto = typeof PROTO | typeof PROTO_V1;
 export const PORT = 7428;
 export const NONCE_LEN = 32;

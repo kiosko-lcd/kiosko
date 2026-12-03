@@ -22,7 +22,7 @@ import { isFull, type FrameUpdate } from '../frame-parts.ts';
 import { PartsChannel } from './parts-channel.ts';
 import { FrameSeqs, InputListeners, readTap } from './screen-input.ts';
 import type { PresenceInfo } from '../presence.ts';
-import { PORT, PROTO_V1, type Proto } from './crypto.ts';
+import { PORT, PROTO_V1, PROTO_V1_END, type Proto } from './crypto.ts';
 import { ScreenError, T, nextSealed, openSession, sendSealed, type ScreenInfo, type Wire } from './link.ts';
 import { browser, type FoundScreen } from './mdns.ts';
 import type { Session } from './crypto.ts';
@@ -443,7 +443,7 @@ export class RemoteDevice {
     const r = this.status.remote;
     const pq = conn.proto === PROTO_V1 ? 'oldFirmware' : this.cfg.pq ? 'pq' : 'oldKey';
     if (pq !== r.pq) {
-      if (pq === 'oldFirmware') this.log(`${info.id || r.id}: its firmware (${info.fw}) speaks protocol 1 only, whose pairing and sessions a future quantum computer could open: update it, then pair it again`);
+      if (pq === 'oldFirmware') this.log(`${info.id || r.id}: its firmware (${info.fw}) speaks protocol 1 only, whose pairing and sessions a future quantum computer could open. Protocol 1 is deprecated and its support ends on ${PROTO_V1_END}: after that this screen won't connect until it is updated. Update its firmware (0.1.6 or later), then pair it again`);
       else if (pq === 'oldKey') this.log(`${info.id || r.id}: sessions are post-quantum (protocol 2), but its pairing key is from before it: pair it again to make that quantum-safe too`);
     }
     Object.assign(r, { id: info.id || r.id, fw: info.fw, model: info.model, w: info.w, h: info.h, rot: info.rot, host, since: Date.now(), pq });

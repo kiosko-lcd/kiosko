@@ -917,6 +917,7 @@ static void conn_task(void *arg)
             cJSON_Delete(j);
             send_error(fd, "busy", "out of memory");
         } else if (!send_plain(fd, KS_AUTH_OK, j)) {
+            if (pv == KS_PROTO_V1) ESP_LOGW(TAG, "Kiosko speaks protocol 1 (no ML-KEM): deprecated, its support ends on " KS_PROTO_V1_END ": update Kiosko");
             if (pv == KS_PROTO && !app_settings.pq) {
                 // From now on this key takes protocol 2 only.
                 app_settings.pq = true;

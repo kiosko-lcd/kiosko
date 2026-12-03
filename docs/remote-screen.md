@@ -137,6 +137,12 @@ breaking P-256 alone opens nothing.
   Kiosko's log says so once per screen: **pair those screens again** (BOOT,
   then *Pair*) to make their key quantum-safe too.
 
+**Protocol 1 is deprecated. Its support ends on 2027-02-03.** The first
+Kiosko and screen firmware released after that date drop it: a screen still
+on firmware before 0.1.6, or a Kiosko from before protocol 2, then stops
+connecting until it is updated. Until then each side warns in its log when it
+has to speak protocol 1.
+
 Kiosko makes the ML-KEM keys (a fresh one for each pairing and each
 session) and the screen only encapsulates to them. The screen's code is
 PQClean's (`firmware/esp32-screen/components/mlkem768/`); Kiosko's is

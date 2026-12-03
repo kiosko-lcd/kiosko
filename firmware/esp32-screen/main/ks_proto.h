@@ -13,7 +13,9 @@
 #include <stdint.h>
 
 #define KS_PROTO        2    // the newest this firmware speaks
-#define KS_PROTO_V1     1    // SPAKE2 alone: sessions only, with a key from before protocol 2
+#define KS_PROTO_V1     1    // SPAKE2 alone: sessions only, with a key from before protocol 2.
+                             // Deprecated: dropped in the first firmware after KS_PROTO_V1_END.
+#define KS_PROTO_V1_END "2027-02-03"
 #define KS_PORT         7428
 #define KS_NONCE_LEN    32
 #define KS_KEY_LEN      32

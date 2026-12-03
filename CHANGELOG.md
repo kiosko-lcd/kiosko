@@ -31,6 +31,13 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   them again (BOOT on a Wi-Fi screen, then *Pair*) to make the key itself
   quantum-safe. An open browser page reloads itself to the new viewer.
 
+### Deprecated
+
+- **Protocol 1 of Wi-Fi screens, until 2027-02-03.** It is the protocol
+  without ML-KEM, still spoken to screens on firmware before 0.1.6. The first
+  release after 2027-02-03 drops it, and those screens stop connecting until
+  their firmware is updated. Until then Kiosko's log warns about each one.
+
 ## [0.2.24] - 2026-12-03
 
 ### Added

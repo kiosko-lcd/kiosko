@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { createInterface } from 'node:readline/promises';
-import { Pairing, REMOTE_PORT, REMOTE_PROTO, loadConfig, normalize, otaUpdate, probe, remoteBrowser, saveConfig, screenLogs, unpairScreen, type Config, type Registry, type Screen } from '@kiosko/core';
+import { Pairing, REMOTE_PORT, REMOTE_PROTO, REMOTE_PROTO_V1_END, loadConfig, normalize, otaUpdate, probe, remoteBrowser, saveConfig, screenLogs, unpairScreen, type Config, type Registry, type Screen } from '@kiosko/core';
 import { remoteScreen } from './remote-api.ts';
 
 const say = (s: string) => console.log(s);
@@ -72,7 +72,7 @@ export async function remoteCommand(args: string[], o: { configPath: string; por
       rl.close();
       const key = (await p.finish(code)).toString('hex');
       const pq = p.proto === REMOTE_PROTO;
-      if (!pq) say(`warning: ${info.id}'s firmware (${info.fw}) pairs with protocol 1 only, which a future quantum computer could break: update its firmware, then pair it again`);
+      if (!pq) say(`warning: ${info.id}'s firmware (${info.fw}) pairs with protocol 1 only, which a future quantum computer could break. Protocol 1 is deprecated and its support ends on ${REMOTE_PROTO_V1_END}: update its firmware, then pair it again`);
       const next = structuredClone(cfg);
       const target = (opt('--screen') && next.screens.find((s) => s.id === opt('--screen'))) || next.screens.find((s) => s.device.driver === 'remote' && s.device.uid === info.uid);
       if (target) target.device = { driver: 'remote', uid: info.uid, id: info.id, key, ...(pq ? { pq } : {}), ...(isUid ? {} : { host: at.host }) };
