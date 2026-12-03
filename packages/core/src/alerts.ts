@@ -8,7 +8,21 @@
  * panel over (`forScreen`); alert-paint.ts draws it and the runtime sends
  * it. Seen ("ack") and snoozed are remembered here: an alert a plugin keeps
  * returning stays hidden once seen, and shows again when its id changes.
+ *
+ * A plugin's alert is remembered by its id for a day after the plugin last
+ * returned it (`FORGET_MS`): when it first came, whether it was seen or
+ * snoozed. A source that loses its device for a minute and finds it again
+ * (a Bluetooth sensor at the edge of its range) returns the same id after a
+ * gap: it is the same alert, still seen, still as old. That memory is kept in
+ * a file (`stateFile`), so a restart doesn't bring back what was seen.
+ *
+ * Each screen also closes an alert by itself once it has been there for a
+ * while (`ScreenAlerts.closeAfterMs`, 15 min for info and warn by default):
+ * counted from when Kiosko first saw it, so one that came during the quiet
+ * hours doesn't take the panel over in the morning about something long past.
  */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { ALERT_LEVELS, localize, type Alert, type AlertLevel } from '@kiosko/sdk';
 import { inQuietHours, screenAlerts, type Screen } from './config/model.ts';
 
@@ -63,6 +77,10 @@ const MAX_DETAIL = 240;
 export const TEST_ALERT_MS = 20_000;
 /** Snoozing without saying for how long. */
 export const DEFAULT_SNOOZE_MS = 10 * 60_000;
+/** How long a plugin's alert is remembered (since, seen, snoozed) after the plugin last returned it. */
+export const FORGET_MS = 24 * 3600_000;
+/** At most this many remembered in the state file: the most recently returned are kept. */
+export const MAX_REMEMBERED = 500;
 
 export const levelRank = (l: AlertLevel | 'off'): number => (l === 'off' ? Infinity : ALERT_LEVELS.indexOf(l));
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -109,6 +127,18 @@ export function parseAlert(raw: unknown, now: number, locale: string): Omit<Acti
 /** Highest level first, then the newest. */
 const order = (a: ActiveAlert, b: ActiveAlert) => levelRank(b.level) - levelRank(a.level) || b.since - a.since;
 
+/** What is remembered of a plugin's alert, by its id, also for a while after it stops coming. */
+interface Memo {
+  /** When Kiosko first saw it. */
+  since: number;
+  /** When a plugin last returned it. */
+  lastAt: number;
+  /** Its end, from its `ttlMs` as first seen (null: none). */
+  expiresAt: number | null;
+  seen?: true;
+  snoozedUntil?: number;
+}
+
 /** A plugin's alert as it comes, with where it came from. */
 export interface PluginAlert {
   alert: Alert;
@@ -122,18 +152,67 @@ export class AlertBoard {
   private fromPlugins = new Map<string, ActiveAlert>();
   /** Posted from outside, and tests: until seen, removed or expired. */
   private posted = new Map<string, ActiveAlert>();
-  /** Plugin alerts seen: hidden while the plugin keeps returning them. */
-  private seen = new Set<string>();
+  /** Posted alerts snoozed. */
   private snoozed = new Map<string, number>();
+  /** Plugin alerts, by id: kept for `FORGET_MS` after a plugin last returned them, and in `stateFile`. */
+  private memo = new Map<string, Memo>();
   private readonly log: (msg: string) => void;
-  constructor(log: (msg: string) => void = () => undefined) {
+  private readonly stateFile: string | null;
+  /** The memory changed in a way worth keeping at once (not just `lastAt`). */
+  private dirty = false;
+  private savedAt = 0;
+  constructor(log: (msg: string) => void = () => undefined, o: { stateFile?: string | null } = {}) {
     this.log = log;
+    this.stateFile = o.stateFile ?? null;
+    this.load();
+  }
+
+  private load(): void {
+    if (!this.stateFile || !existsSync(this.stateFile)) return;
+    try {
+      const raw = JSON.parse(readFileSync(this.stateFile, 'utf8')) as { alerts?: Record<string, Partial<Memo>> };
+      for (const [id, m] of Object.entries(raw.alerts ?? {})) {
+        if (typeof m?.since !== 'number' || typeof m.lastAt !== 'number') continue;
+        this.memo.set(id, {
+          since: m.since,
+          lastAt: m.lastAt,
+          expiresAt: typeof m.expiresAt === 'number' ? m.expiresAt : null,
+          ...(m.seen ? { seen: true as const } : {}),
+          ...(typeof m.snoozedUntil === 'number' ? { snoozedUntil: m.snoozedUntil } : {}),
+        });
+      }
+    } catch {
+      /* unreadable: start afresh */
+    }
+  }
+
+  /**
+   * Writes the memory: at once when it changed (an alert came, was seen,
+   * snoozed or forgotten), else at most once a minute, so when a source last
+   * returned an alert is kept too. `force`: now (Kiosko is stopping).
+   */
+  save(now: number, force = false): void {
+    if (!this.stateFile) return;
+    if (!force && !this.dirty && (now - this.savedAt < 60_000 || !this.fromPlugins.size)) return;
+    this.dirty = false;
+    this.savedAt = now;
+    const kept = [...this.memo.entries()].sort((a, b) => b[1].lastAt - a[1].lastAt).slice(0, MAX_REMEMBERED);
+    try {
+      mkdirSync(dirname(this.stateFile), { recursive: true });
+      const tmp = `${this.stateFile}.tmp`;
+      writeFileSync(tmp, `${JSON.stringify({ version: 1, alerts: Object.fromEntries(kept) })}\n`);
+      renameSync(tmp, this.stateFile);
+    } catch (err) {
+      this.log(`could not keep which alerts were seen: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /**
    * What the plugins return now. A plugin's alert keeps the `since` (and the
    * `expiresAt` of its `ttlMs`) of when it first came; one that is no longer
-   * returned is gone, and so is its "seen".
+   * returned is gone from the list, but its id is remembered for
+   * `FORGET_MS`: back within that time, it is as old as it was and still
+   * seen or snoozed.
    */
   sync(list: PluginAlert[], now: number, locale: string): void {
     const next = new Map<string, ActiveAlert>();
@@ -147,15 +226,24 @@ export class AlertBoard {
       }
       const id = `${from}:${a.id}`;
       if (next.has(id)) continue;
-      const prev = this.fromPlugins.get(id);
-      next.set(id, { ...a, id, origin, from, since: prev?.since ?? now, expiresAt: alert.expiresAt !== undefined ? a.expiresAt : prev?.expiresAt ?? a.expiresAt });
-    }
-    for (const id of this.fromPlugins.keys()) {
-      if (next.has(id)) continue;
-      this.seen.delete(id);
-      this.snoozed.delete(id);
+      const m = this.memo.get(id);
+      const since = m?.since ?? now;
+      const expiresAt = alert.expiresAt !== undefined ? a.expiresAt : (m?.expiresAt ?? a.expiresAt);
+      next.set(id, { ...a, id, origin, from, since, expiresAt });
+      if (!m) this.dirty = true;
+      this.memo.set(id, { ...m, since, lastAt: now, expiresAt });
     }
     this.fromPlugins = next;
+    this.forget(now);
+  }
+
+  /** Lets go of the ids no plugin returned for `FORGET_MS`. */
+  private forget(now: number): void {
+    for (const [id, m] of this.memo) {
+      if (now - m.lastAt < FORGET_MS || this.fromPlugins.has(id)) continue;
+      this.memo.delete(id);
+      this.dirty = true;
+    }
   }
 
   /** An alert from outside (`POST /api/alerts`). The same id again replaces it, and it shows again. */
@@ -195,13 +283,17 @@ export class AlertBoard {
     return this.posted.get(id) ?? this.fromPlugins.get(id);
   }
 
-  /** "Seen": a posted one is gone, a plugin's is hidden while the plugin returns it. */
+  /** "Seen": a posted one is gone, a plugin's is hidden while the plugin returns it (and for a day after it stops). */
   ack(id: string): 'ok' | 'unknown' | 'notDismissible' {
     const a = this.find(id);
     if (!a) return 'unknown';
     if (!a.dismissible) return 'notDismissible';
     if (this.posted.delete(id)) this.snoozed.delete(id);
-    else this.seen.add(id);
+    else {
+      const m = this.memo.get(id);
+      if (m) this.memo.set(id, { ...m, seen: true });
+      this.dirty = true;
+    }
     return 'ok';
   }
 
@@ -215,10 +307,23 @@ export class AlertBoard {
   /** Hidden for `ms`, then back (if still there). */
   snooze(id: string, ms: number, now: number): 'ok' | 'unknown' | 'notDismissible' {
     const a = this.find(id);
-    if (!a || this.seen.has(id)) return 'unknown';
+    if (!a || this.isSeen(id)) return 'unknown';
     if (!a.dismissible) return 'notDismissible';
-    this.snoozed.set(id, now + Math.max(60_000, Math.min(24 * 3600_000, ms)));
+    const until = now + Math.max(60_000, Math.min(24 * 3600_000, ms));
+    const m = this.posted.has(id) ? undefined : this.memo.get(id);
+    if (m) {
+      this.memo.set(id, { ...m, snoozedUntil: until });
+      this.dirty = true;
+    } else this.snoozed.set(id, until);
     return 'ok';
+  }
+
+  private isSeen(id: string): boolean {
+    return !this.posted.has(id) && !!this.memo.get(id)?.seen;
+  }
+
+  private snoozedUntil(id: string): number | undefined {
+    return this.posted.has(id) ? this.snoozed.get(id) : this.memo.get(id)?.snoozedUntil;
   }
 
   /** Takes a posted alert away (its cause is over). */
@@ -227,18 +332,25 @@ export class AlertBoard {
     return this.posted.delete(id);
   }
 
-  /** Drops what has expired. */
+  /** Drops what has expired, and keeps the memory in its file when it changed. */
   prune(now: number): void {
     for (const [id, a] of this.posted) if (a.expiresAt !== null && a.expiresAt <= now) this.posted.delete(id);
     for (const [id, until] of this.snoozed) if (until <= now) this.snoozed.delete(id);
+    for (const [id, m] of this.memo) {
+      if (m.snoozedUntil === undefined || m.snoozedUntil > now) continue;
+      const { snoozedUntil: _gone, ...rest } = m;
+      this.memo.set(id, rest);
+      this.dirty = true;
+    }
+    this.save(now);
   }
 
   /** Every alert not seen nor expired, the snoozed ones too (with `snoozedUntil`), highest first. */
   list(now: number): ActiveAlert[] {
     const out: ActiveAlert[] = [];
     for (const a of [...this.posted.values(), ...this.fromPlugins.values()]) {
-      if (this.seen.has(a.id) || (a.expiresAt !== null && a.expiresAt <= now)) continue;
-      const until = this.snoozed.get(a.id);
+      if (this.isSeen(a.id) || (a.expiresAt !== null && a.expiresAt <= now)) continue;
+      const until = this.snoozedUntil(a.id);
       out.push(until && until > now ? { ...a, snoozedUntil: until } : a);
     }
     return out.sort(order);
@@ -253,7 +365,17 @@ export class AlertBoard {
     const cfg = screenAlerts(screen);
     const onlyCritical = off || inQuietHours(cfg.quiet, now);
     const min = Math.max(levelRank(cfg.minLevel), onlyCritical ? levelRank('critical') : 0);
-    const here = this.list(now).filter((a) => !a.snoozedUntil && (!a.screens || a.screens.includes(screen.id)) && (a.origin === 'test' || levelRank(a.level) >= min));
+    const here = this.list(now).filter((a) => !a.snoozedUntil && (!a.screens || a.screens.includes(screen.id)) && (a.origin === 'test' || (levelRank(a.level) >= min && !closedHere(a, cfg, now))));
     return here.length ? { top: here[0]!, more: here.length - 1 } : null;
   }
+}
+
+/**
+ * Closed by itself on a screen: it has been there, since Kiosko first saw
+ * it, for the screen's `closeAfterMs` (`criticalCloseAfterMs` for a critical
+ * one; 0: never). It stays in the list, in the editor's band and in its tile.
+ */
+export function closedHere(a: Pick<ActiveAlert, 'level' | 'since'>, cfg: Pick<ReturnType<typeof screenAlerts>, 'closeAfterMs' | 'criticalCloseAfterMs'>, now: number): boolean {
+  const limit = a.level === 'critical' ? cfg.criticalCloseAfterMs : cfg.closeAfterMs;
+  return limit > 0 && now - a.since >= limit;
 }
