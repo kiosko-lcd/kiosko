@@ -55,7 +55,9 @@ characters and 32 steps, and a wildcard gathers at most 500 values.
 ### Colours by value
 
 **Colours by value** is a list of rules; the first one that holds gives the
-value its colour (green, blue, amber, red, the theme's accent or dim):
+value its colour (green, blue, amber, red, the theme's accent or dim; or
+**rise** and **fall** for a variation, green and red or the other way round
+as **Settings → Rises in** says):
 
 | Rule | Holds when the value is |
 |---|---|

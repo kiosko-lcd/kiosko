@@ -26,7 +26,7 @@ What it describes:
 
 - the structure: `screens` → `pages` → `tiles` → `widgets`, plus `devices`,
   `grid`, `interludes`, `sources`, `plugins`, `theme`, `themeSchedule`, `locale`,
-  `timeFormat`, `location`, `workday` and `server`, with defaults and
+  `timeFormat`, `risesIn`, `location`, `workday` and `server`, with defaults and
   descriptions;
 - one branch per widget type (`"type": "core/clock"`), whose `options` come
   from the plugin's own option schema, with titles, descriptions and the
@@ -47,6 +47,7 @@ Settings every widget or source shares, whatever its plugin:
 | Where | Key | |
 |---|---|---|
 | top level | `timeFormat` | `"auto"` (the language's habit), `"24h"` or `"12h"`: how every widget writes clock times |
+| top level | `risesIn` | `"auto"` (red in Chinese, Japanese and Korean, green elsewhere), `"green"` or `"red"`: the colour of a rise in widgets that show variations (`theme.colors.up`); a fall gets the other. Errors and warnings keep their colours |
 | top level | `threads` | `"auto"` (default), `"always"` or `"never"`: paint each screen in a thread of its own (auto: with two or more screens on and a core to spare for each; never: all on the main thread, as before) |
 | top level | `setup` | `"pending"` as the first run writes it (the panels say how to open the editor), then `"done"` or `"skipped"`: the editor's first-run setup has been gone through (or skipped) and is not offered on its own again; Settings → Setup runs it any time. Missing: offered while the config is still the first run's |
 | top level | `theme` | the panels' colour theme: `midnight` (default), `graphite`, `aurora`, `phosphor`, `paper` or `ink` |
