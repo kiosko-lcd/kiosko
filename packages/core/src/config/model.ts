@@ -332,11 +332,29 @@ export interface ScreenAlerts {
   minLevel: AlertThreshold;
   /** Quiet hours, `HH:MM` local time; `start` after `end` goes across midnight (22:00–07:00). */
   quiet?: { start: string; end: string };
+  /**
+   * An `info` or `warn` alert leaves this panel by itself once it has been
+   * there this long, counted from when Kiosko first saw it (it stays in its
+   * tile and in the editor's band). 0: never. Missing: `ALERT_CLOSE_MS`.
+   */
+  closeAfterMs?: number;
+  /** The same for `critical` ones. Missing or 0: they stay until seen. */
+  criticalCloseAfterMs?: number;
 }
 
+/** How long an info or warn alert takes a panel over, unless the screen says otherwise. */
+export const ALERT_CLOSE_MS = 15 * 60_000;
+/** The longest a screen may ask an alert to stay (beyond that, 0 = never says it better). */
+export const ALERT_CLOSE_MAX_MS = 24 * 3600_000;
+
 /** What a screen does with alerts, with the defaults filled in. */
-export function screenAlerts(s: Pick<Screen, 'alerts'>): ScreenAlerts {
-  return { minLevel: s.alerts?.minLevel ?? 'info', ...(s.alerts?.quiet ? { quiet: s.alerts.quiet } : {}) };
+export function screenAlerts(s: Pick<Screen, 'alerts'>): Required<Omit<ScreenAlerts, 'quiet'>> & Pick<ScreenAlerts, 'quiet'> {
+  return {
+    minLevel: s.alerts?.minLevel ?? 'info',
+    ...(s.alerts?.quiet ? { quiet: s.alerts.quiet } : {}),
+    closeAfterMs: s.alerts?.closeAfterMs ?? ALERT_CLOSE_MS,
+    criticalCloseAfterMs: s.alerts?.criticalCloseAfterMs ?? 0,
+  };
 }
 
 /**

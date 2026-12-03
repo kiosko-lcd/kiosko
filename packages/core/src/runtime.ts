@@ -129,7 +129,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   /** A screen painted in a thread stops it after its panel has been missing this long (see `PARK_AFTER_MS`). */
   parkAfterMs: number = PARK_AFTER_MS;
   /** Alerts from the plugins, from outside and the screens' tests (see alerts.ts). */
-  readonly alerts = new AlertBoard((m) => this.log('alerts', m));
+  readonly alerts: AlertBoard;
   /** Data changed since the plugins' alerts were last asked. */
   private alertsDirty = true;
   private alertsAskedAt = 0;
@@ -183,8 +183,10 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   readonly startedAt = Date.now();
   /** `processes`: who lists the running programs for `app` rules (tests pass a fake); null: nobody. Default: this system's (none in demo mode). */
   /** `jobsState`: the file where the jobs' last runs are kept across restarts (null: nowhere). */
-  constructor(registry: Registry, config: Config, o: { demo?: boolean; threadEntry?: URL; welcome?: boolean; editorUrl?: string; processes?: ProcessLister | null; appsEveryMs?: number; textWidths?: string | null; jobsState?: string | null } = {}) {
+  /** `alertsState`: the file where which alerts were seen, and since when, is kept across restarts (null: nowhere). */
+  constructor(registry: Registry, config: Config, o: { demo?: boolean; threadEntry?: URL; welcome?: boolean; editorUrl?: string; processes?: ProcessLister | null; appsEveryMs?: number; textWidths?: string | null; jobsState?: string | null; alertsState?: string | null } = {}) {
     super();
+    this.alerts = new AlertBoard((m) => this.log('alerts', m), { stateFile: o.demo ? null : (o.alertsState ?? null) });
     this.registry = registry;
     this.demoMode = !!o.demo;
     this.welcome = !!o.welcome && !o.demo;
@@ -513,6 +515,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     this.hub.stop();
     this.fetches.stop();
     this.jobs.stop();
+    this.alerts.save(Date.now(), true);
     // The isolated plugins' processes go with it.
     this.registry.close();
   }

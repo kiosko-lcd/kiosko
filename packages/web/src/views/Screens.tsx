@@ -1,7 +1,7 @@
 /** Screens (physical panels): connection, resolution, rotation, burn-in care and interludes. */
 import { typed } from '../forms/ime.ts';
 import { useState } from 'preact/hooks';
-import { ALERT_THRESHOLDS, TEXT_SCALE, detectedPicture, screenAlerts, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen } from '@kiosko/core/model';
+import { ALERT_CLOSE_MS, ALERT_THRESHOLDS, TEXT_SCALE, detectedPicture, screenAlerts, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen } from '@kiosko/core/model';
 import { api } from '../api.ts';
 import { DurationInput, SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
 import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
@@ -487,11 +487,13 @@ function ScreenCard({ s }: { s: Screen }) {
 function AlertSettings({ s, set }: { s: Screen; set: (fn: (x: Screen) => void, key?: string) => void }) {
   const a = screenAlerts(s);
   const [level, setLevel] = useState<'info' | 'warn' | 'critical'>('critical');
-  // Only what differs from the defaults is kept (every level, no quiet hours).
+  // Only what differs from the defaults is kept (every level, no quiet hours, info and warn closing at 15 min).
   const put = (fn: (x: ScreenAlerts) => void, key?: string) => set((x) => {
-    const next = screenAlerts(x);
+    const next: ScreenAlerts = screenAlerts(x);
     fn(next);
-    if (next.minLevel === 'info' && !next.quiet) delete x.alerts;
+    if (next.closeAfterMs === ALERT_CLOSE_MS) delete next.closeAfterMs;
+    if (!next.criticalCloseAfterMs) delete next.criticalCloseAfterMs;
+    if (next.minLevel === 'info' && Object.keys(next).length === 1) delete x.alerts;
     else x.alerts = next;
   }, key);
   const quiet = a.quiet ?? { start: '22:00', end: '07:00' };
@@ -524,6 +526,17 @@ function AlertSettings({ s, set }: { s: Screen; set: (fn: (x: Screen) => void, k
           </>
         )}
       </div>
+      <div class="field field-row">
+        <Toggle checked={a.closeAfterMs > 0} onChange={(v) => put((x) => (x.closeAfterMs = v ? ALERT_CLOSE_MS : 0))} />
+        <span>{tr('screens.closeAfter')}</span>
+        {a.closeAfterMs > 0 && <DurationInput value={a.closeAfterMs} min={60_000} onChange={(v) => put((x) => (x.closeAfterMs = v), 'alert-close')} />}
+      </div>
+      <div class="field field-row">
+        <Toggle checked={a.criticalCloseAfterMs > 0} onChange={(v) => put((x) => (x.criticalCloseAfterMs = v ? 60 * 60_000 : 0))} />
+        <span>{tr('screens.criticalCloseAfter')}</span>
+        {a.criticalCloseAfterMs > 0 && <DurationInput value={a.criticalCloseAfterMs} min={60_000} onChange={(v) => put((x) => (x.criticalCloseAfterMs = v), 'alert-close-critical')} />}
+      </div>
+      <p class="muted small">{tr('screens.closeAfterHint')}</p>
       <div class="row">
         <select class="input inline-select" value={level} onChange={(e) => setLevel((e.target as HTMLSelectElement).value as typeof level)} aria-label={tr('screens.testAlert')}>
           {(['info', 'warn', 'critical'] as const).map((l) => (

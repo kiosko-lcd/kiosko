@@ -4,8 +4,12 @@ import { createCanvas } from '@napi-rs/canvas';
 import { FONT_FAMILIES } from '@kiosko/sdk';
 import * as kit from '@loksly/lcd-canvas-kit';
 import { ALERT_ICONS, FLASH_MS, MAX_FRAME_AREA, alertIntensity, alertStepMs, fitTitle, frameWidth, iconFor, paintAlert } from './alert-paint.ts';
-import { AlertBoard, AlertError, TEST_ALERT_MS, parseAlert } from './alerts.ts';
-import { inQuietHours } from './config/model.ts';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AlertBoard, AlertError, FORGET_MS, MAX_REMEMBERED, TEST_ALERT_MS, closedHere, parseAlert } from './alerts.ts';
+import { ALERT_CLOSE_MS, inQuietHours } from './config/model.ts';
+import { normalizeAlerts } from './config/normalize.ts';
 import { registerFonts } from './fonts.ts';
 
 const at = (hh: number, mm = 0) => new Date(2026, 10, 21, hh, mm).getTime();
@@ -90,10 +94,16 @@ test('alerts: a plugin\'s stay seen while it returns them, and come back with a 
   assert.equal(b.ack('ci/pipeline:p1'), 'ok');
   sync(['p1'], NOW + 6000);
   assert.deepEqual(b.list(NOW + 6000), []);
-  // Gone and back: shown again.
+  // Gone and back within a day (a sensor out of range for a while): still seen, as old as it was.
   sync([], NOW + 7000);
   sync(['p1'], NOW + 8000);
-  assert.equal(b.list(NOW + 8000).length, 1);
+  assert.deepEqual(b.list(NOW + 8000), []);
+  // Not returned for a day: forgotten, and the next time it is a new alert.
+  sync([], NOW + 9000);
+  sync([], NOW + 9000 + FORGET_MS);
+  sync(['p1'], NOW + 10_000 + FORGET_MS);
+  assert.equal(b.list(NOW + 10_000 + FORGET_MS).length, 1);
+  assert.equal(b.list(NOW + 10_000 + FORGET_MS)[0]!.since, NOW + 10_000 + FORGET_MS);
   // Two instances returning the same id are one alert; a bad one is skipped, with a word in the log.
   const logged: string[] = [];
   const c = new AlertBoard((m) => logged.push(m));
@@ -272,4 +282,124 @@ test('a very long title on a small panel keeps inside the frame', () => {
     assert.ok(spans.length >= 1 && spans.length <= 3, `${w}×${h}: ${spans.length} title lines`);
     for (const s of spans) assert.ok(s.minX >= b && s.maxX <= w - b && s.y <= h - b, `${w}×${h}: line inside the frame`);
   }
+});
+
+const MIN = 60_000;
+const door = (now: number, b: AlertBoard, open = true, level: 'warn' | 'critical' = 'warn') =>
+  b.sync(open ? [{ alert: { id: 'door-hall@1', level, title: 'The door is open' }, origin: 'source', from: 'switchbot/devices' }] : [], now, 'en');
+const DOOR = 'switchbot/devices:door-hall@1';
+
+test('alerts: a source that comes and goes (a sensor at the edge of its range) brings its alert back neither new nor unseen', () => {
+  const b = new AlertBoard();
+  door(NOW, b);
+  door(NOW + MIN, b, false);
+  door(NOW + 2 * MIN, b);
+  assert.equal(b.list(NOW + 2 * MIN)[0]!.since, NOW, 'as old as when it first came');
+  assert.equal(b.ack(DOOR), 'ok');
+  for (let i = 3; i < 40; i++) door(NOW + i * MIN, b, i % 2 === 0);
+  assert.deepEqual(b.list(NOW + 40 * MIN), [], 'seen through every gap');
+  // Snoozed, the same: the snooze outlives a gap.
+  const c = new AlertBoard();
+  door(NOW, c);
+  assert.equal(c.snooze(DOOR, 30 * MIN, NOW), 'ok');
+  door(NOW + MIN, c, false);
+  door(NOW + 2 * MIN, c);
+  assert.equal(c.list(NOW + 2 * MIN)[0]!.snoozedUntil, NOW + 30 * MIN);
+});
+
+test('alerts: each screen closes an info or warn alert by itself after 15 min from when it first came; critical ones stay unless it says so', () => {
+  const b = new AlertBoard();
+  door(NOW, b);
+  const s = screen('hall');
+  assert.equal(b.forScreen(s, NOW + 14 * MIN)!.top.id, DOOR);
+  assert.equal(b.forScreen(s, NOW + 15 * MIN), null, 'closed on the panel');
+  assert.equal(b.list(NOW + 15 * MIN).length, 1, 'still in the list (the editor, its tile)');
+  // Gone and back: still closed, since it is as old as it was.
+  door(NOW + 16 * MIN, b, false);
+  door(NOW + 17 * MIN, b);
+  assert.equal(b.forScreen(s, NOW + 17 * MIN), null);
+  // A screen of its own mind: longer, or never.
+  assert.equal(b.forScreen(screen('desk', { minLevel: 'info', closeAfterMs: 60 * MIN }), NOW + 17 * MIN)!.top.id, DOOR);
+  assert.equal(b.forScreen(screen('desk', { minLevel: 'info', closeAfterMs: 0 }), NOW + 600 * MIN)!.top.id, DOOR);
+  // Critical: until seen by default; closed when the screen asks for it.
+  const c = new AlertBoard();
+  door(NOW, c, true, 'critical');
+  assert.equal(c.forScreen(s, NOW + 600 * MIN)!.top.level, 'critical');
+  assert.equal(c.forScreen(screen('hall', { minLevel: 'info', criticalCloseAfterMs: 60 * MIN }), NOW + 60 * MIN), null);
+  // Its own end, if sooner, still goes first.
+  const d = new AlertBoard();
+  d.sync([{ alert: { id: 'ring', level: 'info', title: 'Doorbell', ttlMs: MIN }, origin: 'source', from: 'door/bell' }], NOW, 'en');
+  assert.equal(d.forScreen(s, NOW + 2 * MIN), null);
+  assert.equal(d.list(NOW + 2 * MIN).length, 0);
+  // Tests always show, for their 20 s.
+  d.test({ id: 'hall', name: 'Hall' }, 'warn', NOW, { title: 'Test', text: '' });
+  assert.equal(d.forScreen(screen('hall', { minLevel: 'info', closeAfterMs: MIN }), NOW + TEST_ALERT_MS - 1)!.top.id, 'test:hall');
+  assert.equal(closedHere({ level: 'warn', since: NOW }, { closeAfterMs: ALERT_CLOSE_MS, criticalCloseAfterMs: 0 }, NOW + ALERT_CLOSE_MS), true);
+});
+
+test('alerts: one that came during the quiet hours does not take the panel over when they end, long after', () => {
+  const b = new AlertBoard();
+  const quiet = screen('bedroom', { minLevel: 'info', quiet: { start: '22:00', end: '07:00' } });
+  const night = at(23);
+  door(night, b);
+  assert.equal(b.forScreen(quiet, night), null, 'quiet');
+  for (let t = night; t <= at(23) + 8 * 60 * MIN; t += 5 * MIN) door(t, b);
+  const morning = new Date(2026, 10, 22, 7, 1).getTime();
+  assert.equal(b.forScreen(quiet, morning), null, 'closed: it came at 23:00');
+  // One that comes just before the end shows its last minutes after it.
+  const c = new AlertBoard();
+  const late = new Date(2026, 10, 22, 6, 55).getTime();
+  door(late, c);
+  assert.equal(c.forScreen(quiet, new Date(2026, 10, 22, 7, 1).getTime())!.top.id, DOOR);
+  // Posted from outside: the same limit, from when it was posted; posting it again shows it again.
+  const d = new AlertBoard();
+  d.post({ id: 'washer', level: 'info', title: 'The washer is done' }, NOW, 'en');
+  assert.equal(d.forScreen(screen('k'), NOW + 15 * MIN), null);
+  d.post({ id: 'washer', level: 'info', title: 'The washer is done' }, NOW + 20 * MIN, 'en');
+  assert.equal(d.forScreen(screen('k'), NOW + 20 * MIN)!.top.id, 'washer');
+});
+
+test('alerts: what was seen, and since when, is kept in a file: a restart brings nothing back', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-alerts-'));
+  try {
+    const file = join(dir, 'alerts.json');
+    const b = new AlertBoard(() => undefined, { stateFile: file });
+    door(NOW, b);
+    b.ack(DOOR);
+    b.prune(NOW + 1000);
+    const kept = JSON.parse(readFileSync(file, 'utf8')) as { alerts: Record<string, { since: number; seen?: boolean }> };
+    assert.deepEqual({ since: kept.alerts[DOOR]!.since, seen: kept.alerts[DOOR]!.seen }, { since: NOW, seen: true });
+    // Kiosko again: the source returns it; it is still seen.
+    const again = new AlertBoard(() => undefined, { stateFile: file });
+    door(NOW + 5 * MIN, again);
+    assert.deepEqual(again.list(NOW + 5 * MIN), []);
+    // One not seen keeps its age across the restart: closed on time, not 15 min after starting again.
+    const c = new AlertBoard(() => undefined, { stateFile: file });
+    c.sync([{ alert: { id: 'leak', level: 'warn', title: 'Leak' }, origin: 'source', from: 'home/leak' }], NOW, 'en');
+    c.prune(NOW);
+    const d = new AlertBoard(() => undefined, { stateFile: file });
+    d.sync([{ alert: { id: 'leak', level: 'warn', title: 'Leak' }, origin: 'source', from: 'home/leak' }], NOW + 16 * MIN, 'en');
+    assert.equal(d.list(NOW + 16 * MIN).find((a) => a.id === 'home/leak:leak')!.since, NOW);
+    assert.equal(d.forScreen(screen('s'), NOW + 16 * MIN), null);
+    // A broken file: start afresh, say nothing.
+    writeFileSync(file, '{ not json');
+    assert.doesNotThrow(() => new AlertBoard(() => undefined, { stateFile: file }));
+    // Bounded: the most recently returned are kept.
+    const many = new AlertBoard(() => undefined, { stateFile: file });
+    many.sync(Array.from({ length: MAX_REMEMBERED + 20 }, (_, i) => ({ alert: { id: `a${i}`, level: 'info' as const, title: 'A' }, origin: 'source' as const, from: 'x/y' })), NOW, 'en');
+    many.save(NOW, true);
+    assert.equal(Object.keys((JSON.parse(readFileSync(file, 'utf8')) as { alerts: object }).alerts).length, MAX_REMEMBERED);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('alerts: the screen settings for closing by themselves, normalized', () => {
+  assert.deepEqual(normalizeAlerts({ minLevel: 'info' }), {});
+  assert.deepEqual(normalizeAlerts({ minLevel: 'info', closeAfterMs: ALERT_CLOSE_MS }), {});
+  assert.deepEqual(normalizeAlerts({ closeAfterMs: 0 }), { alerts: { minLevel: 'info', closeAfterMs: 0 } });
+  assert.deepEqual(normalizeAlerts({ closeAfterMs: 1000 }), { alerts: { minLevel: 'info', closeAfterMs: MIN } }, 'at least a minute');
+  assert.deepEqual(normalizeAlerts({ closeAfterMs: 1e12 }), { alerts: { minLevel: 'info', closeAfterMs: 24 * 60 * MIN } }, 'at most a day');
+  assert.deepEqual(normalizeAlerts({ closeAfterMs: 'soon' }), {});
+  assert.deepEqual(normalizeAlerts({ minLevel: 'warn', criticalCloseAfterMs: 30 * MIN }), { alerts: { minLevel: 'warn', criticalCloseAfterMs: 30 * MIN } });
 });

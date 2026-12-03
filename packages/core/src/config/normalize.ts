@@ -7,7 +7,7 @@ import { TIME_FORMATS } from '@kiosko/sdk/format';
 import { DEFAULT_WORKDAY } from '@kiosko/sdk/workday';
 import { suggestGrid } from '../layout/grid.ts';
 import { isProfileId, normalizeProfiles } from './profiles.ts';
-import { ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, TLS_MODES, TOUCH_MODES, type Config, type NetworkScreens, type NetworkScreensTls, type Screen, type ScreenAlerts, type ScreenTouch, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
+import { ALERT_CLOSE_MAX_MS, ALERT_CLOSE_MS, ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, TLS_MODES, TOUCH_MODES, type Config, type NetworkScreens, type NetworkScreensTls, type Screen, type ScreenAlerts, type ScreenTouch, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
 
 /**
  * Fills gaps of a config written by hand or by an older version. Never throws.
@@ -196,15 +196,30 @@ export function normalizeContextTiming(raw: unknown): { context?: ContextTiming 
   return { context: { ...(minMs !== undefined ? { minMs } : {}), ...(holdMs !== undefined ? { holdMs } : {}) } };
 }
 
-/** A screen's alert settings; left out when they are the defaults (every level, no quiet hours). */
+/** How long an alert may stay on a panel: 0 (never closes) or from a minute to a day; anything else, the default. */
+function closeMs(v: unknown, fallback: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return fallback;
+  if (v === 0) return 0;
+  return Math.round(Math.min(ALERT_CLOSE_MAX_MS, Math.max(60_000, v)));
+}
+
+/** A screen's alert settings; only what differs from the defaults is kept (every level, no quiet hours, info and warn closing at 15 min). */
 export function normalizeAlerts(raw: unknown): { alerts?: ScreenAlerts } {
   if (!raw || typeof raw !== 'object') return {};
   const a = raw as Partial<ScreenAlerts>;
   const minLevel = ALERT_THRESHOLDS.includes(a.minLevel as never) ? a.minLevel! : 'info';
   const q = a.quiet;
   const quiet = q && typeof q === 'object' && HHMM.test(String(q.start)) && HHMM.test(String(q.end)) && q.start !== q.end ? { start: q.start, end: q.end } : undefined;
-  if (minLevel === 'info' && !quiet) return {};
-  return { alerts: { minLevel, ...(quiet ? { quiet } : {}) } };
+  const closeAfterMs = closeMs(a.closeAfterMs, ALERT_CLOSE_MS);
+  const criticalCloseAfterMs = closeMs(a.criticalCloseAfterMs, 0);
+  const out: ScreenAlerts = {
+    minLevel,
+    ...(quiet ? { quiet } : {}),
+    ...(closeAfterMs !== ALERT_CLOSE_MS ? { closeAfterMs } : {}),
+    ...(criticalCloseAfterMs ? { criticalCloseAfterMs } : {}),
+  };
+  if (minLevel === 'info' && Object.keys(out).length === 1) return {};
+  return { alerts: out };
 }
 
 /** Bounds of a screen's touch times, ms (see `ScreenTouch`). */
