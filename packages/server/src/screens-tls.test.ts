@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { X509Certificate, createPrivateKey } from 'node:crypto';
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -54,6 +54,12 @@ test('your certificate: PEM files, a PEM with both, and what goes wrong with the
   assert.ok(loadFiles({ mode: 'files', cert, key: locked, passphrase: 'open sesame' }).x);
   assert.equal(problem(() => loadFiles({ mode: 'files', cert, key: locked })), 'passphrase');
   assert.equal(problem(() => loadFiles({ mode: 'files', cert, key: locked, passphrase: 'nope' })), 'passphrase');
+  // The older PEM encryption (Proc-Type: 4,ENCRYPTED), without its passphrase: said before OpenSSL
+  // would ask for it on a terminal.
+  const old = f.put('old.key', createPrivateKey(c.key).export({ type: 'sec1', format: 'pem', cipher: 'aes-256-cbc', passphrase: 'open sesame' }) as string);
+  assert.match(readFileSync(old, 'utf8'), /Proc-Type: 4,ENCRYPTED/);
+  assert.equal(problem(() => loadFiles({ mode: 'files', cert, key: old })), 'passphrase');
+  assert.ok(loadFiles({ mode: 'files', cert, key: old, passphrase: 'open sesame' }).x);
 });
 
 test('your certificate: a PKCS#12 bundle (.pfx) with its passphrase', { skip: !hasOpenssl() && 'no openssl here to make a .pfx' }, (t) => {
