@@ -95,7 +95,7 @@ static void test_patch(void)
 // Protocol 2: the pairing (SPAKE2 with ML-KEM-768) and a session, against Kiosko's vectors.
 static void test_v2(void)
 {
-    uint8_t w[32], want[64], X[65], Y[65], cA[32], cB[32], key[32], y[32], m[32], ss[32];
+    uint8_t w[32], want[65], X[65], Y[65], cA[32], cB[32], key[32], y[32], m[32], ss[32];
     size_t n;
     ks_spake_w(V_UID, V_CODE, w);
     hx(V_V2_W, want, 32);
