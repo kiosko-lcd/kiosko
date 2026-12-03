@@ -27,7 +27,7 @@ const TILE_KEYS = { id: 1, x: 1, y: 1, w: 1, h: 1, locked: 1, widgets: 1, rotate
 const WIDGET_KEYS = { id: 1, type: 1, title: 1, options: 1, intervalMs: 1, when: 1, disabled: 1, zoom: 1, takeOver: 1, hideWhenEmpty: 1, profile: 1 } satisfies Record<keyof WidgetInstance, 1>;
 const INTERLUDE_KEYS = { id: 1, type: 1, enabled: 1, everyMs: 1, maxSeconds: 1, options: 1 } satisfies Record<keyof InterludeSlot, 1>;
 const GRID_KEYS = { cols: 1, rows: 1, gap: 1, padding: 1 } satisfies Record<keyof GridSpec, 1>;
-const NET_KEYS = { enabled: 1, host: 1, port: 1, tls: 1 } satisfies Record<keyof NetworkScreens, 1>;
+const NET_KEYS = { enabled: 1, host: 1, port: 1, tls: 1, pushes: 1 } satisfies Record<keyof NetworkScreens, 1>;
 const TLS_KEYS = { mode: 1, cert: 1, key: 1, passphrase: 1, names: 1, redirect: 1 } satisfies Record<keyof NetworkScreensTls, 1>;
 
 /** Every field set, none to its default: normalize must give it back unchanged. */
@@ -46,7 +46,7 @@ const FULL: Config = {
   plugins: { disabled: ['demo'] },
   server: { host: '127.0.0.1', port: 7421 },
   homeassistant: { enabled: true, broker: 'mqtt://ha.local:1883', username: 'kiosko', password: 's3cret', discoveryPrefix: 'ha', nodeId: 'desk' },
-  networkScreens: { enabled: true, host: '192.168.1.5', port: 7430, tls: { mode: 'files', cert: '/etc/kiosko/screens.pem', key: '/etc/kiosko/screens.key', passphrase: 'open sesame', names: ['screens.example.lan'], redirect: true } },
+  networkScreens: { enabled: true, host: '192.168.1.5', port: 7430, tls: { mode: 'files', cert: '/etc/kiosko/screens.pem', key: '/etc/kiosko/screens.key', passphrase: 'open sesame', names: ['screens.example.lan'], redirect: true }, pushes: true },
   threads: 'never',
   setup: 'done',
   bootAnimation: false,
@@ -144,13 +144,18 @@ test('config schema stays in sync with the types and with normalize', () => {
   assert.deepEqual(validateJson(schema, normalize(sparse)), []);
 });
 
-test('normalize: a screen\'s sound, off at 70 % unless it says', () => {
+test('normalize: a screen\'s sound (off at 70 % unless it says), and pushes from the network only when asked', () => {
   const sound = (raw: unknown) => normalize({ screens: [{ id: 's', sound: raw }] } as never).screens[0]!.sound;
   assert.equal(sound(undefined), undefined);
   assert.equal(sound('loud'), undefined);
   assert.deepEqual(sound({}), { on: false, volume: 70 });
   assert.deepEqual(sound({ on: true, volume: 133.4 }), { on: true, volume: 100 });
   assert.deepEqual(sound({ on: 'yes', volume: -3 }), { on: false, volume: 0 });
+  const pushes = (raw: unknown) => normalize({ networkScreens: { enabled: true, pushes: raw } as never }).networkScreens?.pushes;
+  assert.equal(pushes(true), true);
+  for (const no of [undefined, false, 'true', 1]) assert.equal(pushes(no), undefined, String(no));
+  // Taking pushes from the network is a risk `kiosko config import` lists before applying.
+  assert.equal((configSchema(plugins) as S).properties.networkScreens.properties.pushes['x-risk'], 'network');
 });
 
 test('normalize: the network screens\' HTTPS, as written; nothing of it, or an unknown mode, is plain http', () => {

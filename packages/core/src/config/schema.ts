@@ -332,6 +332,7 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
               redirect: { type: 'boolean', default: false, description: 'Plain http:// on the same port answers with a redirect to https:// and nothing else. Off: plain http gets nothing at all.' },
             },
           },
+          pushes: { type: 'boolean', default: false, description: 'Also take pushes (POST /api/push/<name>, with each name\'s token) and serve the calling page (/call/) from other computers on the network: a reception desk, a queue system. Nothing else of the editor\'s API. Prefer it with HTTPS (tls): a token sent over plain http can be read on the network.', 'x-risk': 'network' },
         },
       },
       threads: {

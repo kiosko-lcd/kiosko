@@ -1,8 +1,10 @@
-// The viewer's sounds (packages/web/src/viewer/sound.ts): what can run without a browser.
+// The viewer's sounds (packages/web/src/viewer/sound.ts) and the reception page's words and tickets
+// (packages/web/src/call): what can run without a browser. The real browser is the sandbox check.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readCue } from '../../web/src/viewer/client.ts';
 import { CHIME_NOTES, SoundPlayer, chimeLength, pickVoice } from '../../web/src/viewer/sound.ts';
+import { CALL_LANGS, callTexts, fill, numberOf, ticket } from '../../web/src/call/texts.ts';
 
 test('viewer: a CUE is taken only with something to play, its language a tag, its volume 0-100', () => {
   assert.deepEqual(readCue({ chime: 'dingdong', say: ' Turno A 42 ', lang: 'es', vol: 40 }), { chime: 'dingdong', say: 'Turno A 42', lang: 'es', volume: 40 });
@@ -106,4 +108,20 @@ test('viewer: a browser that lets it play (a kiosk with autoplay) plays at once,
   await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(b.played, []);
   assert.equal(b.said.length, 2);
+});
+
+test('reception page: the same words in every language, with the same placeholders; tickets numbered', () => {
+  const en = callTexts('en');
+  const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const lang of CALL_LANGS) {
+    const tx = callTexts(lang);
+    assert.deepEqual(Object.keys(tx).sort(), Object.keys(en).sort(), lang);
+    for (const k of Object.keys(en) as (keyof typeof en)[]) assert.deepEqual(holes(tx[k]), holes(en[k]), `${lang} ${k}`);
+  }
+  assert.equal(fill(en.called, { id: 'A-042', to: 'Room 3' }), 'Called A-042 to Room 3.');
+  assert.equal(ticket('A', 42), 'A-042');
+  assert.equal(ticket(' ', 7), '007');
+  assert.equal(ticket('B', 1234), 'B-1234');
+  assert.equal(numberOf('A-042'), 42);
+  assert.equal(numberOf('Box'), null);
 });

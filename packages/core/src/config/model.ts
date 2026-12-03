@@ -441,6 +441,13 @@ export interface NetworkScreens {
   port: number;
   /** HTTPS: the page and the WebSocket over TLS (see `NetworkScreensTls`). Absent = plain http. */
   tls?: NetworkScreensTls;
+  /**
+   * It also takes pushes (`POST /api/push/<name>`, each name's token) and
+   * serves the calling page (`/call/`), from other computers on the network:
+   * a reception desk, a queue system. Nothing else of the editor's API.
+   * Absent: off.
+   */
+  pushes?: boolean;
 }
 
 /** How the network-screens server encrypts its connections. */

@@ -116,11 +116,52 @@ export function NetworkScreensCard() {
         </div>
       </div>
       <HttpsSettings net={net} st={st} set={set} />
+      <PushesFromNetwork net={net} st={st} set={set} />
       {st?.listening && <Addresses st={st} />}
       <a class="btn ghost small" href={browserGuideUrl()} target="_blank" rel="noreferrer">
         <Icon name="book-open" size={13} /> {tr('browser.guide')}
       </a>
     </section>
+  );
+}
+
+/**
+ * Pushes from other computers (docs/rest-webhook.md, "From another computer"): the network-screens
+ * server also takes `POST /api/push/<name>`, with the push name's token, and serves the reception
+ * page. Off by default; HTTPS asked for, since the token travels with each push.
+ */
+function PushesFromNetwork({ net, st, set }: { net: NetworkScreens; st: BrowserState | null; set: (patch: Partial<NetworkScreens>) => void }) {
+  const hooks = config.value?.push?.hooks ?? [];
+  const name = hooks.find((h) => h.name === 'waiting-room')?.name ?? hooks[0]?.name ?? '<name>';
+  const base = st?.listening ? st.urls[0] : null;
+  const at = base ? new URL(`api/push/${encodeURIComponent(name)}`, base).href : null;
+  const secure = !!net.tls && net.tls.mode !== 'off';
+  const own = net.tls?.mode === 'self-signed';
+  const curl = at ? `curl -X POST${own ? ' --cacert kiosko-ca.crt' : ''} -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{"id":"A-042","to":"Room 3"}' ${at}` : null;
+  return (
+    <div class="net-pushes">
+      <div class="field field-row">
+        <Toggle checked={net.pushes === true} onChange={(v) => set({ pushes: v || undefined })} />
+        <span>{tr('browser.pushes')}</span>
+      </div>
+      <p class="muted small">{tr('browser.pushesHelp')}</p>
+      {net.pushes && !secure && <p class="small wiz-warn">{tr('browser.pushesPlain')}</p>}
+      {net.pushes && at && (
+        <div class="small">
+          <p class="muted small">{tr('browser.pushesAt')}</p>
+          <div class="mono browser-url">{at}</div>
+          <p class="muted small">{tr('browser.pushesCurl')}</p>
+          <pre class="code push-curl">{curl}</pre>
+          {own && <p class="muted small">{tr('browser.pushesCa')}</p>}
+          <p class="muted small">{tr('browser.pushesCall')}</p>
+          <div class="mono browser-url">
+            <a href={new URL('call/', base!).href} target="_blank" rel="noreferrer">
+              {new URL('call/', base!).href}
+            </a>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

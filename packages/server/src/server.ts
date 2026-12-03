@@ -382,7 +382,18 @@ export function startServer(o: ServerOptions) {
   // The network-screens server (screens-server.ts): a server of its own, started and stopped with the config.
   // With HTTPS, screens-tls.ts says which certificate it serves (Kiosko's own ones in its folder, tls/).
   const tls = new ScreensTls({ home, log: (m) => runtime.log('network-screens', m) });
-  const screens = (o.networkScreens ?? !runtime.demoMode) ? new ScreensServer({ hub: runtime.browsers, viewerDir: join(root, 'viewer'), log: (m) => runtime.log('network-screens', m), authority: () => tls.authorityDer() }) : null;
+  const screens = (o.networkScreens ?? !runtime.demoMode)
+    ? new ScreensServer({
+        hub: runtime.browsers,
+        viewerDir: join(root, 'viewer'),
+        log: (m) => runtime.log('network-screens', m),
+        authority: () => tls.authorityDer(),
+        // Pushes from other computers (and the reception page) only while the config says so: off by default.
+        push,
+        pushes: () => runtime.config.networkScreens?.pushes === true,
+        callDir: join(root, 'call'),
+      })
+    : null;
   const net: { enabled: boolean; host: string; port: number; listening: boolean; secure: boolean; error: string | null; sandboxed?: boolean } = { enabled: false, host: '', port: 0, listening: false, secure: false, error: null };
   let netSync: Promise<void> = Promise.resolve();
   let netClosed = false;
@@ -898,6 +909,8 @@ export function startServer(o: ServerOptions) {
     const rel = normPath(decodeURIComponent(pathname)).replace(/^([/\\])+/, '');
     let file = join(root, rel || 'index.html');
     if (!file.startsWith(root)) return void json(res, 400, { error: 'bad path' });
+    // A folder with a page of its own (the reception page, /call/) serves it; anything else, the editor.
+    if (existsSync(file) && statSync(file).isDirectory() && existsSync(join(file, 'index.html'))) file = join(file, 'index.html');
     if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
     if (!existsSync(file)) {
       res.writeHead(500, { 'content-type': 'text/plain' });

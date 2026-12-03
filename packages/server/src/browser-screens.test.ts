@@ -10,11 +10,12 @@ import type { Canvas } from '@kiosko/sdk';
 
 const { createCanvas, loadImage } = CANVAS;
 
-import core from '@kiosko/plugin-core';
+import core, { pushes } from '@kiosko/plugin-core';
 import { ViewerClient, type KeyStore, type ViewerCue, type ViewerState, type WsLike } from '../../web/src/viewer/client.ts';
 import { followViewer } from './browser-api.ts';
 import { startServer } from './server.ts';
 import { freePort, portOf } from './listening.test-helper.ts';
+import { PUSH_FAILURES_PER_MINUTE } from './screens-server.ts';
 import { starterConfig } from './starter.ts';
 
 process.env.KIOSKO_QUIET = '1';
@@ -491,6 +492,76 @@ test('browser screens: a page left open across an update hears that Kiosko serve
   await turn(false);
   await turn(true);
   await until(() => updates === 1);
+});
+
+const PUSH_TOKEN = 'wr_0123456789abcdefABCDEF';
+
+test('network screens: pushes from the network only when switched on, POST only, with the push name\'s token; the reception page with them; nothing else of the API', async (t) => {
+  const port = await freePort();
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port }, undefined, { push: { hooks: [{ name: 'waiting-room', token: PUSH_TOKEN }] } });
+  t.after(() => pushes.configure([]));
+  mkdirSync(join(k.dir, 'call'));
+  writeFileSync(join(k.dir, 'call', 'index.html'), '<!doctype html><title>call page</title>');
+  writeFileSync(join(k.dir, 'call', 'call.js'), 'console.log("call")');
+  await k.srv.networkScreensReady();
+  const at = (path: string, init?: RequestInit) => fetch(`http://127.0.0.1:${port}${path}`, init);
+  const post = (body: unknown, token = PUSH_TOKEN, path = '/api/push/waiting-room', method = 'POST') => at(path, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  // Off (the default): neither the pushes nor the page are there.
+  assert.equal((await post({ id: 'A-001', to: 'Room 1' })).status, 404);
+  assert.equal((await at('/call/')).status, 404);
+
+  // Switched on: no restart needed.
+  k.rt.apply(normalize({ ...k.rt.config, networkScreens: { ...k.rt.config.networkScreens!, pushes: true } }));
+  const ok = await post({ id: 'A-042', to: 'Room 3', action: 'call' });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json() as { name: string }).name, 'waiting-room');
+  assert.match(ok.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+  assert.deepEqual(pushes.get('waiting-room')?.payload, { id: 'A-042', to: 'Room 3', action: 'call' });
+  // PUT and `?token=` too, as on the editor's port.
+  assert.equal((await at(`/api/push/waiting-room?token=${PUSH_TOKEN}`, { method: 'PUT', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'id=A-043&to=Room+3' })).status, 200);
+  assert.deepEqual(pushes.get('waiting-room')?.payload, { id: 'A-043', to: 'Room 3' });
+  // What a push holds is read on the editor's port only; forgetting it too.
+  for (const method of ['GET', 'DELETE', 'PATCH']) {
+    const r = await at('/api/push/waiting-room', { method, headers: { authorization: `Bearer ${PUSH_TOKEN}` } });
+    assert.equal(r.status, 405, method);
+    assert.equal(r.headers.get('allow'), 'POST, PUT');
+  }
+  assert.deepEqual(pushes.get('waiting-room')?.payload, { id: 'A-043', to: 'Room 3' }, 'not forgotten');
+  // The same size limit.
+  assert.equal((await post({ big: 'x'.repeat(70 * 1024) })).status, 413);
+  // Nothing else of the API, with or without the token.
+  for (const path of ['/api/state', '/api/config', '/api/push', '/api/push/', '/api/push/waiting-room/x', '/api/pushes/waiting-room', '/api/browser', '/api/screens/x/test-sound', '/api/alerts', '/secret.txt', '/call/../secret.txt', '/call/secret.txt']) {
+    for (const method of ['GET', 'POST']) {
+      const r = await at(path, { method, headers: { authorization: `Bearer ${PUSH_TOKEN}`, 'x-kiosko': '1', 'content-type': 'application/json' }, ...(method === 'POST' ? { body: '{}' } : {}) });
+      assert.equal(r.status, 404, `${method} ${path}`);
+      assert.doesNotMatch(await r.text(), /editor|"config"|version|secret/, `${method} ${path}`);
+    }
+  }
+  // The reception page, with the viewer's headers; on the editor's port as well.
+  const page = await at('/call/');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /call page/);
+  assert.match(page.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+  assert.equal((await at('/call/call.js')).status, 200);
+  const editorPage = await fetch(`http://127.0.0.1:${k.port.editor}/call/`);
+  assert.match(await editorPage.text(), /call page/);
+
+  // A wrong token: 401 like an unknown name; an address that keeps trying waits, even with the right one.
+  assert.equal((await post({ id: 'B-001' }, 'wrong-token-0123456789')).status, 401);
+  assert.equal((await post({ id: 'B-001' }, PUSH_TOKEN, '/api/push/nobody')).status, 401);
+  for (let i = 2; i < PUSH_FAILURES_PER_MINUTE; i++) assert.equal((await post({ id: 'B-001' }, `wrong-token-${i}-0123456789`)).status, 401);
+  const wait = await post({ id: 'B-001' });
+  assert.equal(wait.status, 429);
+  assert.ok(Number(wait.headers.get('retry-after')) > 0);
+  // The editor's port is not affected.
+  const local = await fetch(`http://127.0.0.1:${k.port.editor}/api/push/waiting-room`, { method: 'POST', headers: { authorization: `Bearer ${PUSH_TOKEN}` }, body: '{"id":"B-002"}' });
+  assert.equal(local.status, 200);
+
+  // Switched off again: gone at once.
+  k.rt.apply(normalize({ ...k.rt.config, networkScreens: { ...k.rt.config.networkScreens!, pushes: false } }));
+  assert.equal((await at('/call/')).status, 404);
+  assert.equal((await post({ id: 'C-001' })).status, 404);
 });
 
 test('browser screens with sound: a viewer that plays sound gets the test, an alert\'s and in its language; an older one gets nothing', async (t) => {

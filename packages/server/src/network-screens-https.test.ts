@@ -13,7 +13,7 @@ import { test, type TestContext } from 'node:test';
 import * as tlsModule from 'node:tls';
 import type { TLSSocket } from 'node:tls';
 import { Registry, Runtime, normalize, type Config } from '@kiosko/core';
-import core from '@kiosko/plugin-core';
+import core, { pushes } from '@kiosko/plugin-core';
 import { ViewerClient, type KeyStore, type ViewerState, type WsLike } from '../../web/src/viewer/client.ts';
 import { startServer } from './server.ts';
 import { freePort, portOf } from './listening.test-helper.ts';
@@ -187,6 +187,35 @@ test('HTTPS: plain http gets a redirect when asked for, and nothing else', async
   assert.match(ws, /^HTTP\/1\.1 400/);
   // Over TLS it is the viewer.
   assert.equal((await get(k.port, '/')).status, 200);
+});
+
+test('HTTPS: pushes from the network over TLS; in plain http only the redirect, and nothing kept', async (t) => {
+  const k = await kiosko(t, { mode: 'self-signed', redirect: true });
+  await k.srv.networkScreensReady();
+  t.after(() => pushes.configure([]));
+  const token = 'wr_0123456789abcdefABCDEF';
+  const cur = (await k.call('GET', '/api/state')).body;
+  const c = structuredClone(cur.config);
+  c.networkScreens.pushes = true;
+  c.push = { hooks: [{ name: 'waiting-room', token }] };
+  assert.equal((await k.call('PUT', '/api/config', { config: c, baseRev: cur.rev })).status, 200);
+  await k.srv.networkScreensReady();
+  const body = JSON.stringify({ id: 'A-042', to: 'Room 3' });
+  const status = await new Promise<number>((ok, fail) => {
+    const req = httpsRequest({ host: '127.0.0.1', port: k.port, path: '/api/push/waiting-room', method: 'POST', rejectUnauthorized: false, agent: false, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } }, (res) => {
+      res.resume();
+      res.on('end', () => ok(res.statusCode ?? 0));
+    });
+    req.on('error', fail);
+    req.end(body);
+  });
+  assert.equal(status, 200);
+  assert.deepEqual(pushes.get('waiting-room')?.payload, { id: 'A-042', to: 'Room 3' });
+  // The same push in plain http: the redirect (the client sent its token in the clear, the server took nothing).
+  const later = JSON.stringify({ id: 'A-043' });
+  const r = await plain(k.port, `POST /api/push/waiting-room HTTP/1.1\r\nHost: 127.0.0.1:${k.port}\r\nAuthorization: Bearer ${token}\r\nContent-Type: application/json\r\nContent-Length: ${later.length}\r\nConnection: close\r\n\r\n${later}`);
+  assert.match(r, /^HTTP\/1\.1 307/);
+  assert.deepEqual(pushes.get('waiting-room')?.payload, { id: 'A-042', to: 'Room 3' });
 });
 
 test('HTTPS with your certificate: a file that can\'t be loaded means nothing listens; fixed, it serves; renewed, it serves the new one', async (t) => {

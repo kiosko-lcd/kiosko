@@ -53,6 +53,7 @@ function normalizeNet(n: Partial<NetworkScreens>): NetworkScreens {
     host: (typeof n.host === 'string' && n.host.trim()) || DEFAULT_NETWORK_SCREENS.host,
     port: port >= 1 && port <= 65535 ? port : DEFAULT_NETWORK_SCREENS.port,
     ...(tls ? { tls } : {}),
+    ...(n.pushes === true ? { pushes: true } : {}),
   };
 }
 
