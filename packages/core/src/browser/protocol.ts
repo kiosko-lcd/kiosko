@@ -9,15 +9,23 @@
  * as associated data). The difference: the browser can't listen, so it
  * connects, and it speaks first.
  *
- *   viewer → INFO {proto, uid, id, w, h, want: "pair" | "session", nonce: nd, patch?, input?: ["tap"]}
- *   Kiosko → HELLO {proto, nonce: nk, viewer}
+ * Protocol 2 (the remote screen protocol's 2): ML-KEM-768 in the pairing and
+ * in every session, so what is recorded today can't be opened by breaking
+ * P-256 later. Kiosko speaks no other: a page from before it gets ERROR
+ * {code: "proto"} and loads again.
+ *
+ *   viewer → INFO {proto: 2, uid, id, w, h, want: "pair" | "session", nonce: nd, patch?, input?: ["tap"]}
+ *   Kiosko → HELLO {proto: 2, nonce: nk, ek?, viewer}
+ *            `ek`: an ML-KEM-768 key for this session (want "session" only)
  *            `viewer`: a tag of the viewer code the server serves; a page
  *            that sees it change (Kiosko was updated) loads again
  *
  *   want "session" (it has a key):
- *     viewer → AUTH {mac: HMAC(key, "KSv1 auth screen" || nk || nd || uid)}
- *     Kiosko → AUTH_OK {mac: HMAC(key, "KSv1 auth kiosko" || nk || nd || uid)}
+ *     viewer → AUTH {ct, mac: HMAC(key, "KSv2 auth screen" || nk || nd || uid || SHA256(ek) || SHA256(ct))}
+ *              `ct`: its ML-KEM ciphertext for `ek`
+ *     Kiosko → AUTH_OK {mac: HMAC(key, "KSv2 auth kiosko" || nk || nd || uid || SHA256(ek))}
  *              or ERROR {code: "badKey"} and closes: the viewer forgets its key
+ *     session keys: HKDF(key || ML-KEM secret, nk || nd || SHA256(ek) || SHA256(ct), "KSv2 session")
  *     then sealed: Kiosko → FRAME (u32 BE number, JPEG or PNG), PING, UNPAIR,
  *                           and to a viewer that said `patch: 1` in its INFO:
  *                           PATCH (parts of a frame, remote/patch.ts) and
@@ -31,13 +39,13 @@
  *                           the finger went down, and ms since then)
  *
  *   want "pair" (it shows a 6-digit code; the editor lists it as waiting):
- *     Kiosko → PAIR_X {X}                    when someone types the code in the editor
- *     viewer → PAIR_Y {Y, c: cB}
+ *     Kiosko → PAIR_X {X, ek}                when someone types the code in the editor
+ *     viewer → PAIR_Y {Y, ct, c: cB}
  *     Kiosko → PAIR_CONFIRM {c: cA}          or ERROR {code: "badCode"}: the viewer makes a new code
  *     viewer → PAIR_OK {}                    it keeps the key
  *     Kiosko → PAIR_OK {}                    the screen is in the config: connect with the key
  */
-export const BROWSER_PROTO = 1;
+export const BROWSER_PROTO = 2;
 /** The network-screens server's port unless the config says another. */
 export const BROWSER_PORT = 7429;
 
@@ -67,7 +75,7 @@ export const BT = {
 /** The parts protocol this viewer speaks (PATCH and TIME), said in its INFO as `patch`. */
 export const PATCH_VERSION = 1;
 
-/** The largest message a viewer may send (they are all small JSON). */
+/** The largest message a viewer may send (small JSON; the largest, AUTH and PAIR_Y with an ML-KEM ciphertext, ~2.4 KB). */
 export const MAX_VIEWER_MESSAGE = 4096;
 /** A viewer's id: 12 hex digits, made once and kept in its localStorage. */
 export const VIEWER_UID = /^[0-9a-f]{12}$/;

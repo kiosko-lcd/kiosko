@@ -22,7 +22,7 @@ import { isFull, type FrameUpdate } from '../frame-parts.ts';
 import { PartsChannel } from './parts-channel.ts';
 import { FrameSeqs, InputListeners, readTap } from './screen-input.ts';
 import type { PresenceInfo } from '../presence.ts';
-import { PORT } from './crypto.ts';
+import { PORT, PROTO_V1, type Proto } from './crypto.ts';
 import { ScreenError, T, nextSealed, openSession, sendSealed, type ScreenInfo, type Wire } from './link.ts';
 import { browser, type FoundScreen } from './mdns.ts';
 import type { Session } from './crypto.ts';
@@ -36,6 +36,8 @@ export interface RemoteConfig {
   id?: string;
   /** The pairing key, 64 hex digits (secret). */
   key?: string;
+  /** The key came from a protocol 2 (post-quantum) pairing: protocol 1 is refused from then on. */
+  pq?: boolean;
   /** Address to use instead of looking it up by mDNS. */
   host?: string;
   port?: number;
@@ -78,6 +80,12 @@ export interface RemoteStatus {
   parts: boolean;
   /** How well its clock is known (half the best round trip), ms; null: not yet. */
   clockMs: number | null;
+  /**
+   * How quantum-safe the link is (docs/remote-screen.md): `pq`, protocol 2 and a key from a protocol 2
+   * pairing; `oldKey`, protocol 2 sessions on a key from before it (pair again); `oldFirmware`, the
+   * screen speaks protocol 1 only (update it, then pair again). Null until it was online.
+   */
+  pq: 'pq' | 'oldKey' | 'oldFirmware' | null;
 }
 
 /** What the driver needs of the mDNS browser (tests: a fake). */
@@ -185,7 +193,7 @@ export class RemoteDevice {
       code: 'connecting',
       framesSent: 0,
       lastSentAt: null,
-      remote: { online: false, id: cfg.id ?? cfg.uid, host: cfg.host ?? null, fw: '', model: '', w: 0, h: 0, rot: this.rotate, fps: 0, rttMs: null, decodeMs: null, lastFrameAt: null, dropped: 0, since: null, tempC: null, bright: null, dim: null, dimmable: null, firmwareOffer: null, parts: false, clockMs: null },
+      remote: { online: false, id: cfg.id ?? cfg.uid, host: cfg.host ?? null, fw: '', model: '', w: 0, h: 0, rot: this.rotate, fps: 0, rttMs: null, decodeMs: null, lastFrameAt: null, dropped: 0, since: null, tempC: null, bright: null, dim: null, dimmable: null, firmwareOffer: null, parts: false, clockMs: null, pq: null },
     };
     this.mdns.retain();
     this.mdns.on('found', this.onFound);
@@ -371,9 +379,9 @@ export class RemoteDevice {
         await this.backoff();
         continue;
       }
-      let conn: { wire: Wire; info: ScreenInfo; session: Session };
+      let conn: { wire: Wire; info: ScreenInfo; session: Session; proto: Proto };
       try {
-        conn = await (this.deps.open ?? openSession)(at.host, at.port, this.key!, this.cfg.uid);
+        conn = await (this.deps.open ?? openSession)(at.host, at.port, this.key!, { expectUid: this.cfg.uid, pq: this.cfg.pq === true });
       } catch (err) {
         this.failed(err, at.host);
         await this.backoff(err);
@@ -428,12 +436,17 @@ export class RemoteDevice {
     await this.wait(Math.round(base * (0.85 + Math.random() * 0.3)), ['found', 'resume', 'pause']);
   }
 
-  private async serve(conn: { wire: Wire; info: ScreenInfo; session: Session }, host: string): Promise<void> {
+  private async serve(conn: { wire: Wire; info: ScreenInfo; session: Session; proto: Proto }, host: string): Promise<void> {
     const { wire, info, session } = conn;
     this.wire = wire;
     this.info = info;
     const r = this.status.remote;
-    Object.assign(r, { id: info.id || r.id, fw: info.fw, model: info.model, w: info.w, h: info.h, rot: info.rot, host, since: Date.now() });
+    const pq = conn.proto === PROTO_V1 ? 'oldFirmware' : this.cfg.pq ? 'pq' : 'oldKey';
+    if (pq !== r.pq) {
+      if (pq === 'oldFirmware') this.log(`${info.id || r.id}: its firmware (${info.fw}) speaks protocol 1 only, whose pairing and sessions a future quantum computer could open: update it, then pair it again`);
+      else if (pq === 'oldKey') this.log(`${info.id || r.id}: sessions are post-quantum (protocol 2), but its pairing key is from before it: pair it again to make that quantum-safe too`);
+    }
+    Object.assign(r, { id: info.id || r.id, fw: info.fw, model: info.model, w: info.w, h: info.h, rot: info.rot, host, since: Date.now(), pq });
     const st = await nextSealed(wire, session);
     if (st.type !== T.STATE) throw new Error('the screen did not say its state');
     this.applyState(st.json());

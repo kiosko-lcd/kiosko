@@ -552,14 +552,20 @@ registros ni a los plugins, y el editor sigue escuchando solo en 127.0.0.1.
 
 Cómo se confía en los navegadores:
 
-- **Emparejamiento**: es SPAKE2 (el mismo que el de las pantallas ESP32),
+- **Emparejamiento**: es SPAKE2 junto con ML-KEM-768 (el mismo que el de las
+  pantallas ESP32, protocolo 2),
   sobre el código que muestra el navegador: alguien tiene que leerlo en la
   pantalla y escribirlo en el editor. Un código erróneo no revela nada, hace
   que el navegador saque otro y obliga a esperar al siguiente intento (5 s,
   doblando hasta un minuto).
 - **Sesiones**: en cada conexión, los dos lados demuestran que tienen la clave
   sobre nonces nuevos, y después cada mensaje va sellado con
-  ChaCha20-Poly1305 con claves creadas para esa conexión. Un navegador sin una
+  ChaCha20-Poly1305 con claves creadas para esa conexión a partir de la clave
+  y de un secreto ML-KEM-768 nuevo: lo que se grabe hoy no se podrá abrir más
+  adelante rompiendo las curvas elípticas con un ordenador cuántico. Un
+  navegador emparejado antes del protocolo 2 conserva su clave (sus sesiones
+  también llevan el secreto ML-KEM); empareja de nuevo para que la propia
+  clave sea resistente a la computación cuántica. Un navegador sin una
   clave válida no recibe ninguna imagen; un mensaje que no se puede abrir
   termina la sesión.
 - **Límites**: 32 conexiones a la vez, 4 WebSockets por dirección, 8

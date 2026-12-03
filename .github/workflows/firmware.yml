@@ -31,7 +31,7 @@ jobs:
       - name: Protocol code against the driver's test vectors (host build)
         run: |
           M=$IDF_PATH/components/mbedtls/mbedtls
-          gcc -O1 -I$M/include -I$M/library -o /tmp/test_proto test/test_proto.c main/ks_proto.c $M/library/*.c
+          gcc -O1 -I$M/include -I$M/library -Icomponents/mlkem768/pqclean -o /tmp/test_proto test/test_proto.c main/ks_proto.c components/mlkem768/pqclean/*.c $M/library/*.c
           /tmp/test_proto
       - name: Build
         run: |

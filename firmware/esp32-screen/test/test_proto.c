@@ -92,32 +92,89 @@ static void test_patch(void)
           "step further ahead: at once");
 }
 
-int main(void)
+// Protocol 2: the pairing (SPAKE2 with ML-KEM-768) and a session, against Kiosko's vectors.
+static void test_v2(void)
 {
-    uint8_t w[32], want[64], X[65], Y[65], Yw[65], cA[32], cB[32], key[32];
+    uint8_t w[32], want[64], X[65], Y[65], cA[32], cB[32], key[32], y[32], m[32], ss[32];
+    size_t n;
     ks_spake_w(V_UID, V_CODE, w);
-    hx(V_W, want, 32);
-    CHECK(!memcmp(w, want, 32), "w from the code");
+    hx(V_V2_W, want, 32);
+    CHECK(!memcmp(w, want, 32), "v2: w from the code");
 
-    uint8_t y[32];
+    // ML-KEM-768 to Kiosko's key, with Kiosko's message m: PQClean against @noble/post-quantum.
+    uint8_t *ek = bytes_of(V_V2_EK, &n), *ct = malloc(KS_KEM_CT_LEN), *ctw;
+    CHECK(n == KS_KEM_EK_LEN, "v2: Kiosko's ML-KEM key");
+    hx(V_V2_KEM_M, m, 32);
+    CHECK(ks_kem_encaps(ek, m, ct, ss) == 0, "v2: ML-KEM encapsulation");
+    ctw = bytes_of(V_V2_CT, &n);
+    CHECK(n == KS_KEM_CT_LEN && !memcmp(ct, ctw, KS_KEM_CT_LEN), "v2: the ML-KEM ciphertext, byte for byte");
+
     hx(V_Y_SCALAR, y, 32);
-    hx(V_X, X, 65);
-    CHECK(ks_spake_respond(w, y, X, V_UID, Y, cB, cA, key) == 0, "SPAKE2 respond");
-    hx(V_Y, Yw, 65);
-    CHECK(!memcmp(Y, Yw, 65), "Y");
-    hx(V_CB, want, 32); CHECK(ks_equal(cB, want, 32), "cB");
-    hx(V_CA, want, 32); CHECK(ks_equal(cA, want, 32), "cA");
-    hx(V_PAIR_KEY, want, 32); CHECK(ks_equal(key, want, 32), "pairing key");
+    hx(V_V2_X, X, 65);
+    CHECK(ks_spake_respond(w, y, X, V_UID, ek, ct, ss, Y, cB, cA, key) == 0, "v2: SPAKE2 respond");
+    hx(V_V2_Y, want, 65); CHECK(!memcmp(Y, want, 65), "v2: Y");
+    hx(V_V2_CB, want, 32); CHECK(ks_equal(cB, want, 32), "v2: cB");
+    hx(V_V2_CA, want, 32); CHECK(ks_equal(cA, want, 32), "v2: cA");
+    hx(V_V2_PAIR_KEY, want, 32); CHECK(ks_equal(key, want, 32), "v2: pairing key");
 
-    // A random y still agrees on nothing secret with a wrong code (just runs), and a bad X is refused.
-    uint8_t w2[32];
+    // A wrong code, another ML-KEM secret, or a point off the curve: nothing agrees.
+    uint8_t w2[32], ss2[32];
     ks_spake_w(V_UID, "000000", w2);
-    CHECK(ks_spake_respond(w2, NULL, X, V_UID, Y, cB, cA, key) == 0, "respond with a random y");
-    hx(V_CA, want, 32); CHECK(!ks_equal(cA, want, 32), "wrong code, other cA");
+    CHECK(ks_spake_respond(w2, NULL, X, V_UID, ek, ct, ss, Y, cB, cA, key) == 0, "v2: respond with a random y");
+    hx(V_V2_CA, want, 32); CHECK(!ks_equal(cA, want, 32), "v2: wrong code, other cA");
+    memcpy(ss2, ss, 32); ss2[0] ^= 1;
+    CHECK(ks_spake_respond(w, y, X, V_UID, ek, ct, ss2, Y, cB, cA, key) == 0 && !ks_equal(cA, want, 32), "v2: another ML-KEM secret, other cA");
     uint8_t badX[65];
     memcpy(badX, X, 65); badX[40] ^= 1;
-    CHECK(ks_spake_respond(w, y, badX, V_UID, Y, cB, cA, key) != 0, "a point off the curve is refused");
+    CHECK(ks_spake_respond(w, y, badX, V_UID, ek, ct, ss, Y, cB, cA, key) != 0, "v2: a point off the curve is refused");
+    // FIPS 203's check of the key: a coefficient of q or more is refused.
+    uint8_t *badEk = malloc(KS_KEM_EK_LEN);
+    memcpy(badEk, ek, KS_KEM_EK_LEN);
+    badEk[0] = 0xff; badEk[1] |= 0x0f;
+    CHECK(ks_kem_encaps(badEk, m, ct, ss2) != 0, "v2: a malformed ML-KEM key is refused");
+    free(badEk); free(ek); free(ctw);
 
+    // The session: Kiosko's proof over its ML-KEM key, the screen's ciphertext and proof, the keys.
+    uint8_t pk[32], nk[32], nd[32], mac[32];
+    hx(V_V2_PAIR_KEY, pk, 32); hx(V_V2_NK, nk, 32); hx(V_V2_ND, nd, 32);
+    uint8_t *sek = bytes_of(V_V2_SESSION_EK, &n);
+    ks_auth_mac2(pk, KS_LABEL2_AUTH_K, nk, nd, V_UID, sek, NULL, mac);
+    hx(V_V2_AUTH_K, want, 32); CHECK(ks_equal(mac, want, 32), "v2: Kiosko's auth MAC");
+    hx(V_V2_SESSION_M, m, 32);
+    CHECK(ks_kem_encaps(sek, m, ct, ss) == 0, "v2: session ML-KEM");
+    ctw = bytes_of(V_V2_SESSION_CT, &n);
+    CHECK(!memcmp(ct, ctw, KS_KEM_CT_LEN), "v2: the session's ciphertext");
+    free(ctw);
+    ks_auth_mac2(pk, KS_LABEL2_AUTH_D, nk, nd, V_UID, sek, ct, mac);
+    hx(V_V2_AUTH_D, want, 32); CHECK(ks_equal(mac, want, 32), "v2: screen's auth MAC");
+    ks_session_t s;
+    CHECK(ks_session_init2(&s, pk, ss, nk, nd, sek, ct, true) == 0, "v2: session keys");
+    uint8_t *msg = bytes_of(V_V2_K2D_0, &n);
+    CHECK(ks_open(&s.rx, msg, msg + 4, n - 4) == 0 && msg[4] == 0x15, "v2: open Kiosko's message");
+    free(msg);
+    // The pairing key alone (protocol 1's keys, or a wrong ML-KEM secret) doesn't open it.
+    ks_session_t s1;
+    msg = bytes_of(V_V2_K2D_0, &n);
+    ks_session_init(&s1, pk, nk, nd, true);
+    CHECK(ks_open(&s1.rx, msg, msg + 4, n - 4) != 0, "v2: the pairing key alone opens nothing");
+    free(msg);
+    const char *pl = "{\"id\":\"desk\"}";
+    uint8_t buf[64], hdr[4], exp[64];
+    buf[0] = 0x13;
+    memcpy(buf + 1, pl, strlen(pl));
+    CHECK(ks_seal(&s.tx, buf, 1 + strlen(pl), hdr) == 0, "v2: seal");
+    n = strlen(V_V2_D2K_0) / 2;
+    hx(V_V2_D2K_0, exp, n);
+    CHECK(!memcmp(hdr, exp, 4) && !memcmp(buf, exp + 4, n - 4), "v2: the screen's sealed message matches");
+    free(sek); free(ct);
+}
+
+int main(void)
+{
+    uint8_t want[64];
+    test_v2();
+
+    // Protocol 1: sessions only (a key paired before protocol 2), the same as ever.
     uint8_t pk[32], nk[32], nd[32], mac[32];
     hx(V_PAIR_KEY, pk, 32); hx(V_NK, nk, 32); hx(V_ND, nd, 32);
     ks_auth_mac(pk, KS_LABEL_AUTH_K, nk, nd, V_UID, mac);

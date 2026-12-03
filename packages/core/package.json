@@ -68,6 +68,7 @@
     "@loksly/weather-astro": "0.2.24",
     "@napi-rs/canvas": "^1.0.10",
     "@kiosko/sdk": "0.2.24",
+    "@noble/post-quantum": "0.7.1",
     "dejavu-fonts-ttf": "^2.37.3"
   },
   "scripts": {

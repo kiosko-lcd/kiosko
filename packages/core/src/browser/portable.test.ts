@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import { vectors } from '../remote/vectors.ts';
-import { SpakeA } from '../remote/crypto.ts';
-import { aeadOpen, aeadSeal, authMac, fromHex, hkdf, hmac, open, LABEL_AUTH_D, LABEL_AUTH_K, plain, poly1305, readPlain, seal, sessionKeys, sha256, spakeRespond, toHex } from './portable.ts';
+import { SessionKem, SpakeA } from '../remote/crypto.ts';
+import { aeadOpen, aeadSeal, authMac, fromHex, hkdf, hmac, kemEncaps, open, LABEL_AUTH_D, LABEL_AUTH_K, plain, poly1305, readPlain, seal, sessionKeys, sha256, spakeRespond, toHex } from './portable.ts';
 
 const SIZES = [0, 1, 15, 16, 17, 55, 56, 63, 64, 65, 127, 128, 1000, 4095, 100_003];
 
@@ -73,36 +73,44 @@ test('portable Poly1305: as the RFC computes it, limbs at their largest too', ()
   for (const [key, parts] of cases) assert.equal(toHex(poly1305(key, parts)), polyRef(key, parts), `${parts.map((x) => x.length)}`);
 });
 
-test('portable SPAKE2 and session: the firmware vectors, byte for byte', () => {
+test('portable protocol 2 pairing and session: the firmware vectors, byte for byte', () => {
   const v = vectors();
-  const b = spakeRespond(v.UID!, v.CODE!, fromHex(v.X!), BigInt('0x' + v.Y_SCALAR));
-  assert.equal(toHex(b.Y), v.Y);
-  assert.equal(toHex(b.cA), v.CA);
-  assert.equal(toHex(b.cB), v.CB);
-  assert.equal(toHex(b.key), v.PAIR_KEY);
-  const nk = fromHex(v.NK!), nd = fromHex(v.ND!);
-  assert.equal(toHex(authMac(b.key, LABEL_AUTH_K, nk, nd, v.UID!)), v.AUTH_K);
-  assert.equal(toHex(authMac(b.key, LABEL_AUTH_D, nk, nd, v.UID!)), v.AUTH_D);
-  const s = sessionKeys(b.key, nk, nd, 'screen');
-  const m0 = open(s.rx, fromHex(v.K2D_0!));
+  const b = spakeRespond(v.UID!, v.CODE!, fromHex(v.V2_X!), fromHex(v.V2_EK!), { y: BigInt('0x' + v.Y_SCALAR), m: fromHex(v.V2_KEM_M!) });
+  assert.equal(toHex(b.Y), v.V2_Y);
+  assert.equal(toHex(b.ct), v.V2_CT);
+  assert.equal(toHex(b.cA), v.V2_CA);
+  assert.equal(toHex(b.cB), v.V2_CB);
+  assert.equal(toHex(b.key), v.V2_PAIR_KEY);
+  const nk = fromHex(v.V2_NK!), nd = fromHex(v.V2_ND!), ek = fromHex(v.V2_SESSION_EK!);
+  assert.equal(toHex(authMac(b.key, LABEL_AUTH_K, nk, nd, v.UID!, ek)), v.V2_AUTH_K);
+  const { ct, ss } = kemEncaps(ek, fromHex(v.V2_SESSION_M!));
+  assert.equal(toHex(ct), v.V2_SESSION_CT);
+  assert.equal(toHex(authMac(b.key, LABEL_AUTH_D, nk, nd, v.UID!, ek, ct)), v.V2_AUTH_D);
+  const s = sessionKeys(b.key, ss, nk, nd, ek, ct, 'screen');
+  const m0 = open(s.rx, fromHex(v.V2_K2D_0!));
   assert.deepEqual([m0.type, new TextDecoder().decode(m0.payload)], [0x15, '{}']);
-  const m1 = open(s.rx, fromHex(v.K2D_1!));
-  assert.equal(m1.type, 0x10);
-  assert.equal(toHex(seal(s.tx, 0x13, new TextEncoder().encode('{"id":"desk"}'))), v.D2K_0);
+  assert.equal(toHex(seal(s.tx, 0x13, new TextEncoder().encode('{"id":"desk"}'))), v.V2_D2K_0);
   // Replayed: the sequence moved on.
-  assert.throws(() => open(s.rx, fromHex(v.K2D_1!)));
+  assert.throws(() => open(s.rx, fromHex(v.V2_K2D_0!)));
 });
 
-test('portable SPAKE2 against Kiosko’s half: the same key with the right code only', () => {
+test('portable pairing against Kiosko’s half: the same key with the right code only', () => {
   const uid = 'b0b0b0b0b0b0';
   const a = new SpakeA(uid, '424242');
-  const b = spakeRespond(uid, '424242', new Uint8Array(a.X));
-  const ka = a.finish(Buffer.from(b.Y));
+  const b = spakeRespond(uid, '424242', new Uint8Array(a.X), new Uint8Array(a.ek!));
+  const ka = a.finish(Buffer.from(b.Y), b.ct);
   assert.equal(ka.key.toString('hex'), toHex(b.key));
   assert.equal(ka.cB.toString('hex'), toHex(b.cB));
-  const wrong = spakeRespond(uid, '424243', new Uint8Array(a.X));
   const a2 = new SpakeA(uid, '424242');
-  assert.notEqual(a2.finish(Buffer.from(spakeRespond(uid, '424243', new Uint8Array(a2.X)).Y)).cB.toString('hex'), toHex(wrong.cB));
+  const wrong = spakeRespond(uid, '424243', new Uint8Array(a2.X), new Uint8Array(a2.ek!));
+  assert.notEqual(a2.finish(Buffer.from(wrong.Y), wrong.ct).cB.toString('hex'), toHex(wrong.cB));
+});
+
+test('portable session ML-KEM: answers Kiosko’s key with the secret Kiosko decapsulates', () => {
+  const kem = new SessionKem();
+  const { ct, ss } = kemEncaps(new Uint8Array(kem.ek));
+  assert.equal(kem.secret(ct).toString('hex'), toHex(ss));
+  assert.throws(() => kemEncaps(new Uint8Array(100)));
 });
 
 test('plain messages: written and read back, anything else is not one', () => {

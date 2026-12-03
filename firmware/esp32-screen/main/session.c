@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "cJSON.h"
 #include "esp_app_desc.h"
@@ -27,6 +28,8 @@
 static const char *TAG = "session";
 
 #define SMALL_MAX       1024
+#define PLAIN_MAX       3072 // a plain message: protocol 2's AUTH and PAIR_X carry an ML-KEM key (2368 hex digits)
+#define KEM_STACK       16384 // ML-KEM-768 encapsulation keeps ~13 KB on the stack (see kem_encaps)
 #define MAX_CONNS       2
 #define PAIR_TTL_S      120
 #define WINDOW_S        120
@@ -122,15 +125,73 @@ static int send_plain(int fd, uint8_t type, cJSON *j)
 
 static cJSON *recv_plain(int fd, uint8_t want)
 {
-    uint8_t hdr[4], buf[SMALL_MAX + 1];
+    uint8_t hdr[4];
     if (read_full(fd, hdr, 4)) return NULL;
     uint32_t L = (uint32_t)hdr[0] << 24 | hdr[1] << 16 | hdr[2] << 8 | hdr[3];
-    if (L < 1 || L > SMALL_MAX) return NULL;
-    if (read_full(fd, buf, L)) return NULL;
-    if (buf[0] != want) return NULL;
-    buf[L] = 0;
-    cJSON *j = cJSON_ParseWithLength((char *)buf + 1, L - 1);
-    return cJSON_IsObject(j) ? j : (cJSON_Delete(j), NULL);
+    if (L < 1 || L > PLAIN_MAX) return NULL;
+    // On the heap: up to 3 KB, more than a connection's stack should hold.
+    uint8_t *buf = malloc(L + 1);
+    if (!buf) return NULL;
+    cJSON *j = NULL;
+    if (!read_full(fd, buf, L) && buf[0] == want) {
+        buf[L] = 0;
+        j = cJSON_ParseWithLength((char *)buf + 1, L - 1);
+        if (!cJSON_IsObject(j)) { cJSON_Delete(j); j = NULL; }
+    }
+    free(buf);
+    return j;
+}
+
+// ---- ML-KEM-768 (protocol 2) -----------------------------------------------------------
+
+// Kiosko's ML-KEM key, and the ciphertext and secret made for it: on the heap (2.3 KB).
+typedef struct {
+    uint8_t ek[KS_KEM_EK_LEN], ct[KS_KEM_CT_LEN], ss[KS_KEM_SS_LEN];
+} kem_buf_t;
+
+static void kem_free(kem_buf_t *kb)
+{
+    if (!kb) return;
+    mbedtls_platform_zeroize(kb, sizeof(*kb));
+    free(kb);
+}
+
+typedef struct {
+    kem_buf_t *kb;
+    int r;
+    SemaphoreHandle_t done;
+} kem_job_t;
+
+static void kem_task(void *arg)
+{
+    kem_job_t *j = arg;
+    j->r = ks_kem_encaps(j->kb->ek, NULL, j->kb->ct, j->kb->ss);
+    xSemaphoreGive(j->done);
+    vTaskDelete(NULL);
+}
+
+// Encapsulation needs ~13 KB of stack and a connection task has 8 KB: it runs in a task of its
+// own, made for it and gone after (two connections at most, so at most two of these at once).
+// 0, or -1 if Kiosko's key is malformed or there is no memory for the task.
+static int kem_encaps(kem_buf_t *kb)
+{
+    kem_job_t j = { .kb = kb, .r = -1, .done = xSemaphoreCreateBinary() };
+    if (!j.done) return -1;
+    if (xTaskCreate(kem_task, "ks_kem", KEM_STACK, &j, uxTaskPriorityGet(NULL), NULL) != pdPASS) {
+        vSemaphoreDelete(j.done);
+        return -1;
+    }
+    xSemaphoreTake(j.done, portMAX_DELAY);
+    vSemaphoreDelete(j.done);
+    return j.r;
+}
+
+// A hex copy of the ciphertext, for a plain message (the caller frees it).
+static char *hex_ct(const kem_buf_t *kb)
+{
+    char *h = malloc(2 * KS_KEM_CT_LEN + 1);
+    if (h) ks_hex_encode(kb->ct, KS_KEM_CT_LEN, h);
+    return h;
 }
 
 static void send_error(int fd, const char *code, const char *msg)
@@ -219,23 +280,30 @@ static void pair_flow(int fd)
 
     bool tried = false, ok = false;
     uint8_t w[32], X[KS_POINT_LEN], Y[KS_POINT_LEN], cA[32], cB[32], key[KS_KEY_LEN], c[32];
+    kem_buf_t *kb = calloc(1, sizeof(*kb));
+    char *hct = NULL;
+    if (!kb) goto done;
     j = cJSON_CreateObject();
     cJSON_AddNumberToObject(j, "ttl", PAIR_TTL_S);
     if (send_plain(fd, KS_PAIR_READY, j)) goto done;
     set_timeout(fd, PAIR_TTL_S * 1000);
     j = recv_plain(fd, KS_PAIR_X);
     if (!j) goto done;
-    int bad = ks_hex_decode(jstr(j, "X"), X, sizeof(X));
+    // Protocol 2: Kiosko's ML-KEM key comes with X; its secret goes into the pairing key.
+    int bad = ks_hex_decode(jstr(j, "X"), X, sizeof(X)) || ks_hex_decode(jstr(j, "ek"), kb->ek, KS_KEM_EK_LEN);
     cJSON_Delete(j);
     if (bad || esp_timer_get_time() > info.pair_until_us) goto done;
     tried = true;
     ks_spake_w(app_uid, code, w);
-    if (ks_spake_respond(w, NULL, X, app_uid, Y, cB, cA, key)) goto done;
+    if (kem_encaps(kb)) goto done;
+    if (ks_spake_respond(w, NULL, X, app_uid, kb->ek, kb->ct, kb->ss, Y, cB, cA, key)) goto done;
     char hy[2 * KS_POINT_LEN + 1], hc[65];
     ks_hex_encode(Y, sizeof(Y), hy);
     ks_hex_encode(cB, sizeof(cB), hc);
+    if (!(hct = hex_ct(kb))) goto done;
     j = cJSON_CreateObject();
     cJSON_AddStringToObject(j, "Y", hy);
+    cJSON_AddStringToObject(j, "ct", hct);
     cJSON_AddStringToObject(j, "c", hc);
     if (send_plain(fd, KS_PAIR_Y, j)) goto done;
     set_timeout(fd, 30000);
@@ -248,6 +316,7 @@ done:
     if (ok) {
         memcpy(app_settings.key, key, sizeof(key));
         app_settings.paired = true;
+        app_settings.pq = true;   // a protocol 2 key: protocol 1 refused from now on
         strlcpy(app_settings.peer, peer, sizeof(app_settings.peer));
         settings_save();
         failures = 0;
@@ -267,6 +336,8 @@ done:
     mbedtls_platform_zeroize(key, sizeof(key));
     mbedtls_platform_zeroize(w, sizeof(w));
     mbedtls_platform_zeroize(code, sizeof(code));
+    kem_free(kb);
+    free(hct);
     pair_fd = -1;
     taskENTER_CRITICAL(&mux);
     info.pairing = false;
@@ -768,24 +839,35 @@ static void conn_task(void *arg)
 
     uint8_t nk[KS_NONCE_LEN], nd[KS_NONCE_LEN];
     char want[12] = "";
+    kem_buf_t *kb = NULL;
+    char *hct = NULL;
     cJSON *j = recv_plain(fd, KS_HELLO);
     if (!j) goto out;
-    const cJSON *proto = cJSON_GetObjectItem(j, "proto");
+    // HELLO says "proto":1 (what a screen from before protocol 2 takes) and "protos":[1,2].
+    const cJSON *proto = cJSON_GetObjectItem(j, "proto"), *protos = cJSON_GetObjectItem(j, "protos"), *e;
+    bool offers2 = false;
+    if (cJSON_IsArray(protos)) cJSON_ArrayForEach(e, protos) if (cJSON_IsNumber(e) && e->valueint == KS_PROTO) offers2 = true;
     const char *w = jstr(j, "want");
     if (w) strlcpy(want, w, sizeof(want));
     bool good = cJSON_IsNumber(proto) && !ks_hex_decode(jstr(j, "nonce"), nk, sizeof(nk));
-    int pv = cJSON_IsNumber(proto) ? proto->valueint : 0;
+    int pv = offers2 ? KS_PROTO : cJSON_IsNumber(proto) && proto->valueint == KS_PROTO_V1 ? KS_PROTO_V1 : 0;
     cJSON_Delete(j);
     if (!good) goto out;
+    // Protocol 1 is for sessions on a key from before protocol 2, and only until a protocol 2 one
+    // (a Kiosko not updated yet): pairing is protocol 2 only, and a key that came from it, or had
+    // a protocol 2 session, never goes back (something could be stripping "protos" on the way).
+    if (!pv) { send_error(fd, "proto", "this screen speaks protocols 1 and 2"); goto out; }
+    if (pv == KS_PROTO_V1 && !strcmp(want, "pair")) { send_error(fd, "proto", "this screen pairs with protocol 2 (post-quantum): update Kiosko"); goto out; }
+    if (pv == KS_PROTO_V1 && !strcmp(want, "session") && app_settings.pq) { send_error(fd, "proto", "this screen's key needs protocol 2 (post-quantum): update Kiosko"); goto out; }
     ks_random(nd, sizeof(nd));
     j = describe(false);
+    cJSON_ReplaceItemInObject(j, "proto", cJSON_CreateNumber(pv));
     char hn[2 * KS_NONCE_LEN + 1];
     ks_hex_encode(nd, sizeof(nd), hn);
     cJSON_AddStringToObject(j, "nonce", hn);
     cJSON_AddBoolToObject(j, "paired", app_settings.paired);
     cJSON_AddBoolToObject(j, "pairing", pairing_allowed());
     if (send_plain(fd, KS_INFO, j)) goto out;
-    if (pv != KS_PROTO) { send_error(fd, "proto", "this screen speaks protocol 1"); goto out; }
 
     if (!strcmp(want, "pair")) {
         pair_flow(fd);
@@ -794,9 +876,15 @@ static void conn_task(void *arg)
         if (!j) goto out;
         uint8_t mac[32], ok_mac[32];
         int bad = ks_hex_decode(jstr(j, "mac"), mac, sizeof(mac));
+        // Protocol 2: Kiosko's ML-KEM key for this session, covered by its proof.
+        if (pv == KS_PROTO) bad = bad || !(kb = calloc(1, sizeof(*kb))) || ks_hex_decode(jstr(j, "ek"), kb->ek, KS_KEM_EK_LEN);
         cJSON_Delete(j);
         if (!app_settings.paired) { send_error(fd, "notPaired", "this screen is not paired"); goto out; }
-        ks_auth_mac(app_settings.key, KS_LABEL_AUTH_K, nk, nd, app_uid, ok_mac);
+        if (pv == KS_PROTO) {
+            if (kb) ks_auth_mac2(app_settings.key, KS_LABEL2_AUTH_K, nk, nd, app_uid, kb->ek, NULL, ok_mac);
+        } else {
+            ks_auth_mac(app_settings.key, KS_LABEL_AUTH_K, nk, nd, app_uid, ok_mac);
+        }
         if (bad || !ks_equal(mac, ok_mac, 32)) {
             vTaskDelay(pdMS_TO_TICKS(1000));
             send_error(fd, "badKey", "wrong key: pair again");
@@ -809,13 +897,31 @@ static void conn_task(void *arg)
         sess_t *ss = calloc(1, sizeof(*ss));
         if (!ss) { xSemaphoreGive(session_lock); goto out; }
         ss->fd = fd;
-        ks_session_init(&ss->s, app_settings.key, nk, nd, true);
-        ks_auth_mac(app_settings.key, KS_LABEL_AUTH_D, nk, nd, app_uid, ok_mac);
+        bool ready;
+        if (pv == KS_PROTO) {
+            // A fresh ML-KEM secret in this session's keys: the pairing key alone doesn't open it.
+            ready = !kem_encaps(kb) && (hct = hex_ct(kb)) && !ks_session_init2(&ss->s, app_settings.key, kb->ss, nk, nd, kb->ek, kb->ct, true);
+            if (ready) ks_auth_mac2(app_settings.key, KS_LABEL2_AUTH_D, nk, nd, app_uid, kb->ek, kb->ct, ok_mac);
+        } else {
+            ready = !ks_session_init(&ss->s, app_settings.key, nk, nd, true);
+            if (ready) ks_auth_mac(app_settings.key, KS_LABEL_AUTH_D, nk, nd, app_uid, ok_mac);
+        }
+        kem_free(kb);
+        kb = NULL;
         char hm[65];
         ks_hex_encode(ok_mac, 32, hm);
         j = cJSON_CreateObject();
         cJSON_AddStringToObject(j, "mac", hm);
-        if (!send_plain(fd, KS_AUTH_OK, j)) {
+        if (hct) cJSON_AddStringToObject(j, "ct", hct);
+        if (!ready) {
+            cJSON_Delete(j);
+            send_error(fd, "busy", "out of memory");
+        } else if (!send_plain(fd, KS_AUTH_OK, j)) {
+            if (pv == KS_PROTO && !app_settings.pq) {
+                // From now on this key takes protocol 2 only.
+                app_settings.pq = true;
+                settings_save();
+            }
             session_fd = fd;
             app_session_ok();
             run_session(ss);
@@ -826,6 +932,8 @@ static void conn_task(void *arg)
         xSemaphoreGive(session_lock);
     }
 out:
+    kem_free(kb);
+    free(hct);
     shutdown(fd, SHUT_RDWR);
     close(fd);
     taskENTER_CRITICAL(&mux);
