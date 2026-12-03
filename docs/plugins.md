@@ -627,8 +627,8 @@ defineSource({
 
 | Field | |
 |---|---|
-| `id` | Stable while it is the same event, new for a new one (`smoke-<since>`, `pipeline-4711`). Once the user has seen it, it stays hidden while you keep returning that id. Kiosko puts the widget's or source's type in front (`home/smoke:smoke-…`): two instances returning the same id are one alert. |
-| `level` | `info` (blue, pulses), `warn` (amber) or `critical` (red): these two flash for a few seconds, then pulse. Each screen says from which level an alert takes it over, and its quiet hours let only `critical` through. |
+| `id` | Stable while it is the same event, new for a new one (`smoke-<since>`, `pipeline-4711`). Once the user has seen it, it stays hidden while you keep returning that id, and for a day after you stop (a sensor that drops out of range for a while and comes back is the same event, still seen and as old as it was; Kiosko keeps this across restarts). Kiosko puts the widget's or source's type in front (`home/smoke:smoke-…`): two instances returning the same id are one alert. |
+| `level` | `info` (blue, pulses), `warn` (amber) or `critical` (red): these two flash for a few seconds, then pulse. Each screen says from which level an alert takes it over, and its quiet hours let only `critical` through. A screen also lets `info` and `warn` alerts go by themselves after 15 min, counted from when Kiosko first saw them (`closeAfterMs` in the screen's `alerts`; `criticalCloseAfterMs` for `critical`, off by default): they stay in their tile and the editor's band. |
 | `title` | A few words, `Localized`: painted as big as the panel allows. |
 | `text` | One short line under it. |
 | `source` | Who published it, a few letters (`IGN`, `NWS`, `AEMET`, `气象署`), painted small in the corner with the time. Name the authority when the alert is someone else's: their licences ask for it, and the user must know where it comes from. Optional. |
@@ -655,7 +655,10 @@ while a widget uses it.
 
 An alert goes over everything: pages, interludes (a game too), animations,
 and a panel asleep. The frame flashes at most once a second (WCAG 2.3.1)
-and the text stands still; several at once show the highest and `+N`. The
+and the text stands still; several at once show the highest and `+N`. After
+a while it leaves the panel by itself (15 min for `info` and `warn` unless
+the screen says otherwise; `critical` stays), so an alert about something
+long past never comes back to the panel hours later. The
 user dismisses it from the editor's band (**Seen** or **Snooze**), Home
 Assistant (**Acknowledge alerts**), or the API:
 
