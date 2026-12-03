@@ -9,6 +9,10 @@
  *
  *   assert.deepEqual(checkPlugin(plugin), []);   // every widget, several sizes, themes and languages
  *
+ *   const r = await tapWidget(forecast, { fx: 0.9, fy: 0.5 });   // a tap on its right side
+ *   assert.deepEqual(r, { view: 'week' });
+ *   renderWidget(forecast, { view: 'week' });                     // painted with that view
+ *
  * A widget is painted the way Kiosko paints it (same context, same drawing
  * kit), with its `demo` data unless given other, and every text it draws
  * through the kit is collected in order. It is painted with a margin around
@@ -18,7 +22,7 @@ import { createCanvas, loadImage, type Canvas } from '@napi-rs/canvas';
 import * as kit from '@loksly/lcd-canvas-kit';
 import { createBaseContext } from './context.ts';
 import type { TimeFormat } from './format.ts';
-import type { Alert, Box, PluginDefinition, RenderContext, SourceDefinition, StateContext, WidgetDefinition } from './plugin.ts';
+import type { Alert, Box, PluginDefinition, RenderContext, SourceDefinition, StateContext, TapResult, WidgetDefinition } from './plugin.ts';
 import { validate } from './schema.ts';
 import { THEMES, themeById, type Theme } from './theme.ts';
 import { DEFAULT_WORKDAY } from './workday.ts';
@@ -41,6 +45,10 @@ export interface RenderOptions {
   preview?: boolean;
   /** Use the widget's `demo` for what isn't given. Default true. */
   demo?: boolean;
+  /** The view a tap chose (`ctx.view`). Default: none, the normal one. */
+  view?: unknown;
+  /** The screen takes taps (`ctx.touch`). Default false. */
+  touch?: boolean;
 }
 
 export interface RenderResult {
@@ -96,6 +104,8 @@ export function renderWidget(w: WidgetDefinition<any, any>, o: RenderOptions = {
     kit: spy,
     canvas: { createCanvas, loadImage },
     preview: !!o.preview,
+    ...(o.view !== undefined ? { view: o.view } : {}),
+    ...(o.touch ? { touch: true } : {}),
   };
   const t0 = performance.now();
   let error: string | undefined;
@@ -134,8 +144,40 @@ export function widgetState(w: WidgetDefinition<any, any>, hook: 'urgent' | 'idl
   const fn = w[hook];
   if (!fn) return undefined;
   const { now, options, data, sources } = resolve(w, o);
-  const ctx: StateContext<any, any> = { options, data, sources, now, working: true, workday: DEFAULT_WORKDAY };
+  const ctx: StateContext<any, any> = { options, data, sources, now, working: true, workday: DEFAULT_WORKDAY, ...(o.view !== undefined ? { view: o.view } : {}) };
   return fn(ctx);
+}
+
+/**
+ * Taps a widget the way Kiosko does (its `tap`, with the same inputs
+ * `renderWidget` would paint it with) and returns its answer; `undefined`
+ * when it has no `tap` or answers nothing. The point is in its box, at
+ * `{ x, y }` (the coordinates `render` paints in; the box starts at
+ * `MARGIN`, as in `renderWidget`'s `box`) or as fractions `{ fx, fy }`.
+ * `changedMs`: how long what it showed had been on the glass (default a
+ * minute). Throws what the widget's `tap` throws.
+ */
+export async function tapWidget(w: WidgetDefinition<any, any>, at: { x: number; y: number } | { fx: number; fy: number }, o: RenderOptions & { changedMs?: number } = {}): Promise<TapResult | undefined> {
+  if (!w.tap) return undefined;
+  const { now, locale, options, data, sources } = resolve(w, o);
+  const size = o.size ?? w.size?.preferred ?? { w: 480, h: 300 };
+  const box: Box = { x: MARGIN, y: MARGIN, w: size.w, h: size.h };
+  const x = 'fx' in at ? box.x + at.fx * box.w : at.x;
+  const y = 'fy' in at ? box.y + at.fy * box.h : at.y;
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  const answer = await w.tap({
+    ...createBaseContext({ now, locale, ...(o.timeFormat ? { timeFormat: o.timeFormat } : {}) }),
+    options,
+    data,
+    sources,
+    working: true,
+    ...(o.view !== undefined ? { view: o.view } : {}),
+    event: { kind: 'tap', x, y, fx: clamp01((x - box.x) / box.w), fy: clamp01((y - box.y) / box.h), at: now, changedMs: o.changedMs ?? 60_000 },
+    box,
+    signal: new AbortController().signal,
+    canvas: { createCanvas, loadImage },
+  });
+  return answer && typeof answer === 'object' ? answer : undefined;
 }
 
 /** Asks a widget's `alerts` with the same inputs `renderWidget` would use; `[]` when it has none. */
@@ -183,6 +225,10 @@ export interface PluginIssue {
  * language given (by default the ones the plugin declares), and lists what went wrong: a `render` that throws, one
  * that paints nothing, paints outside its box, or takes longer than
  * `slowMs` (Kiosko warns at 50 ms). An empty list is a pass.
+ *
+ * A widget with `tap` is also tapped in the middle and the corners of its
+ * box at its minimum and preferred sizes (see `checkTaps`, which is async:
+ * run it as well).
  */
 export function checkPlugin(p: PluginDefinition, o: { locales?: string[]; themes?: string[]; slowMs?: number; extraSizes?: { w: number; h: number }[] } = {}): PluginIssue[] {
   const issues: PluginIssue[] = [];
@@ -218,6 +264,67 @@ export function checkPlugin(p: PluginDefinition, o: { locales?: string[]; themes
       for (let i = 3; i < px.length; i += 4) if (px[i]! > 24) inked++;
       if (!inked) issues.push({ type, where: `${pref.w}x${pref.h}`, problem: 'painted nothing with its demo data (add a `demo`)' });
     }
+  }
+  return issues;
+}
+
+/** A view is small plain data (see `TapResult.view`): its JSON at most this many bytes. */
+const MAX_VIEW_BYTES = 4096;
+
+/** Plain JSON data: what survives being written as JSON and read back as it was (no dates, maps, classes, undefined, NaN). */
+function isPlainJson(v: unknown): boolean {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return true;
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (Array.isArray(v)) return v.every(isPlainJson);
+  if (typeof v !== 'object') return false;
+  const proto = Object.getPrototypeOf(v);
+  return (proto === Object.prototype || proto === null) && Object.values(v as object).every(isPlainJson);
+}
+
+/**
+ * The tap part of the check, for widgets with `tap`: tapped in the middle
+ * and near each corner of its box at its minimum and preferred sizes, with
+ * its demo data; a `tap` that throws, a view that is not plain JSON under
+ * 4 KB, or one its `render` can't paint, is listed. And a widget whose tap
+ * acts outside the panel (`tapActs`) in a plugin that declares no network
+ * and no programs: what does it act on? An empty list is a pass.
+ */
+export async function checkTaps(p: PluginDefinition, o: { locales?: string[] } = {}): Promise<PluginIssue[]> {
+  const issues: PluginIssue[] = [];
+  // Each problem of a widget once, where it was first seen.
+  const seen = new Set<string>();
+  const add = (i: PluginIssue) => {
+    const k = `${i.type}|${i.problem}`;
+    if (!seen.has(k)) issues.push(i), seen.add(k);
+  };
+  const locale = (o.locales ?? p.languages ?? ['en'])[0] ?? 'en';
+  for (const w of p.widgets ?? []) {
+    if (!w.tap) continue;
+    const type = `${p.id}/${w.id}`;
+    const pref = w.size?.preferred ?? { w: 480, h: 300 };
+    const min = w.size?.min ?? { w: Math.round(pref.w / 2), h: Math.round(pref.h / 2) };
+    for (const size of [min, pref]) {
+      for (const [fx, fy] of [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]] as const) {
+        const where = `${size.w}x${size.h} at ${fx},${fy}`;
+        let r: TapResult | undefined;
+        try {
+          r = await tapWidget(w, { fx, fy }, { size, locale });
+        } catch (err) {
+          add({ type, where, problem: `tap threw: ${err instanceof Error ? err.message : String(err)}` });
+          continue;
+        }
+        if (r?.view === undefined || r.view === null) continue;
+        if (!isPlainJson(r.view)) add({ type, where, problem: 'tap returned a view that is not plain JSON' });
+        else {
+          const bytes = JSON.stringify(r.view).length;
+          if (bytes > MAX_VIEW_BYTES) add({ type, where, problem: `tap returned a view of ${bytes} bytes (at most ${MAX_VIEW_BYTES})` });
+        }
+        const painted = renderWidget(w, { size, locale, view: r.view, touch: true });
+        if (painted.error) add({ type, where, problem: `render threw with the view its tap chose: ${painted.error}` });
+        else if (painted.outside > 0) add({ type, where, problem: `painted ${painted.outside} px outside its box with the view its tap chose` });
+      }
+    }
+    if (w.tapActs && !p.permissions?.network?.length && !p.permissions?.exec?.length) add({ type, where: '', problem: 'tapActs, but the plugin declares no network and no programs: what does its tap act on?' });
   }
   return issues;
 }

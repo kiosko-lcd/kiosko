@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { definePlugin, defineSource, defineWidget } from './plugin.ts';
 import { t } from './schema.ts';
-import { checkPlugin, renderWidget, sourceAlerts, widgetAlerts, widgetState } from './testing.ts';
+import { checkPlugin, checkTaps, renderWidget, sourceAlerts, tapWidget, widgetAlerts, widgetState } from './testing.ts';
 
 const good = defineWidget({
   id: 'good',
@@ -82,4 +82,58 @@ test('checkPlugin: a clean plugin passes; it names what throws, spills over or s
   assert.ok(by('bad/sloppy').every((p) => /outside its box/.test(p)));
   assert.ok(by('bad/broken').every((p) => p === 'render threw: no data'));
   assert.deepEqual(by('bad/blank'), ['painted nothing with its demo data (add a `demo`)']);
+});
+
+// ---------- taps (touch T2) ----------
+
+const days = defineWidget({
+  id: 'days',
+  name: 'Days',
+  size: { min: { w: 120, h: 60 }, preferred: { w: 300, h: 120 } },
+  // Three columns; a tap on one shows that day, on the same again back to the summary.
+  tap: ({ event, view }) => {
+    const day = Math.min(2, Math.floor(event.fx * 3));
+    return { view: view === day ? null : day };
+  },
+  render(g, { box, view, theme, kit, touch }) {
+    kit.drawTracked(g, typeof view === 'number' ? `day ${view}` : 'summary', box.x, box.y + 20, { size: 16, family: theme.fonts.sans, color: theme.colors.ink });
+    if (touch) kit.drawTracked(g, 'tap a day', box.x, box.y + 40, { size: 12, family: theme.fonts.sans, color: theme.colors.inkDim });
+  },
+});
+
+test('tapWidget: a tap where asked, in its box or as fractions of it; renderWidget paints a view and the touch hint', async () => {
+  assert.deepEqual(await tapWidget(days, { fx: 0.9, fy: 0.5 }), { view: 2 });
+  assert.deepEqual(await tapWidget(days, { fx: 0.9, fy: 0.5 }, { view: 2 }), { view: null });
+  // In the box's own coordinates (it starts at the margin, as renderWidget's `box`).
+  const box = renderWidget(days).box;
+  assert.deepEqual(await tapWidget(days, { x: box.x + 10, y: box.y + 10 }), { view: 0 });
+  assert.deepEqual(renderWidget(days, { view: 1 }).texts, ['day 1']);
+  assert.deepEqual(renderWidget(days, { touch: true }).texts, ['summary', 'tap a day']);
+  // No `tap`: nothing to ask.
+  assert.equal(await tapWidget(good, { fx: 0.5, fy: 0.5 }), undefined);
+});
+
+test('checkTaps: a tap that throws, a view that is not small plain JSON or that its render can\'t paint, an act with nothing to act on', async () => {
+  assert.deepEqual(await checkTaps(definePlugin({ id: 'ok', name: 'Ok', version: '1', widgets: [days, good] })), []);
+  const bad = definePlugin({
+    id: 'bad',
+    name: 'Bad',
+    version: '1',
+    widgets: [
+      defineWidget({ id: 'throws', name: 'T', tap: () => { throw new Error('no'); }, render: () => undefined }),
+      defineWidget({ id: 'huge', name: 'H', tap: () => ({ view: 'x'.repeat(5000) }), render: () => undefined }),
+      defineWidget({ id: 'odd', name: 'O', tap: () => ({ view: { at: new Date(0) } }), render: () => undefined }),
+      defineWidget({ id: 'cant', name: 'C', tap: () => ({ view: 1 }), render: (_g, { view }) => { if (view) throw new Error('no view'); } }),
+      defineWidget({ id: 'acts', name: 'A', tapActs: true, tap: () => undefined, render: () => undefined }),
+    ],
+  });
+  const problems = (await checkTaps(bad)).map((i) => `${i.type}: ${i.problem}`);
+  const has = (re: RegExp) => assert.ok(problems.some((p) => re.test(p)), `${re}: ${problems.join(' | ')}`);
+  has(/^bad\/throws: tap threw: no$/);
+  has(/^bad\/huge: tap returned a view of 5002 bytes/);
+  has(/^bad\/odd: tap returned a view that is not plain JSON$/);
+  has(/^bad\/cant: render threw with the view its tap chose: no view$/);
+  has(/^bad\/acts: tapActs, but the plugin declares no network and no programs/);
+  // With the network declared, an act is fine.
+  assert.deepEqual(await checkTaps(definePlugin({ id: 'net', name: 'N', version: '1', permissions: { network: ['user'] }, widgets: [defineWidget({ id: 'acts', name: 'A', tapActs: true, tap: () => undefined, render: () => undefined })] })), []);
 });

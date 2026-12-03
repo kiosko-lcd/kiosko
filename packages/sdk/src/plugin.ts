@@ -21,6 +21,7 @@ import type { Canvas, Image, SKRSContext2D, createCanvas, loadImage } from '@nap
 import type * as Kit from '@loksly/lcd-canvas-kit';
 import type { DeviceDefinition } from './device.ts';
 import type { Formatters } from './format.ts';
+import type { TapEvent } from './input.ts';
 import type { Localized, PluralForms } from './i18n.ts';
 import type { Field, Infer, ObjectField } from './schema.ts';
 import type { Theme } from './theme.ts';
@@ -176,6 +177,12 @@ export interface StateContext<O, D> {
   workday: Workday;
   /** The user's place, if set (see `BaseContext.location`). */
   location?: Location;
+  /**
+   * What a tap chose to show (see `WidgetDefinition.tap`): the view its last
+   * `tap` returned, until `viewMs` without another tap on it; undefined
+   * normally, and always in Kiosko before 0.2.24 (capability `touch`).
+   */
+  view?: unknown;
 }
 
 export interface RenderContext<O, D> extends BaseContext, StateContext<O, D> {
@@ -198,6 +205,38 @@ export interface RenderContext<O, D> extends BaseContext, StateContext<O, D> {
   anim?: AnimationFrame;
   /** Index of the frame being painted while an animation runs (`anim.i`). */
   frame?: number;
+  /**
+   * The screen takes taps (a touch screen, Kiosko 0.2.24 and later): draw
+   * what can be tapped as such (a chevron, "Tap for the week"). Missing on
+   * panels without touch, where such hints mean nothing.
+   */
+  touch?: boolean;
+}
+
+/**
+ * What `WidgetDefinition.tap` is asked with. `data`, `sources` and `view`
+ * are those the touched frame was painted with, not the latest: the row the
+ * person saw is the row they tapped.
+ */
+export interface TapContext<O, D, V = unknown> extends BaseContext, StateContext<O, D> {
+  /** Where, and how long what it showed had been on the glass. */
+  event: TapEvent;
+  /** The box the widget had in the frame that was touched (its `render`'s `ctx.box`). */
+  box: Box;
+  view?: V;
+  /** Aborted after 5 s, or when the screen goes: pass it to `fetch` when the tap acts outside the panel. */
+  signal: AbortSignal;
+  canvas: CanvasApi;
+}
+
+/** What a widget's `tap` answers. Nothing (or `{}`): the tap was taken, nothing changes. */
+export interface TapResult<V = unknown> {
+  /** The widget's new view (small, plain JSON, at most 4 KB); `null`: back to the normal one. */
+  view?: V | null;
+  /** Fetch its data again now (the editor's "Refresh"): a widget whose `fetch` brings the next one. */
+  refresh?: boolean;
+  /** Not for it: what the tile would do without `tap` (the next widget of its stack, then the next page). */
+  pass?: boolean;
 }
 
 /**
@@ -338,7 +377,7 @@ export interface SourceAlertContext<O, D> {
  */
 export type Redraw = 'never' | 'minute' | 'second' | { everyMs: number };
 
-export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>, D = unknown> {
+export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>, D = unknown, V = unknown> {
   /** Unique inside its plugin: `clock`, `sessions`… The full type is `plugin/widget`. */
   id: string;
   name: Localized;
@@ -416,6 +455,33 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
    * (capability `animation-sync`); older ones ignore it.
    */
   animationSync?: boolean;
+  /**
+   * A tap on the widget, on a screen with touch (docs/plugins.md, "Taps").
+   * Return a new `view` (the tile is painted again with it in `ctx.view`),
+   * ask for fresh data (`refresh`), or `pass` the tap on to the tile (the
+   * next widget of its stack, then the next page). Nothing: taken, nothing
+   * changes. May be async (an action outside the panel): it has 5 s, then
+   * `ctx.signal` aborts. A tap on the card's title or padding, or one on a
+   * widget whose picture changed by itself just before (with `tapActs`),
+   * never gets here. Kiosko 0.2.24 and later (capability `touch`); older
+   * ones ignore it and the widget shows its normal view.
+   */
+  // A method, not a property: a widget whose views are typed (`'week'`) still fits `WidgetDefinition` (views `unknown`).
+  tap?(ctx: TapContext<Infer<OF>, NoInfer<D>, V>): TapResult<V> | void | Promise<TapResult<V> | void>;
+  /**
+   * How long a view set by a tap lasts without another tap on the widget;
+   * then `ctx.view` is undefined again. Default 60 000; at most an hour.
+   */
+  viewMs?: number;
+  /**
+   * Its tap does something outside the panel (turns a light on, retries a
+   * pipeline): a screen calls it only when its owner allows it
+   * (`touch.mode: "all"`), never when what the widget showed changed by
+   * itself less than the screen's `settleMs` before the finger went down,
+   * and the store says so. Send what was seen (`ctx.data` is the touched
+   * frame's), never a toggle.
+   */
+  tapActs?: boolean;
   /** Also a function, when the cadence depends on the options or the data (a carousel every `rotateMs`). */
   redraw?: Redraw | ((ctx: StateContext<Infer<OF>, D>) => Redraw);
   /** Shouldn't be shown at all right now (nothing playing, no rain): out of its cell's rotation, even alone in it. For "nothing to list" prefer `empty`, which the user can overrule. */
@@ -893,7 +959,7 @@ export interface JobDefinition {
 
 /* Identity helpers: they only exist so TypeScript infers option and data types. */
 
-export function defineWidget<OF extends ObjectField<any> = ObjectField<{}>, D = undefined>(w: WidgetDefinition<OF, D>): WidgetDefinition<OF, D> {
+export function defineWidget<OF extends ObjectField<any> = ObjectField<{}>, D = undefined, V = unknown>(w: WidgetDefinition<OF, D, V>): WidgetDefinition<OF, D, V> {
   return w;
 }
 export function defineSource<OF extends ObjectField<any> = ObjectField<{}>, D = unknown>(s: SourceDefinition<OF, D>): SourceDefinition<OF, D> {
