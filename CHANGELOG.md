@@ -15,20 +15,21 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
-## [Unreleased]
+## [0.2.25] - 2026-12-03
 
 ### Security
 
-- **Screens are safe from tomorrow's quantum computers.** Pairing and every
+- **What goes to your screens stays private from tomorrow's quantum
+  computers.** Pairing and every
   session with an ESP32 Wi-Fi screen or a browser screen now add ML-KEM-768
   (FIPS 203) to the elliptic-curve exchange (protocol 2), so traffic recorded
   today can't be opened later by breaking P-256. Each session gets a fresh
   ML-KEM secret of its own. Wi-Fi screens need firmware 0.1.6: *Update
-  firmware* on the screen's card. A screen still on older firmware keeps
+  firmware to 0.1.6* on the screen's card. A screen still on older firmware keeps
   working with protocol 1 until then, and Kiosko's log says so; a screen
   paired with protocol 2 never falls back to it. Screens and browsers paired
   before keep their keys, and their sessions are protected from now on; pair
-  them again (BOOT on a Wi-Fi screen, then *Pair*) to make the key itself
+  them again (BOOT on a Wi-Fi screen, then *Pair again*) to make the key itself
   quantum-safe. An open browser page reloads itself to the new viewer.
 
 ### Deprecated
@@ -37,6 +38,12 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   without ML-KEM, still spoken to screens on firmware before 0.1.6. The first
   release after 2027-02-03 drops it, and those screens stop connecting until
   their firmware is updated. Until then Kiosko's log warns about each one.
+
+### Fixed
+
+- **Network screens over HTTPS with an encrypted private key and no
+  passphrase set** now say so in the editor ("passphrase"), instead of
+  OpenSSL asking for it on the terminal or failing as "invalid".
 
 ## [0.2.24] - 2026-12-03
 
@@ -670,6 +677,8 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.25]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.24...v0.2.25
+[0.2.24]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.23...v0.2.24
 [0.2.23]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.22...v0.2.23
 [0.2.22]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.21...v0.2.22
 [0.2.21]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.20...v0.2.21
