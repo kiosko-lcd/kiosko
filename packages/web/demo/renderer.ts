@@ -10,7 +10,7 @@
  * paint (no OffscreenCanvas or fonts there), the page imports it and uses
  * `DemoRenderer` directly. The editor side is src/demo/.
  */
-import { PANEL_PRESETS, Registry, Runtime, composeWidget, localizeSample, systemLocale, withLook, choosePage, dataPaths, isWorking, normalize, registerFonts, resolveLocale, type Config, type ThumbnailLook, type Screen } from '@kiosko/core';
+import { PANEL_PRESETS, Registry, Runtime, composeWidget, localizeSample, systemLocale, withLook, choosePage, dataPaths, isWorking, normalize, registerFonts, resolveLocale, trendTheme, type Config, type ThumbnailLook, type Screen } from '@kiosko/core';
 import { CATEGORIES, THEMES, localize, themeById } from '@kiosko/sdk';
 import serverPackage from '../../server/package.json' with { type: 'json' };
 import showcase from '../../../examples/showcase.json' with { type: 'json' };
@@ -119,11 +119,11 @@ export class DemoRenderer implements RendererApi {
     const w = Math.max(40, Math.min(1920, Math.round(width) || 480));
     const h = Math.max(40, Math.min(1080, Math.round(height) || 300));
     const cfg = withLook(this.rt.config, look);
-    const key = `${cfg.theme}|${type}|${w}x${h}|${cfg.locale}`;
+    const key = `${cfg.theme}|${type}|${w}x${h}|${cfg.locale}|${cfg.risesIn}`;
     let blob = this.thumbs.get(key);
     if (!blob) {
       if (!this.registry.widget(type)) throw new Error('unknown widget');
-      const r = composeWidget({ cfg, registry: this.registry, theme: themeById(cfg.theme), type, width: w, height: h });
+      const r = composeWidget({ cfg, registry: this.registry, theme: trendTheme(themeById(cfg.theme), cfg), type, width: w, height: h });
       // The server keeps quiet here; in the demo a widget that can't paint in a browser should show up in Activity.
       if (r.tiles[0]?.error) this.rt.log(type, `thumbnail failed: ${r.tiles[0].error}`);
       blob = await toBlob(r.canvas as unknown as OffscreenCanvas);

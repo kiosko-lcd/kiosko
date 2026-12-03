@@ -16,6 +16,7 @@ import { themeChoice, type ThemeClock, type ThemeSettings } from './config/theme
 import { capabilitiesOf, createBaseContext, inkTheme, isLimitedColor, localize, themeById, validate, type BaseContext, type Theme, type ColorMode, type DeviceCapabilities, type DeviceDefinition, type DeviceFormat, type DeviceFrame, type DeviceHandle, type DevicePresence, type DeviceStatusReport, type Dither } from '@kiosko/sdk';
 import type { DeviceConfig, Screen } from './config/model.ts';
 import type { Device, DeviceStatus } from './devices.ts';
+import { trendTheme } from './env.ts';
 import { changedRect, colorProblem, formatFits, imageSize, unwrapFrame } from './frame-adapt.ts';
 import { realClock, type Clock, type PresenceInfo } from './presence.ts';
 
@@ -98,12 +99,13 @@ export function outputFor(screen: Pick<Screen, 'device'> & { dither?: Dither }, 
  * A screen's theme at `now`: its own `themeSchedule`; else its own `theme`;
  * else, on a screen of few colours, the ink theme with its grays or palette
  * (`inkTheme`); else the config's `themeSchedule`, else its `theme` (see
- * config/theme-schedule.ts). `until`: when it may change by the clock (the
+ * config/theme-schedule.ts); with rises and falls coloured as the config says
+ * (`trendTheme`). `until`: when it may change by the clock (the
  * next switch point; null: only with the config).
  */
 export function screenThemeAt(cfg: ThemeSettings, screen: Pick<Screen, 'theme' | 'themeSchedule'>, spec: Pick<OutputSpec, 'color'>, now: number, clock?: ThemeClock): { theme: Theme; until: number | null } {
   const c = themeChoice(cfg, screen, isLimitedColor(spec.color), now, clock);
-  return { theme: c.from === 'ink' ? inkTheme(spec.color) : themeById(c.id), until: c.until };
+  return { theme: trendTheme(c.from === 'ink' ? inkTheme(spec.color) : themeById(c.id), cfg), until: c.until };
 }
 
 /** `screenThemeAt`'s theme alone. */

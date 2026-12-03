@@ -6,14 +6,14 @@ import { SDK_VERSION } from './plugin.ts';
 import { compareVersions } from './semver.ts';
 
 test('capabilities: what exists today is named, and hasCapability says so', () => {
-  for (const c of ['capabilities', 'profiles', 'alerts', 'animation', 'empty', 'presence', 'key-choices', 'choices', 'interlude-input', 'background', 'image-scaled', 'source-deps', 'jobs', 'devices', 'animation-sync', 'touch']) assert.ok(hasCapability(c), c);
+  for (const c of ['capabilities', 'profiles', 'alerts', 'animation', 'empty', 'presence', 'key-choices', 'choices', 'interlude-input', 'background', 'image-scaled', 'source-deps', 'jobs', 'devices', 'animation-sync', 'touch', 'trend-colors']) assert.ok(hasCapability(c), c);
   assert.equal(hasCapability('teleport'), false);
   assert.deepEqual([...SDK_CAPABILITIES].sort(), Object.keys(CAPABILITY_SINCE).sort());
   // From the package root, for `sdk.hasCapability?.(…)`.
   assert.equal(sdk.hasCapability, hasCapability);
 });
 
-// Against the next release (`touch` comes with 0.2.24) until its release commit bumps SDK_VERSION.
+// Against the next release (`touch` and `trend-colors` come with 0.2.24) until its release commit bumps SDK_VERSION.
 test('capabilities: each came with a Kiosko no newer than the next release', () => {
   for (const [c, since] of Object.entries(CAPABILITY_SINCE)) assert.ok(/^\d+\.\d+\.\d+$/.test(since) && compareVersions(since, '0.2.24') <= 0 && compareVersions('0.2.0', since) <= 0, `${c} ${since} (this SDK: ${SDK_VERSION})`);
 });

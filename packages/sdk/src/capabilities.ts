@@ -63,6 +63,8 @@ export const CAPABILITY_SINCE = {
   'animation-sync': '0.2.22',
   /** Widgets' `tap`, `view` and `tapActs`: a tap on a touch screen reaches the widget under the finger (input.ts `TOUCH_CAPABILITY`). */
   touch: '0.2.24',
+  /** `theme.colors.up` and `down`: rises and falls, already swapped where rises are red (the config's `risesIn`). */
+  'trend-colors': '0.2.24',
 } as const satisfies Record<string, string>;
 
 export type Capability = keyof typeof CAPABILITY_SINCE;

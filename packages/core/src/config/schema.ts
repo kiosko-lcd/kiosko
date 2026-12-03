@@ -22,7 +22,7 @@
  *
  * Pure (no Node).
  */
-import { localize, THEMES, TIME_FORMATS, toJsonSchema, type Field, type Localized, type PluginDefinition } from '@kiosko/sdk';
+import { localize, RISES_IN, THEMES, TIME_FORMATS, toJsonSchema, type Field, type Localized, type PluginDefinition } from '@kiosko/sdk';
 import { CONFIG_SCHEMA_ID, CONFIG_VERSION, DEFAULT_CONFIG, PUSH_NAME_PATTERN, ZOOM } from './model.ts';
 import { PROFILE_ID_PATTERN, acceptsProfiles } from './profiles.ts';
 import { sourceOptionsField } from './sources.ts';
@@ -236,6 +236,12 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
         default: DEFAULT_CONFIG.timeFormat,
         description: 'How widgets write clock times: "24h" (14:05), "12h" (2:05 PM), or "auto", the habit of the language (24 h in Spanish and British English, 12 h in US English).',
         'x-ui': { label: { en: 'Time format', es: 'Formato de hora', de: 'Zeitformat', 'zh-Hant': '時間格式', 'zh-Hans': '时间格式' }, labels: { auto: { en: 'As the language', es: 'Según el idioma', de: 'Wie die Sprache', 'zh-Hant': '依照語言', 'zh-Hans': '跟随语言' }, '24h': { en: '24 hours', es: '24 horas', de: '24 Stunden', 'zh-Hant': '24 小時制', 'zh-Hans': '24 小时制' }, '12h': { en: '12 hours', es: '12 horas', de: '12 Stunden', 'zh-Hant': '12 小時制', 'zh-Hans': '12 小时制' } } },
+      },
+      risesIn: {
+        enum: [...RISES_IN],
+        default: DEFAULT_CONFIG.risesIn,
+        description: 'The colour of a rise in widgets that show variations (a price, a score against yesterday); a fall gets the other. "auto" follows the language: red in Chinese, Japanese and Korean, green elsewhere. Errors and warnings keep their colours whatever it says.',
+        'x-ui': { label: { en: 'Rises in', es: 'Las subidas, en', de: 'Anstiege in', 'zh-Hant': '上漲顯示為', 'zh-Hans': '上涨显示为' }, labels: { auto: { en: 'As the language', es: 'Según el idioma', de: 'Wie die Sprache', 'zh-Hant': '依照語言', 'zh-Hans': '跟随语言' }, green: { en: 'Green', es: 'Verde', de: 'Grün', 'zh-Hant': '綠色', 'zh-Hans': '绿色' }, red: { en: 'Red', es: 'Rojo', de: 'Rot', 'zh-Hant': '紅色', 'zh-Hans': '红色' } } },
       },
       theme: { enum: THEMES.map((t) => t.id), default: DEFAULT_CONFIG.theme, description: `Colour theme: ${THEMES.map((t) => `${t.id} (${t.name})`).join(', ')}. With "themeSchedule", the one used when no point of it is valid.` },
       themeSchedule: { $ref: '#/$defs/themeSchedule', description: 'The colour theme by time of day: each point switches to its theme at its time, and the latest point at or before now holds (across midnight: before the first point of the day, the last one of the day before). A screen\'s own "theme" or "themeSchedule" goes before it. Missing or empty: "theme" all day.' },

@@ -13,6 +13,7 @@
  */
 // The pure parts of the SDK only: the editor imports this file.
 import type { TimeFormat } from '@kiosko/sdk/format';
+import type { RisesIn } from '@kiosko/sdk/theme';
 import { DEFAULT_WORKDAY, isWorkingAt, type Workday } from '@kiosko/sdk/workday';
 import type { ThemePoint } from './theme-schedule.ts';
 import { rescale, suggestGrid, type Gravity, type GridSpec } from '../layout/grid.ts';
@@ -450,6 +451,13 @@ export interface Config {
   locale: string;
   /** How clock times are written on the panels: `auto` follows the language. */
   timeFormat: TimeFormat;
+  /**
+   * The colour of a rise (`theme.colors.up`; a fall gets the other): `auto`
+   * follows the language (red in Chinese, Japanese and Korean, green
+   * elsewhere), or always `green` or `red`. Errors and warnings keep their
+   * colours whatever it says.
+   */
+  risesIn: RisesIn;
   /** The panels' colour theme, by id (`THEMES`): all day, or when `themeSchedule` has no valid point. */
   theme: string;
   /**
@@ -601,6 +609,7 @@ export const DEFAULT_CONFIG: Config = {
   version: CONFIG_VERSION,
   locale: 'auto',
   timeFormat: 'auto',
+  risesIn: 'auto',
   theme: 'midnight',
   workday: { ...DEFAULT_WORKDAY, days: [...DEFAULT_WORKDAY.days], holidays: [], byDay: {} },
   sources: {},

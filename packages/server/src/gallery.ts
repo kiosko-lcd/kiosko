@@ -9,7 +9,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Runtime, SAMPLE_PLACES, composeWidget, localizeSample, normalize, type Config, type Registry } from '@kiosko/core';
+import { Runtime, SAMPLE_PLACES, composeWidget, localizeSample, normalize, trendTheme, type Config, type Registry } from '@kiosko/core';
 import { LANGUAGES, languageById, localize, themeById } from '@kiosko/sdk';
 
 /** A text in each language the gallery is painted in, by language id. */
@@ -83,7 +83,7 @@ export function buildGallery(registry: Registry, o: { out: string; locale?: stri
         const width = Math.min(1920, pref.w);
         const height = Math.min(720, pref.h);
         const file = `img/${folder(lang.id)}${def.id}-${w.id}.png`;
-        const r = composeWidget({ cfg, registry, theme, type: `${def.id}/${w.id}`, width, height, now, ...(w.chrome === 'bare' ? {} : { title: L(w.name) }) });
+        const r = composeWidget({ cfg, registry, theme: trendTheme(theme, cfg), type: `${def.id}/${w.id}`, width, height, now, ...(w.chrome === 'bare' ? {} : { title: L(w.name) }) });
         writeFileSync(join(o.out, file), r.canvas.toBuffer('image/png'));
         let shot = listed!.widgets.find((x) => x.type === `${def.id}/${w.id}`);
         if (!shot) {

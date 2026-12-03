@@ -181,6 +181,9 @@ export interface ThemeSettings {
   theme: string;
   themeSchedule?: ThemePoint[] | undefined;
   location?: SunPlace | undefined;
+  /** For the colours of rises and falls (`trendTheme`): the language, and `risesIn`. */
+  locale?: string | undefined;
+  risesIn?: string | undefined;
 }
 
 /** A screen's side of it. */

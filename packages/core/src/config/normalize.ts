@@ -4,6 +4,7 @@
  * anywhere.
  */
 import { TIME_FORMATS } from '@kiosko/sdk/format';
+import { RISES_IN } from '@kiosko/sdk/theme';
 import { DEFAULT_WORKDAY } from '@kiosko/sdk/workday';
 import { suggestGrid } from '../layout/grid.ts';
 import { isProfileId, normalizeProfiles } from './profiles.ts';
@@ -24,6 +25,7 @@ export function normalize(raw: unknown): Config {
     ...c,
     version: CONFIG_VERSION,
     timeFormat: TIME_FORMATS.includes(c.timeFormat as never) ? c.timeFormat! : DEFAULT_CONFIG.timeFormat,
+    risesIn: RISES_IN.includes(c.risesIn as never) ? c.risesIn! : DEFAULT_CONFIG.risesIn,
     // A copy of the defaults: the editor edits the result in place.
     workday: { ...(JSON.parse(JSON.stringify(DEFAULT_WORKDAY)) as typeof DEFAULT_WORKDAY), ...(c.workday ?? {}) },
     sources: c.sources ?? {},
