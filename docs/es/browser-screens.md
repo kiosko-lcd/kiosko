@@ -320,6 +320,13 @@ también avisa dos semanas antes de que caduque el certificado.
 - **Un navegador que rechaza el certificado** (corta la conexión) aparece en
   el editor, con su dirección y la hora: un dispositivo que falta por
   preparar.
+- **El intercambio de claves es post-cuántico** con un navegador que lo
+  ofrece (los Chrome, Edge, Firefox y Safari recientes lo hacen):
+  X25519MLKEM768, así que lo que se grabe hoy no podrá leerse más adelante
+  rompiendo X25519. Necesita un Node cuyo OpenSSL sea 3.5 o posterior (`node
+  -p process.versions.openssl`); un navegador antiguo usa X25519, como antes.
+  Lo que muestra una pantalla ya va sellado por su propio protocolo (el 2,
+  también con ML-KEM); HTTPS protege la página en sí.
 
 ### El resto de Kiosko en la red
 

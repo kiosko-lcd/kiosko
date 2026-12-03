@@ -326,6 +326,14 @@ Zertifikat abläuft.
 - **Ein Browser, der das Zertifikat ablehnt** (er bricht die Verbindung ab),
   erscheint im Editor, mit seiner Adresse und der Uhrzeit: ein Gerät, das noch
   einzurichten ist.
+- **Der Schlüsselaustausch ist post-quanten-sicher** mit einem Browser, der
+  ihn anbietet (aktuelle Versionen von Chrome, Edge, Firefox und Safari tun
+  das): X25519MLKEM768, damit heute Mitgeschnittenes später nicht durch das
+  Brechen von X25519 lesbar wird. Dafür braucht es ein Node mit OpenSSL 3.5
+  oder neuer (`node -p process.versions.openssl`); ein älterer Browser
+  bekommt wie bisher X25519. Was ein Bildschirm zeigt, versiegelt ohnehin sein
+  eigenes Protokoll (Protokoll 2, ebenfalls mit ML-KEM); HTTPS schützt die
+  Seite selbst.
 
 ### Der Rest von Kiosko im Netzwerk
 
