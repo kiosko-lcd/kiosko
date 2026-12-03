@@ -585,6 +585,16 @@ Lo que cambia en el camino:
     - en el editor, elegir los calendarios de la tesela con casillas con sus
       nombres, no escribiendo patrones.
 13. **Finanzas: bolsa, índices, divisas y cripto** (`kiosko-plugin-finance`).
+    *Hecho en parte* (2026-12-03): `kiosko-plugin-finance` 0.1.0, plugin
+    opcional. Divisas del BCE (vía Frankfurter) y cripto de CoinGecko sin
+    clave; acciones e índices con clave gratuita de Twelve Data o Finnhub,
+    o Yahoo si se elige (con sus pegas dichas). **Stooq ya no sirve** (su CSV
+    da 404 y la descarga pide verificar el navegador). Cotización con la
+    curva del día, lista, cinta, estado de las bolsas con horario y festivos
+    (NYSE, LSE, Xetra, Euronext, BME) y cartera solo en local; subidas en
+    rojo donde es costumbre (dentro del plugin hasta que el núcleo tenga
+    `up`/`down`, punto 10). Falta: festivos de las bolsas asiáticas, y
+    probar Twelve Data y Finnhub con una clave real.
     - *De dónde sacar los datos*, con un proveedor intercambiable porque
       ninguno es perfecto:
       - **Yahoo Finance**: el más completo y sin clave, pero su API no es
@@ -1072,7 +1082,14 @@ Lo que cambia en el camino:
     - *A tener en cuenta*: la API de Steam limita peticiones por día; los
       amigos con el perfil privado no se ven.
 
-32. **En directo: OBS, Twitch y YouTube** (`kiosko-plugin-streaming`). Para
+32. **En directo: OBS, Twitch y YouTube** (`kiosko-plugin-streaming`).
+    *Hecho* (2026-12-03): `kiosko-plugin-streaming` 0.1.0, plugin opcional.
+    OBS por obs-websocket 5 (probado con OBS 30 real), Twitch con un token
+    de aplicación y el chat contado de forma anónima, YouTube por su feed y
+    la Data API (~1.550 unidades al día); piloto EN DIRECTO / GRABANDO y
+    cifras, nunca texto del chat; `onAir` para una página de contexto
+    (punto 21). Falta: seguidores y suscripciones (necesitan el token de una
+    persona) y el chat de YouTube (OAuth y cuota). Para
     quien emite o graba, lo que no se ve desde la cámara:
     - *Qué*: si estás en directo o grabando y desde cuándo, la escena
       activa, espectadores, ritmo del chat, seguidores y suscripciones
@@ -1586,6 +1603,32 @@ Lo que cambia en el camino:
     tiempo que falta y hora de fin, capa, temperaturas) y `camera`; alertas
     a pantalla completa al fallar y al terminar. Falta: PrusaLink, la
     cámara y la miniatura de Bambu.
+73. **Tus servicios** (`kiosko-plugin-uptime`). *Hecho* (2026-12-03):
+    `kiosko-plugin-uptime` 0.1.0, plugin opcional. Comprobaciones HTTP, TCP
+    y TLS desde esta máquina (estado, tiempo de respuesta, texto esperado y
+    días que le quedan a cada certificado, juzgado como un navegador) o las
+    páginas de estado de Uptime Kuma y Gatus; caído solo tras varios fallos
+    seguidos, alertas al caer y con el certificado a punto de caducar,
+    `anyDown` para una página de contexto. Falta: ping ICMP y métodos HTTP
+    distintos de GET.
+74. **Transporte público** (`kiosko-plugin-transit`). *Hecho* (2026-12-03):
+    `kiosko-plugin-transit` 0.1.0, plugin opcional. Próximas salidas de una
+    a tres paradas por Transitous (sin clave, mundial; tiempo real donde el
+    operador lo publica), con color de línea, retrasos, cancelaciones y
+    avisos, y «sal en 4 min» según lo que tardas andando. Probado con datos
+    reales de Madrid, Ámsterdam, Taipéi y Berlín. Falta: otros proveedores
+    (GTFS-Realtime propio, APIs de ciudad) y lo que Transitous no cubre (en
+    Madrid, Metro y EMT). Su política pide uso no comercial y crédito.
+75. **Sala de espera** (`kiosko-plugin-waiting-room`). *Hecho* (2026-12-03):
+    `kiosko-plugin-waiting-room` 0.1.0, plugin opcional. Llamador de turnos:
+    el código llamado y adónde ir, en grande, y las últimas llamadas;
+    repetir y anular; filtro por zona o servicio por pantalla, rótulos en
+    dos idiomas; solo códigos (nunca nombres sin activarlo), enmascarables,
+    y las llamadas caducan. Llegan por la API de push de Kiosko, MQTT o la
+    lista JSON de un sistema de turnos. Falta, en el núcleo: push desde otro
+    equipo de la red (en el servidor de pantallas, con interruptor propio),
+    sonido en las pantallas de navegador (campanilla o voz) y una página de
+    recepción para llamar.
 
 ### Decisiones abiertas para ti
 
