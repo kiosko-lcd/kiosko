@@ -1,9 +1,11 @@
 # Kiosko
 
-**A widget mosaic for small always-on USB LCD panels**: Thermalright Trofeo
-Vision and its 1920×462 siblings, square AIO screens, cheap 320×240 displays…
-Lay out widgets on a grid with a visual editor, stack them so they take turns,
-and let a tiny daemon keep the panel up to date.
+**A widget mosaic for small always-on screens**: USB LCD panels (1920×462
+bars, square AIO screens, cheap 320×240 displays), small Wi-Fi screens running
+Kiosko's own ESP32 firmware, and any browser on your network: an old phone or
+tablet, a TV with a Fire TV Stick or a Chromecast. Lay out widgets on a grid
+with a visual editor, stack them so they take turns, and let a tiny daemon
+keep every screen up to date.
 
 > 🇪🇸 Documento de diseño en castellano: [docs/es/plan.md](docs/es/plan.md)
 
@@ -21,14 +23,28 @@ and let a tiny daemon keep the panel up to date.
   identical frames are never re-sent, pixel shift against burn-in, black
   panel when everything is idle, a semaphore palette where darkness is the
   normal state.
+- **Many kinds of screen, one config.** USB panels, ESP32 Wi-Fi screens with
+  Kiosko's firmware, and browsers on your network (phones, tablets, TVs),
+  paired once with the code they show and fed encrypted frames, over HTTPS
+  where the network asks for it. Each screen has its own pages; phones and
+  tablets take a tap, and a widget can answer it. See [the
+  connections](#quick-start) below.
+- **Seen from across the room.** Pages that come up by themselves (a game or
+  OBS open, a call, a time window), and full-screen alerts for what can't
+  wait (a door left open, a failed print, a service down) that leave the
+  panel by themselves after a while and don't come back once seen.
 - **The editor runs anywhere, and so does the panel (USB, experimental).** The
   editor, the server and the painting run on Linux, macOS and Windows (Node.js
   and a browser; fonts are bundled so a frame is pixel-identical on every OS),
   and **Windows has an installer** that needs no Node.js ([below](#windows)).
-  The **USB** connection drives LY panels (Trofeo Vision 9.16 and siblings)
-  from Node itself, with no Python and no `trcc`; see [docs/usb.md](docs/usb.md)
-  for what each OS needs. The other connections (`trcc serve`, frame files)
-  still work and are the ones tested on a real panel for months.
+  The **USB** connection drives LY panels (bar-shaped ones such as the
+  Thermalright Trofeo Vision 9.16) from Node itself, with no Python and no
+  `trcc`; see [docs/usb.md](docs/usb.md) for what each OS needs. The other
+  connections (`trcc serve`, frame files) still work and are the ones tested
+  on a real panel for months.
+- **In five languages.** The editor, the widgets and the user guides speak English,
+  Spanish, German and Traditional and Simplified Chinese; rises and falls are
+  painted red or green as is the custom where you are.
 
 | | |
 |---|---|
@@ -37,12 +53,14 @@ and let a tiny daemon keep the panel up to date.
 
 ## Try it in your browser
 
-**<https://kioskolcd.dev/>** tells it in a minute, over a panel in 3D: scroll
-and the panel turns, shows the editor composing a page on it and becomes a
+**<https://kioskolcd.dev/>** tells it in a minute, in 3D: it opens on every
+kind of screen Kiosko shows on, each painted live; scroll and the panel is
+left alone, turns, shows the editor composing a page on it and becomes a
 stack of three. Drop a `config.json` on that page (yours, or one an assistant
 wrote for you) and the panel shows its pages, one panel for each screen; the
-file is read in your browser and goes nowhere. Every plugin is listed there,
-and every widget is in the [gallery](https://kioskolcd.dev/gallery/).
+file is read in your browser and goes nowhere. Every plugin is in the
+[store](https://kioskolcd.dev/store/), and every widget in the
+[gallery](https://kioskolcd.dev/gallery/).
 
 **<https://kioskolcd.dev/demo/>**: the real editor, running entirely in your
 browser with sample data. Lay out the sample screens, add widgets, switch
@@ -142,7 +160,7 @@ screen**, pick your panel model and its connection:
 | **trcc serve** | Linux with [thermalright-trcc-linux](https://github.com/Lexonight1/thermalright-trcc-linux) running `trcc serve`. |
 | **Frame file** | Kiosko writes `frame.jpg` atomically; an external sender (e.g. one bound to a USB serial number, for several identical panels) pushes it to the glass. With `presence` (a USB serial, or a heartbeat file the sender touches) a screen whose panel is unplugged is paused and costs no CPU: see [docs/usb.md](docs/usb.md#unplugged-panels-pause-their-screen-presence). |
 | **Remote screen** | A small Wi-Fi display running [Kiosko's screen firmware](firmware/esp32-screen) (Waveshare ESP32-C6-LCD-1.47 for now): found on the network, paired once with the code it shows, frames over an encrypted session. Experimental; see the [guide](docs/remote-screens.md) and the [protocol](docs/remote-screen.md). |
-| **Browser** | Any browser on the LAN (an old tablet, a phone) showing a screen full-screen: it opens a page of a second, separate server (off by default; the editor stays on 127.0.0.1), is paired once with the code it shows, and gets frames over an encrypted WebSocket; it follows the device's size and orientation. Experimental; see the [guide](docs/browser-screens.md). |
+| **Browser** | Any browser on the LAN (an old phone or tablet, a TV with a Fire TV Stick or a Chromecast with Google TV, a Raspberry Pi) showing a screen full-screen: it opens a page of a second, separate server (off by default; the editor stays on 127.0.0.1), is paired once with the code it shows, and gets frames over an encrypted WebSocket, over HTTPS where the network asks for it; it follows the device's size and orientation, and takes a tap. Experimental; see the [guide](docs/browser-screens.md). |
 
 **Home Assistant**: Kiosko can show up there as a device per screen (over
 MQTT), with its page to choose, a switch to turn it off and a button per
@@ -427,6 +445,12 @@ editor's **Plugins** page or with `kiosko plugins add <id>`.
 | [news](https://github.com/kiosko-lcd/kiosko-plugin-news) | headlines from RSS feeds with press photos, grouped across outlets |
 | [mirror](https://github.com/kiosko-lcd/kiosko-plugin-mirror) | countdown, compliments, tasks, now playing, on this day, air quality, earthquakes, rain radar |
 | [gitlab](https://github.com/kiosko-lcd/kiosko-plugin-gitlab) | pipelines and merge requests waiting for your review |
+| [github](https://github.com/kiosko-lcd/kiosko-plugin-github) | your Actions runs, the pull requests waiting for your review and your own |
+| [calls](https://github.com/kiosko-lcd/kiosko-plugin-calls) | an on-air light while you are in a video call, detected by the open microphone, even muted |
+| [timesheet](https://github.com/kiosko-lcd/kiosko-plugin-timesheet) | hours logged in GitLab, yours and your group's, and what is still left to log today |
+| [llm](https://github.com/kiosko-lcd/kiosko-plugin-llm) | your local LLM servers: tokens per second (the slow end and the time to first token too), loaded models and request queues |
+| [gpu](https://github.com/kiosko-lcd/kiosko-plugin-gpu) | the GPUs of your AI box: temperature, load, VRAM by process and history; local, over ssh or from a Prometheus exporter |
+| [homeassistant](https://github.com/kiosko-lcd/kiosko-plugin-homeassistant) | Home Assistant, live: any entity big with its history, lists of entities, what needs you at home, your cameras, the energy flow, what's playing and who is home |
 
 Some official plugins are **optional**: they don't come with Kiosko, and the
 **Plugins** page offers them under *Official plugins not installed*.
@@ -460,9 +484,11 @@ Some official plugins are **optional**: they don't come with Kiosko, and the
 | [waiting-room](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room) | a call display for waiting rooms: the ticket or patient code called and where to go, huge and calm, and the last calls; codes only, never names, and calls expire (by Kiosko's push API, MQTT or a queue system's JSON) |
 | [uptime](https://github.com/kiosko-lcd/kiosko-plugin-uptime) | your websites and services: up or down and since when, response time, the day's uptime and how long each certificate has left; checked from this machine, or read from Uptime Kuma or Gatus |
 
-Every official widget, painted with its sample data: run `kiosko gallery`
-(published to GitHub Pages by the `Gallery` workflow, together with the
-[browser demo](https://kioskolcd.dev/demo/)).
+All of them, and other people's, are in the
+[plugin store](https://kioskolcd.dev/store/) (also in the editor: **Plugins →
+Store**). Every official widget, painted with its sample data: run `kiosko
+gallery` (published to GitHub Pages by the `Gallery` workflow, together with
+the [browser demo](https://kioskolcd.dev/demo/)).
 
 ## Write a widget
 
@@ -542,8 +568,12 @@ quarter-hour runner becomes an interlude and your own modules run through the
 The editor listens on `127.0.0.1` only. Mutating requests need an
 `X-Kiosko: 1` header (a foreign web page can't send it without a CORS
 preflight, which is never granted) and the `Host` header is checked against
-DNS rebinding. Plugins run with your user's permissions: install only what
-you trust. `config.json` is written readable by you only (mode 0600; an owner-only ACL
+DNS rebinding. Screens on the network get a second, separate server (off by
+default) that serves only the viewer, pairing and encrypted frames. Kiosko's
+own plugins run in its process; anyone else's run, by default, in a process
+of their own under Node's permission model, limited to what they declare
+(see [Isolation](docs/plugins.md#isolation)), and the store says what each
+one may do before you install it. `config.json` is written readable by you only (mode 0600; an owner-only ACL
 on Windows) because widget options may hold tokens.
 
 ## Development
@@ -577,7 +607,7 @@ and link them:
 ```sh
 git clone https://github.com/kiosko-lcd/kiosko
 mkdir kiosko-plugins && cd kiosko-plugins
-for p in agents cats system vitals usage weather calendar news mirror gitlab; do
+for p in agents cats system vitals usage weather calendar news mirror gitlab github calls timesheet llm gpu homeassistant; do
   git clone https://github.com/kiosko-lcd/kiosko-plugin-$p
 done
 cd ../kiosko && npm install && npm run dev:link
@@ -594,6 +624,11 @@ cd ../kiosko && npm install && npm run dev:link
 - **Configure with AI** from the editor: a prompt with what Kiosko detected
   on your machine, the [config schema](docs/config-schema.md) and an
   authoring guide, then `kiosko config import` to review and apply.
+- **Touch, next steps**: Kiosko's ESP32 firmware sending taps from touch
+  screens, and plugins' own screens taking them
+  ([study](docs/es/estudio-tactil.md)).
+- **Sound on browser screens**: a chime or a spoken call for a waiting room,
+  on the TVs and tablets that can play it.
 
 ## License
 
