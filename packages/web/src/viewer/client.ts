@@ -12,7 +12,7 @@
  * Pure-JS crypto (viewer-kit): a page at http://192.168.x.x has no
  * `crypto.subtle`. The key lives in the browser's localStorage.
  */
-import { BROWSER_PROTO, BT, PATCH_VERSION, SOUND_VERSION, authMac, equalBytes, fromHex, open, plain, randomBytes, readPatch, readPlain, seal, sessionKeys, spakeRespond, toHex, utf8, LABEL_AUTH_D, LABEL_AUTH_K, type Bytes, type Patch, type Session } from '@kiosko/core/viewer-kit';
+import { BROWSER_PROTO, BT, KEM_EK_LEN, PATCH_VERSION, SOUND_VERSION, authMac, equalBytes, fromHex, kemEncaps, open, plain, randomBytes, readPatch, readPlain, seal, sessionKeys, spakeRespond, toHex, utf8, LABEL_AUTH_D, LABEL_AUTH_K, type Bytes, type Patch, type Session } from '@kiosko/core/viewer-kit';
 
 /** Where the viewer keeps its id and key (localStorage in a browser). */
 export interface KeyStore {
@@ -260,6 +260,8 @@ export class ViewerClient {
     const nd = randomBytes(32);
     const size = this.o.size();
     let nk: Bytes | null = null;
+    // This session's ML-KEM-768 exchange: Kiosko's key (HELLO), this viewer's ciphertext (AUTH) and the secret.
+    let kem: { ek: Bytes; ct: Bytes; ss: Bytes } | null = null;
     let code: string | null = null;
     let pairKeys: { key: Bytes; cA: Bytes } | null = null;
     let ws: WsLike;
@@ -314,16 +316,26 @@ export class ViewerClient {
         }
         nk = fromHex(String(j.nonce ?? ''));
         if (nk.length !== 32) return this.reconnect();
-        if (key) return ws.send(plain(BT.AUTH, { mac: toHex(authMac(key, LABEL_AUTH_D, nk, nd, uid)) }));
+        if (key) {
+          let ek: Bytes;
+          try {
+            ek = fromHex(String(j.ek ?? ''));
+            if (ek.length !== KEM_EK_LEN) return this.reconnect();
+            kem = { ek, ...kemEncaps(ek) };
+          } catch {
+            return this.reconnect();
+          }
+          return ws.send(plain(BT.AUTH, { ct: toHex(kem.ct), mac: toHex(authMac(key, LABEL_AUTH_D, nk, nd, uid, kem.ek, kem.ct)) }));
+        }
         code = newCode();
         this.tries = 0;
         this.pinger = setInterval(() => ws.readyState === 1 && ws.send(plain(BT.PING, {})), Math.max(1000, this.o.silenceMs / 2));
         return this.set({ kind: 'pairing', code });
       }
-      if (p.type === BT.AUTH_OK && key && nk) {
+      if (p.type === BT.AUTH_OK && key && nk && kem) {
         // Kiosko proves it has the key too: frames come only from the Kiosko this viewer was paired with.
-        if (!equalBytes(fromHex(String(j.mac ?? '')), authMac(key, LABEL_AUTH_K, nk, nd, uid))) return this.reconnect();
-        this.session = sessionKeys(key, nk, nd, 'screen');
+        if (!equalBytes(fromHex(String(j.mac ?? '')), authMac(key, LABEL_AUTH_K, nk, nd, uid, kem.ek))) return this.reconnect();
+        this.session = sessionKeys(key, kem.ss, nk, nd, kem.ek, kem.ct, 'screen');
         this.tries = 0;
         this.set({ kind: 'live' });
         this.lastSize = this.o.size();
@@ -333,9 +345,9 @@ export class ViewerClient {
       if (p.type === BT.PONG) return;
       if (p.type === BT.PAIR_X && code) {
         try {
-          const r = spakeRespond(uid, code, fromHex(String(j.X ?? '')));
+          const r = spakeRespond(uid, code, fromHex(String(j.X ?? '')), fromHex(String(j.ek ?? '')));
           pairKeys = { key: r.key, cA: r.cA };
-          ws.send(plain(BT.PAIR_Y, { Y: toHex(r.Y), c: toHex(r.cB) }));
+          ws.send(plain(BT.PAIR_Y, { Y: toHex(r.Y), ct: toHex(r.ct), c: toHex(r.cB) }));
         } catch {
           ws.send(plain(BT.ERROR, { code: 'bad' }));
           this.reconnect(0);

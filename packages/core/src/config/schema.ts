@@ -466,6 +466,7 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
               uid: { type: 'string', pattern: '^[0-9a-f]{12}$', description: 'The screen\'s unique id (12 hex digits, from its MAC), as it announces itself. It never changes, even when the screen is renamed.' },
               id: { type: 'string', description: 'The name the screen had when it was added (it may be renamed on the screen\'s setup page); shown until the screen says its own.' },
               key: { type: 'string', pattern: '^[0-9a-f]{64}$', description: 'The pairing key (64 hex digits), set by pairing in the editor. Empty: not paired yet.', 'x-secret': true },
+              pq: { type: 'boolean', description: 'Set by pairing: the key came from a protocol 2 (post-quantum, ML-KEM) pairing. From then on Kiosko refuses to talk protocol 1 to this screen. Missing: a key from an older pairing (pair again to make it quantum-safe).' },
               host: { type: 'string', description: 'Address to use instead of finding it by mDNS (another subnet, a network without multicast).', 'x-risk': 'network' },
               port: { type: 'integer', minimum: 1, maximum: 65535, default: 7428 },
               brightness: { type: 'integer', minimum: 0, maximum: 100, description: 'Backlight brightness, 0-100 (perceived; 0 = off), pushed to the screen on every connection. Screen firmware 0.1.2 or later; older ones ignore it. Empty: the screen keeps its own (70 % unless set on its setup page).' },

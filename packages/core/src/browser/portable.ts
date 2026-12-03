@@ -1,15 +1,18 @@
 /**
  * The remote screen protocol's crypto (remote/crypto.ts) without Node: SHA-256,
- * HMAC, HKDF, ChaCha20-Poly1305 (RFC 8439) and the screen's half of SPAKE2,
- * on Uint8Arrays. The browser screen's viewer runs it, and it has to: a page
- * opened at http://192.168.x.x is not a secure context, so it has no
- * `crypto.subtle`, only `crypto.getRandomValues`.
+ * HMAC, HKDF, ChaCha20-Poly1305 (RFC 8439) and the screen's half of protocol
+ * 2's pairing (SPAKE2 with ML-KEM-768) and session, on Uint8Arrays. The
+ * browser screen's viewer runs it, and it has to: a page opened at
+ * http://192.168.x.x is not a secure context, so it has no `crypto.subtle`,
+ * only `crypto.getRandomValues`. ML-KEM is @noble/post-quantum's (pure JS,
+ * constant-time where it matters).
  *
  * Same messages, byte for byte, as crypto.ts: portable.test.ts checks it
  * against Node's crypto and against the firmware's vectors (vectors.ts).
- * Not constant-time; it runs on the viewer, whose key is in its localStorage
- * anyway.
+ * The P-256 part is not constant-time; it runs on the viewer, whose key is
+ * in its localStorage anyway.
  */
+import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { G, N, P, mod, mul, onCurve, pointAdd, pointNeg, pow, type Point } from '../remote/curve.ts';
 
 export type Bytes = Uint8Array;
@@ -369,9 +372,36 @@ export function aeadOpen(key: Bytes, nonce: Bytes, sealed: Bytes, aad: Bytes): B
 // ---- the protocol: SPAKE2 (the screen's half), proofs, sealed messages ----------------
 
 export const ID_A = 'kiosko';
-export const LABEL_AUTH_K = 'KSv1 auth kiosko';
-export const LABEL_AUTH_D = 'KSv1 auth screen';
+/** Labels of protocol 2's session proofs (docs/remote-screen.md, Session). */
+export const LABEL_AUTH_K = 'KSv2 auth kiosko';
+export const LABEL_AUTH_D = 'KSv2 auth screen';
 export const TAG_LEN = 16;
+
+// ---- ML-KEM-768 (FIPS 203) -----------------------------------------------------------
+
+/** ML-KEM-768's sizes: encapsulation key, ciphertext, shared secret. */
+export const KEM_EK_LEN = 1184;
+export const KEM_CT_LEN = 1088;
+export const KEM_SS_LEN = 32;
+
+/** A new ML-KEM-768 key pair: `ek` goes on the wire, `dk` never does. `seed` (64 bytes, d || z): the tests' vectors only. */
+export function kemKeygen(seed?: Bytes): { ek: Bytes; dk: Bytes } {
+  const k = ml_kem768.keygen(seed);
+  return { ek: k.publicKey, dk: k.secretKey };
+}
+
+/** The other side's half: a ciphertext for `ek`, and the secret both get. `m` (32 bytes): the tests' vectors only. Throws on a malformed `ek`. */
+export function kemEncaps(ek: Bytes, m?: Bytes): { ct: Bytes; ss: Bytes } {
+  if (ek.length !== KEM_EK_LEN) throw new Error('bad ML-KEM key');
+  const r = ml_kem768.encapsulate(ek, m);
+  return { ct: r.cipherText, ss: r.sharedSecret };
+}
+
+/** The secret from `ct`. A wrong ciphertext gives a wrong secret (implicit rejection): what follows then fails to check. */
+export function kemDecaps(ct: Bytes, dk: Bytes): Bytes {
+  if (ct.length !== KEM_CT_LEN) throw new Error('bad ML-KEM ciphertext');
+  return ml_kem768.decapsulate(ct, dk);
+}
 
 const hex64 = (n: bigint) => n.toString(16).padStart(64, '0');
 export const scalarBytes = (n: bigint): Bytes => fromHex(hex64(n));
@@ -406,13 +436,14 @@ function spakePoints(): { M: Point; N: Point } {
   return mn;
 }
 
-/** w = SHA256("KSv1 pake w" || uid || ":" || code) mod n. */
+/** w = SHA256("KSv2 pake w" || uid || ":" || code) mod n. */
 export function spakeW(uid: string, code: string): bigint {
-  return scalarOf(sha256(utf8('KSv1 pake w'), utf8(uid), utf8(':'), utf8(code))) % N;
+  return scalarOf(sha256(utf8('KSv2 pake w'), utf8(uid), utf8(':'), utf8(code))) % N;
 }
 
-function transcript(uid: string, X: Bytes, Y: Bytes, K: Bytes, w: bigint): Bytes {
-  return concat(...[utf8(ID_A), utf8(uid), X, Y, K, scalarBytes(w)].flatMap((p) => [le64(p.length), p]));
+/** RFC 9382's transcript, then ML-KEM's key and ciphertext: each piece with its 8-byte little-endian length. */
+function transcript(uid: string, X: Bytes, Y: Bytes, K: Bytes, w: bigint, ek: Bytes, ct: Bytes): Bytes {
+  return concat(...[utf8(ID_A), utf8(uid), X, Y, K, scalarBytes(w), ek, ct].flatMap((p) => [le64(p.length), p]));
 }
 
 export interface SpakeKeys {
@@ -421,10 +452,11 @@ export interface SpakeKeys {
   cB: Bytes;
 }
 
-function spakeKeys(tt: Bytes): SpakeKeys {
-  const h = sha256(tt);
-  const kc = hkdf(h, new Uint8Array(0), 'KSv1 confirm', 64);
-  return { key: hkdf(h, new Uint8Array(0), 'KSv1 pair key', 32), cA: hmac(kc.subarray(0, 32), tt), cB: hmac(kc.subarray(32), tt) };
+/** Protocol 2's key schedule: SPAKE2's transcript hash and ML-KEM's secret, both in every key. */
+function spakeKeys(tt: Bytes, ss: Bytes): SpakeKeys {
+  const ikm = concat(sha256(tt), ss);
+  const kc = hkdf(ikm, new Uint8Array(0), 'KSv2 confirm', 64);
+  return { key: hkdf(ikm, new Uint8Array(0), 'KSv2 pair key', 32), cA: hmac(kc.subarray(0, 32), tt), cB: hmac(kc.subarray(32), tt) };
 }
 
 /** 32 random bytes (crypto.getRandomValues: there even where crypto.subtle is not). */
@@ -441,20 +473,29 @@ function randomScalar(): bigint {
   }
 }
 
-/** The screen's half (B) of SPAKE2: Y = y·G + w·N, and the keys from Kiosko's X. */
-export function spakeRespond(uid: string, code: string, Xb: Bytes, y?: bigint): SpakeKeys & { Y: Bytes } {
+/**
+ * The screen's half (B) of protocol 2's pairing: Y = y·G + w·N and the keys
+ * from Kiosko's X, and an ML-KEM ciphertext for Kiosko's `ek` whose secret
+ * goes into the keys. `y` and `m`: the tests' vectors only.
+ */
+export function spakeRespond(uid: string, code: string, Xb: Bytes, ek: Bytes, o: { y?: bigint; m?: Bytes } = {}): SpakeKeys & { Y: Bytes; ct: Bytes } {
   const w = spakeW(uid, code);
   const X = decodePoint(Xb);
-  const yy = y ?? randomScalar();
+  const yy = o.y ?? randomScalar();
   const Y = encodePoint(pointAdd(mul(yy, G), mul(w, spakePoints().N)));
   const K = mul(yy, pointAdd(X, pointNeg(mul(w, spakePoints().M))));
   if (!K) throw new Error('bad X');
-  return { ...spakeKeys(transcript(uid, encodePoint(X), Y, encodePoint(K), w)), Y };
+  const { ct, ss } = kemEncaps(ek, o.m);
+  return { ...spakeKeys(transcript(uid, encodePoint(X), Y, encodePoint(K), w, ek, ct), ss), Y, ct };
 }
 
-/** HMAC-SHA256(key, label || nk || nd || uid): each side's proof that it has the pairing key. */
-export function authMac(key: Bytes, label: string, nk: Bytes, nd: Bytes, uid: string): Bytes {
-  return hmac(key, utf8(label), nk, nd, utf8(uid));
+/**
+ * A session's proof of the pairing key (protocol 2): HMAC-SHA256(key, label
+ * || nk || nd || uid || SHA256(ek) [|| SHA256(ct)]). Kiosko's covers its
+ * session ML-KEM key `ek`; the screen's, that and its ciphertext `ct`.
+ */
+export function authMac(key: Bytes, label: string, nk: Bytes, nd: Bytes, uid: string, ek: Bytes, ct?: Bytes): Bytes {
+  return hmac(key, utf8(label), nk, nd, utf8(uid), sha256(ek), ...(ct ? [sha256(ct)] : []));
 }
 
 export interface Direction {
@@ -466,9 +507,13 @@ export interface Session {
   rx: Direction;
 }
 
-/** HKDF(pairing key, nk || nd, "KSv1 session"): the first 32 bytes Kiosko→screen, the next screen→Kiosko. */
-export function sessionKeys(key: Bytes, nk: Bytes, nd: Bytes, side: 'kiosko' | 'screen'): Session {
-  const okm = hkdf(key, concat(nk, nd), 'KSv1 session', 64);
+/**
+ * Protocol 2's session keys: HKDF(ikm = pairing key || ML-KEM secret, salt = nk || nd || SHA256(ek) || SHA256(ct),
+ * "KSv2 session"). The first 32 bytes Kiosko→screen, the next screen→Kiosko. With a fresh ML-KEM exchange in
+ * each session, the pairing key alone doesn't open it.
+ */
+export function sessionKeys(key: Bytes, ss: Bytes, nk: Bytes, nd: Bytes, ek: Bytes, ct: Bytes, side: 'kiosko' | 'screen'): Session {
+  const okm = hkdf(concat(key, ss), concat(nk, nd, sha256(ek), sha256(ct)), 'KSv2 session', 64);
   const k2d = okm.slice(0, 32), d2k = okm.slice(32);
   return side === 'kiosko' ? { tx: { key: k2d, seq: 0 }, rx: { key: d2k, seq: 0 } } : { tx: { key: d2k, seq: 0 }, rx: { key: k2d, seq: 0 } };
 }

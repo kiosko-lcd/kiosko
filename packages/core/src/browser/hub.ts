@@ -14,7 +14,7 @@
  */
 import { EventEmitter } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import { KEY_LEN, LABEL_AUTH_D, LABEL_AUTH_K, NONCE_LEN, SpakeA, authMac, equal, open, seal, sessionKeys, type Session } from '../remote/crypto.ts';
+import { KEM_CT_LEN, KEY_LEN, LABEL2_AUTH_D, LABEL2_AUTH_K, NONCE_LEN, SessionKem, SpakeA, authMac2, equal, open, seal, sessionKeys2, type Session } from '../remote/crypto.ts';
 import { BROWSER_PROTO, BT, MAX_SIDE, MAX_VIEWER_MESSAGE, MIN_SIDE, VIEWER_UID } from './protocol.ts';
 import { inputKinds } from '../remote/screen-input.ts';
 import type { InputKind } from '@kiosko/sdk';
@@ -258,6 +258,8 @@ export class BrowserHub extends EventEmitter {
     let stage: 'hello' | 'auth' | 'waiting' | 'done' = 'hello';
     let info: ViewerInfo | null = null;
     let nk: Buffer = Buffer.alloc(0), nd: Buffer = Buffer.alloc(0);
+    // This session's ML-KEM-768 exchange (protocol 2): its key goes out with HELLO, the viewer's ciphertext comes with AUTH.
+    let kem: SessionKem | null = null;
     const timer = setTimeout(() => stage !== 'waiting' && stage !== 'done' && link.close(), this.o.helloMs);
     timer.unref?.();
     const refuse = (code: string) => {
@@ -299,7 +301,8 @@ export class BrowserHub extends EventEmitter {
         if (!VIEWER_UID.test(uid) || nd.length !== NONCE_LEN) return refuse('bad');
         info = { uid, id: String(j.id ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 32) || 'Browser', w: clampSide(j.w), h: clampSide(j.h), address: link.address, since: this.o.now(), ...(num(j.patch) >= 1 ? { patch: Math.floor(num(j.patch)) } : {}), ...(inputKinds(j.input).length ? { input: inputKinds(j.input) } : {}), ...(num(j.sound) >= 1 ? { sound: Math.floor(num(j.sound)) } : {}) };
         nk = randomBytes(NONCE_LEN);
-        link.send(plain(BT.HELLO, { proto: BROWSER_PROTO, nonce: nk.toString('hex'), ...(this.viewerTag ? { viewer: this.viewerTag } : {}) }));
+        if (j.want !== 'pair') kem = new SessionKem();
+        link.send(plain(BT.HELLO, { proto: BROWSER_PROTO, nonce: nk.toString('hex'), ...(kem ? { ek: kem.ek.toString('hex') } : {}), ...(this.viewerTag ? { viewer: this.viewerTag } : {}) }));
         if (j.want === 'pair') {
           stage = 'waiting';
           clearTimeout(timer);
@@ -313,10 +316,12 @@ export class BrowserHub extends EventEmitter {
         clearTimeout(timer);
         const key = this.keyOf(info.uid);
         const mac = Buffer.from(String(msg.json.mac ?? ''), 'hex');
+        const ct = Buffer.from(String(msg.json.ct ?? ''), 'hex');
+        if (msg.type !== BT.AUTH || !kem || ct.length !== KEM_CT_LEN) return refuse('bad');
         // No key here for it (revoked, removed) or a wrong one: it learns only that.
-        if (msg.type !== BT.AUTH || !key || key.length !== KEY_LEN || !equal(mac, authMac(key, LABEL_AUTH_D, nk, nd, info.uid))) return refuse('badKey');
-        link.send(plain(BT.AUTH_OK, { mac: authMac(key, LABEL_AUTH_K, nk, nd, info.uid).toString('hex') }));
-        this.startSession(link, info, sessionKeys(key, nk, nd, 'kiosko'), key);
+        if (!key || key.length !== KEY_LEN || !equal(mac, authMac2(key, LABEL2_AUTH_D, nk, nd, info.uid, kem.ek, ct))) return refuse('badKey');
+        link.send(plain(BT.AUTH_OK, { mac: authMac2(key, LABEL2_AUTH_K, nk, nd, info.uid, kem.ek).toString('hex') }));
+        this.startSession(link, info, sessionKeys2(key, kem.secret(ct), nk, nd, kem.ek, ct, 'kiosko'), key);
       }
     });
   }
@@ -415,11 +420,11 @@ export class BrowserHub extends EventEmitter {
     try {
       const a = new SpakeA(uid, clean);
       const gotY = next(15_000);
-      w.link.send(plain(BT.PAIR_X, { X: a.X.toString('hex') }));
+      w.link.send(plain(BT.PAIR_X, { X: a.X.toString('hex'), ek: a.ek!.toString('hex') }));
       const y = await gotY;
       let k: ReturnType<SpakeA['finish']> | null = null;
       try {
-        if (y.type === BT.PAIR_Y) k = a.finish(Buffer.from(String(y.json.Y ?? ''), 'hex'));
+        if (y.type === BT.PAIR_Y) k = a.finish(Buffer.from(String(y.json.Y ?? ''), 'hex'), Buffer.from(String(y.json.ct ?? ''), 'hex'));
       } catch {
         k = null;
       }

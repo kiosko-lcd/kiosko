@@ -70,7 +70,7 @@ export type DeviceConfig =
    * window (`HH:MM` local time, start after end across midnight) when the backlight goes to its
    * own `brightness` (0 = off), for as long as it lasts (firmware 0.1.4 on; see remote/backlight.ts).
    */
-  | { driver: 'remote'; uid: string; id?: string; key?: string; host?: string; port?: number; brightness?: number; night?: { start: string; end: string; brightness: number } }
+  | { driver: 'remote'; uid: string; id?: string; key?: string; pq?: boolean; host?: string; port?: number; brightness?: number; night?: { start: string; end: string; brightness: number } }
   /**
    * A browser (an old tablet, a phone) showing the screen full-screen over the LAN
    * (docs/browser-screens.md): it connects to the network-screens server with the

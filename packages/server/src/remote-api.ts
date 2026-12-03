@@ -17,7 +17,7 @@
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Pairing, RemoteDevice, ScreenError, downloadFirmware, firmwareOffer, newScreen, otaUpdate, remoteBrowser, screenLogs, starterPage, unpairScreen, type Config, type Registry, type Rotation, type Runtime, type Screen } from '@kiosko/core';
+import { Pairing, REMOTE_PROTO, RemoteDevice, ScreenError, downloadFirmware, firmwareOffer, newScreen, otaUpdate, remoteBrowser, screenLogs, starterPage, unpairScreen, type Config, type Registry, type Rotation, type Runtime, type Screen } from '@kiosko/core';
 
 export interface RemoteApiContext {
   runtime: Runtime;
@@ -48,11 +48,11 @@ async function raw(req: IncomingMessage, limit: number): Promise<Buffer> {
 }
 
 /** A new screen for a remote screen: the size its glass shows at the angle it has now. */
-export function remoteScreen(registry: Registry, info: { uid: string; id: string; w: number; h: number; rot: number; max: number }, key: string, locale: string, host?: string): Screen {
+export function remoteScreen(registry: Registry, info: { uid: string; id: string; w: number; h: number; rot: number; max: number }, key: string, locale: string, host?: string, pq?: boolean): Screen {
   const rot = ([0, 90, 180, 270].includes(info.rot) ? info.rot : 0) as Rotation;
   const quarter = rot === 90 || rot === 270;
   const width = (quarter ? info.h : info.w) || 320, height = (quarter ? info.w : info.h) || 172;
-  const s = newScreen(info.id || 'Remote screen', width, height, { driver: 'remote', uid: info.uid, ...(info.id ? { id: info.id } : {}), key, ...(host ? { host } : {}) });
+  const s = newScreen(info.id || 'Remote screen', width, height, { driver: 'remote', uid: info.uid, ...(info.id ? { id: info.id } : {}), key, ...(pq ? { pq } : {}), ...(host ? { host } : {}) });
   s.rotate = rot;
   s.jpegQuality = 85;
   s.maxBytes = Math.max(16 * 1024, Math.min(info.max - 1024, 90 * 1024));
@@ -131,13 +131,15 @@ export function remoteApi(ctx: RemoteApiContext) {
       // The key goes to the screen asked for, else to the one that already has this uid, else a new one.
       let s = (b.screenId && cfg.screens.find((x) => x.id === b.screenId)) || cfg.screens.find((x) => x.device.driver === 'remote' && x.device.uid === info.uid);
       const hex = key.toString('hex');
+      // A protocol 2 pairing: from now on Kiosko refuses protocol 1 with this screen.
+      const pq = job.pairing.proto === REMOTE_PROTO;
       if (s) {
         const keepHost = s.device.driver === 'remote' ? s.device.host : undefined;
         const keepPort = s.device.driver === 'remote' ? s.device.port : undefined;
         const keepBright = s.device.driver === 'remote' ? s.device.brightness : undefined;
-        s.device = { driver: 'remote', uid: info.uid, id: info.id, key: hex, ...(keepHost ? { host: keepHost } : {}), ...(keepPort ? { port: keepPort } : {}), ...(keepBright !== undefined ? { brightness: keepBright } : {}) };
+        s.device = { driver: 'remote', uid: info.uid, id: info.id, key: hex, ...(pq ? { pq } : {}), ...(keepHost ? { host: keepHost } : {}), ...(keepPort ? { port: keepPort } : {}), ...(keepBright !== undefined ? { brightness: keepBright } : {}) };
       } else {
-        s = remoteScreen(ctx.runtime.registry, info, hex, ctx.runtime.config.locale === 'auto' ? 'en' : ctx.runtime.config.locale);
+        s = remoteScreen(ctx.runtime.registry, info, hex, ctx.runtime.config.locale === 'auto' ? 'en' : ctx.runtime.config.locale, undefined, pq);
         cfg.screens.push(s);
       }
       ctx.commit(cfg);
@@ -150,6 +152,7 @@ export function remoteApi(ctx: RemoteApiContext) {
       const r = remoteOf(id);
       if (!r) return ctx.json(res, 404, { error: 'not a remote screen', code: 'unknownScreen' }), true;
       const key = /^[0-9a-f]{64}$/.test(r.device.key ?? '') ? Buffer.from(r.device.key!, 'hex') : null;
+      const who = { expectUid: r.device.uid, pq: r.device.pq === true };
       const run = async <R>(fn: (host: string, port: number) => Promise<R>) => {
         if (r.driver) return r.driver.exclusive(fn);
         const at = await locate(r.device.uid, r.device.host, r.device.port);
@@ -162,7 +165,7 @@ export function remoteApi(ctx: RemoteApiContext) {
           let told = false;
           if (key) {
             try {
-              await run((h, port) => unpairScreen(h, port, key, r.device.uid));
+              await run((h, port) => unpairScreen(h, port, key, who));
               told = true;
             } catch {
               /* offline: forgotten here only; BOOT held 5 s forgets it there */
@@ -175,10 +178,10 @@ export function remoteApi(ctx: RemoteApiContext) {
           return ctx.json(res, 200, { ok: true, told }), true;
         }
         if (!key) return ctx.json(res, 409, { error: 'not paired', code: 'remote.notPaired' }), true;
-        if (mm[2] === 'logs' && m === 'GET') return ctx.json(res, 200, { text: await run((h, port) => screenLogs(h, port, key, r.device.uid)) }), true;
+        if (mm[2] === 'logs' && m === 'GET') return ctx.json(res, 200, { text: await run((h, port) => screenLogs(h, port, key, who)) }), true;
         if (mm[2] === 'ota' && m === 'POST') {
           const image = await raw(req, 4 * 1024 * 1024);
-          await run((h, port) => otaUpdate(h, port, key, r.device.uid, image));
+          await run((h, port) => otaUpdate(h, port, key, who, image));
           return ctx.json(res, 200, { ok: true }), true;
         }
         if (mm[2] === 'firmware' && m === 'POST') {
@@ -188,7 +191,7 @@ export function remoteApi(ctx: RemoteApiContext) {
           const version = firmwareOffer(st.model, st.fw);
           if (!version) return ctx.json(res, 409, { error: `no newer firmware for ${st.model} ${st.fw} in this Kiosko`, code: 'remote.upToDate' }), true;
           const fw = await downloadFirmware({ kioskoVersion: ctx.version, model: st.model, ...(ctx.fetch ? { fetch: ctx.fetch } : {}) });
-          await run((h, port) => otaUpdate(h, port, key, r.device.uid, fw.image));
+          await run((h, port) => otaUpdate(h, port, key, who, fw.image));
           return ctx.json(res, 200, { ok: true, version: fw.version, sha256: fw.sha256 }), true;
         }
       } catch (err) {

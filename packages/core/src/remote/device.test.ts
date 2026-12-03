@@ -40,11 +40,31 @@ test('pairing: the right code gives both sides the same key; a wrong one gives n
   const p = await Pairing.start('127.0.0.1', port, 'test');
   assert.equal(p.info.uid, fake.uid);
   assert.equal(p.info.paired, false);
+  assert.equal(p.proto, 2);
   const key = await p.finish('480 213');
   assert.ok(fake.key && key.equals(fake.key));
+  assert.equal(fake.pq, true);
   // Paired now: another pairing is refused (the real screen wants BOOT pressed).
   await assert.rejects(Pairing.start('127.0.0.1', port, 'test'), (e: unknown) => e instanceof ScreenError && e.code === 'pairingClosed');
   await fake.close();
+});
+
+test('pairing: a firmware from before protocol 2 still pairs (protocol 1), and a protocol 2 one refuses a protocol 1 pairing', async (t) => {
+  const cleanup = after(t);
+  const old = cleanup(new FakeScreen({ code: '480213', proto: 1 }));
+  const port = await old.listen();
+  const p = await Pairing.start('127.0.0.1', port, 'test');
+  assert.equal(p.proto, 1);
+  const key = await p.finish('480213');
+  assert.ok(old.key && key.equals(old.key));
+  assert.equal(old.pq, false);
+  // A Kiosko from before protocol 2 (HELLO without protos) can't pair a protocol 2 screen.
+  const fresh = cleanup(new FakeScreen({ code: '480213' }));
+  const port2 = await fresh.listen();
+  const w = await Wire.open('127.0.0.1', port2);
+  w.sendPlain(T.HELLO, { proto: 1, nonce: randomBytes(32).toString('hex'), want: 'pair' });
+  await assert.rejects(w.plain(T.INFO), (e: unknown) => e instanceof ScreenError && e.code === 'proto');
+  w.close();
 });
 
 test('session: the wrong key is refused, quietly and for a while', async (t) => {
@@ -151,11 +171,11 @@ test('resync: a screen that is away is retried quietly until it comes back', asy
   const cleanup = after(t);
   const key = randomBytes(32);
   // Away: the port takes the connection and drops it, as a rebooting screen would.
-  const fake = cleanup(new FakeScreen({ key }));
+  const fake = cleanup(new FakeScreen({ key, pq: true }));
   fake.away = true;
   const port = await fake.listen();
   const logs: string[] = [];
-  const d = cleanup(new RemoteDevice({ driver: 'remote', uid: fake.uid, key: key.toString('hex'), host: '127.0.0.1', port }, (m) => logs.push(m), 0, { browser: noMdns(), retryMs: 10, maxRetryMs: 40 }));
+  const d = cleanup(new RemoteDevice({ driver: 'remote', uid: fake.uid, key: key.toString('hex'), pq: true, host: '127.0.0.1', port }, (m) => logs.push(m), 0, { browser: noMdns(), retryMs: 10, maxRetryMs: 40 }));
   await d.send(Buffer.from('waiting'));
   await until(() => d.status.code === 'remoteOffline');
   await new Promise((r) => setTimeout(r, 200));
@@ -164,6 +184,68 @@ test('resync: a screen that is away is retried quietly until it comes back', asy
   await until(() => fake.frames.length === 1);
   assert.equal(d.status.code, 'remoteOnline');
   assert.equal(logs.length, 2);
+});
+
+test('protocol 2: a screen paired with it gets post-quantum sessions, and refuses (and is refused) protocol 1', async (t) => {
+  const cleanup = after(t);
+  const key = randomBytes(32);
+  const fake = cleanup(new FakeScreen({ key, pq: true }));
+  const port = await fake.listen();
+  const logs: string[] = [];
+  const d = cleanup(new RemoteDevice({ driver: 'remote', uid: fake.uid, key: key.toString('hex'), pq: true, host: '127.0.0.1', port }, (m) => logs.push(m), 0, { browser: noMdns(), retryMs: 10, maxRetryMs: 40 }));
+  await d.send(Buffer.from('frame'));
+  await until(() => fake.frames.length === 1);
+  assert.deepEqual(fake.protos, [2]);
+  assert.equal(d.status.remote.pq, 'pq');
+  assert.ok(!logs.some((l) => /quantum/.test(l)));
+  d.close();
+  // Something on the network makes the screen look like a protocol 1 one: Kiosko refuses.
+  const old = cleanup(new FakeScreen({ key, proto: 1 }));
+  const port1 = await old.listen();
+  const d1 = cleanup(new RemoteDevice({ driver: 'remote', uid: old.uid, key: key.toString('hex'), pq: true, host: '127.0.0.1', port: port1 }, () => {}, 0, { browser: noMdns(), retryMs: 10, maxRetryMs: 40 }));
+  await d1.send(Buffer.from('frame'));
+  await until(() => d1.status.code === 'remoteProto');
+  assert.match(d1.status.message, /paired with protocol 2/);
+  assert.equal(old.sessions, 0);
+  // And the screen refuses a protocol 1 session (an older Kiosko, or one tricked into it).
+  const w = await Wire.open('127.0.0.1', port);
+  w.sendPlain(T.HELLO, { proto: 1, nonce: randomBytes(32).toString('hex'), want: 'session' });
+  await assert.rejects(w.plain(T.INFO), /proto/);
+  w.close();
+  assert.ok(fake.events.includes('refused:proto'));
+  // Kiosko's own end still works.
+  const s = await openSession('127.0.0.1', port, key, { expectUid: fake.uid, pq: true });
+  assert.equal(s.proto, 2);
+  s.wire.close();
+});
+
+test('protocol 2: a key from before it still gets post-quantum sessions, and an old firmware protocol 1, both said once', async (t) => {
+  const cleanup = after(t);
+  const key = randomBytes(32);
+  const fake = cleanup(new FakeScreen({ key }));
+  const port = await fake.listen();
+  const logs: string[] = [];
+  const d = cleanup(new RemoteDevice({ driver: 'remote', uid: fake.uid, key: key.toString('hex'), host: '127.0.0.1', port }, (m) => logs.push(m), 0, { browser: noMdns(), retryMs: 10, maxRetryMs: 40 }));
+  await d.send(Buffer.from('frame'));
+  await until(() => fake.frames.length === 1);
+  assert.deepEqual(fake.protos, [2]);
+  assert.equal(d.status.remote.pq, 'oldKey');
+  assert.equal(logs.filter((l) => /pair it again/.test(l)).length, 1);
+  // After a protocol 2 session the screen takes no protocol 1 one any more.
+  assert.equal(fake.pq, true);
+  d.close();
+
+  const old = cleanup(new FakeScreen({ key, proto: 1 }));
+  const port1 = await old.listen();
+  const logs1: string[] = [];
+  const d1 = cleanup(new RemoteDevice({ driver: 'remote', uid: old.uid, key: key.toString('hex'), host: '127.0.0.1', port: port1 }, (m) => logs1.push(m), 0, { browser: noMdns(), retryMs: 10, maxRetryMs: 40 }));
+  await d1.send(Buffer.from('frame'));
+  await until(() => old.frames.length === 1);
+  assert.deepEqual(old.protos, [1]);
+  assert.equal(d1.status.remote.pq, 'oldFirmware');
+  old.drop();
+  await until(() => old.sessions === 2);
+  assert.equal(logs1.filter((l) => /protocol 1 only/.test(l)).length, 1, 'said once, not on every reconnection');
 });
 
 test('resync: an announcement of the screen cuts the pause short', async (t) => {

@@ -560,13 +560,18 @@ logs or the plugins, and the editor keeps listening on 127.0.0.1 only.
 
 How browsers are trusted:
 
-- **Pairing** is SPAKE2 (the same as the ESP32 screens'), on the code the
-  browser shows: someone must read it off the screen and type it in the
+- **Pairing** is SPAKE2 together with ML-KEM-768 (the same as the ESP32
+  screens', protocol 2), on the code the browser shows: someone must read it off the screen and type it in the
   editor. A wrong code gives nothing away, makes the browser draw a new one,
   and makes the next attempt wait (5 s, doubling up to a minute).
 - **Sessions**: on every connection both sides prove they have the key
-  over fresh nonces, then every message is sealed with ChaCha20-Poly1305
-  under keys made for that connection. A browser without a valid key gets
+  over fresh nonces and agree on a fresh ML-KEM-768 secret, then every
+  message is sealed with ChaCha20-Poly1305 under keys made from both for
+  that connection: what is recorded today can't be opened later by breaking
+  elliptic curves with a quantum computer. A browser paired before Kiosko
+  spoke protocol 2 keeps its key (its sessions get the ML-KEM secret too);
+  pair it again to make the key itself quantum-safe. A page from before
+  reloads itself to the new viewer. A browser without a valid key gets
   no frame; a message that doesn't open ends the session.
 - **Limits**: 32 connections at once, 4 WebSockets per address, 8 browsers
   waiting, 4 KB per message from a browser; a page from another site can't

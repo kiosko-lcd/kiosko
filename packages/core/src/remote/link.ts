@@ -2,11 +2,15 @@
  * Kiosko's end of a connection to a remote screen (docs/remote-screen.md):
  * the framing, the handshake (HELLO/INFO, AUTH/AUTH_OK), pairing (SPAKE2 on
  * the code the screen shows) and sealed messages.
+ *
+ * Protocol 2 (ML-KEM-768 in the pairing and in every session) whenever the
+ * screen speaks it; protocol 1 only with a firmware that has nothing newer,
+ * and never with a screen paired over protocol 2 (`pq`).
  */
 import { connect, type Socket } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import type { InputKind } from '@kiosko/sdk';
-import { KEY_LEN, LABEL_AUTH_D, LABEL_AUTH_K, NONCE_LEN, PORT, PROTO, SpakeA, authMac, equal, open, seal, sessionKeys, type Session } from './crypto.ts';
+import { KEM_CT_LEN, KEY_LEN, LABEL2_AUTH_D, LABEL2_AUTH_K, LABEL_AUTH_D, LABEL_AUTH_K, NONCE_LEN, PORT, PROTO, PROTO_V1, SessionKem, SpakeA, authMac, authMac2, equal, open, seal, sessionKeys, sessionKeys2, type Proto, type Session } from './crypto.ts';
 import { inputKinds } from './screen-input.ts';
 
 export const T = {
@@ -199,20 +203,28 @@ function toInfo(j: Record<string, unknown>): ScreenInfo {
   return { proto: num(j.proto), uid: String(j.uid ?? ''), id: String(j.id ?? ''), model: String(j.model ?? ''), w: num(j.w), h: num(j.h), rot: num(j.rot), fw: String(j.fw ?? ''), paired: j.paired === true, ...(typeof j.pairing === 'boolean' ? { pairing: j.pairing } : {}), max: num(j.max, 64 * 1024), ...(num(j.patch) >= 1 ? { patch: num(j.patch) } : {}), ...(inputKinds(j.input).length ? { input: inputKinds(j.input) } : {}) };
 }
 
-/** HELLO → INFO. */
-export async function hello(w: Wire, want: 'session' | 'pair' | 'info'): Promise<{ info: ScreenInfo; nk: Buffer; nd: Buffer }> {
+/**
+ * HELLO → INFO. HELLO says `proto: 1` (a firmware from before protocol 2
+ * takes nothing else) and `protos: [1, 2]`; a screen that speaks 2 answers
+ * `proto: 2` in its INFO, an older one `proto: 1`.
+ */
+export async function hello(w: Wire, want: 'session' | 'pair' | 'info'): Promise<{ info: ScreenInfo; nk: Buffer; nd: Buffer; proto: Proto }> {
   const nk = randomBytes(NONCE_LEN);
-  w.sendPlain(T.HELLO, { proto: PROTO, nonce: nk.toString('hex'), want });
+  w.sendPlain(T.HELLO, { proto: PROTO_V1, protos: [PROTO_V1, PROTO], nonce: nk.toString('hex'), want });
   const j = await w.plain(T.INFO);
   const nd = Buffer.from(String(j.nonce ?? ''), 'hex');
   if (nd.length !== NONCE_LEN) throw new Error('the screen sent no nonce');
   const info = toInfo(j);
-  if (info.proto !== PROTO) {
+  if (info.proto !== PROTO && info.proto !== PROTO_V1) {
     // It also sends an ERROR and closes; say it plainly.
     throw new ScreenError('proto', `the screen speaks protocol ${info.proto}, this Kiosko ${PROTO}: update one of them`);
   }
-  return { info, nk, nd };
+  return { info, nk, nd, proto: info.proto as Proto };
 }
+
+/** Refused: a screen paired over protocol 2 that answers as one from before it. */
+export const downgrade = (id: string) =>
+  new ScreenError('proto', `${id} was paired with protocol 2 (post-quantum) but now answers with protocol 1: refused. If its firmware was put back to an older one, pair it again; otherwise something on the network is changing its answers`);
 
 /** What a screen at `host` says of itself (no key needed). */
 export async function probe(host: string, port = PORT): Promise<ScreenInfo> {
@@ -224,18 +236,43 @@ export async function probe(host: string, port = PORT): Promise<ScreenInfo> {
   }
 }
 
-/** Opens an authenticated session: both sides prove the pairing key over fresh nonces. */
-export async function openSession(host: string, port: number, key: Buffer, expectUid?: string): Promise<{ wire: Wire; info: ScreenInfo; session: Session }> {
+/** What `openSession` needs to know of the screen besides its key. */
+export interface SessionOptions {
+  /** Its uid: another screen answering there is refused. */
+  expectUid?: string;
+  /** It was paired over protocol 2: protocol 1 is refused (a downgrade). */
+  pq?: boolean;
+}
+
+/**
+ * Opens an authenticated session: both sides prove the pairing key over
+ * fresh nonces. Protocol 2 also runs a fresh ML-KEM-768 exchange, bound to
+ * the proofs, whose secret goes into the session keys: someone who has (or
+ * later works out) the pairing key still can't open this session.
+ */
+export async function openSession(host: string, port: number, key: Buffer, o: string | SessionOptions = {}): Promise<{ wire: Wire; info: ScreenInfo; session: Session; proto: Proto }> {
+  const opt: SessionOptions = typeof o === 'string' ? { expectUid: o } : o;
   if (key.length !== KEY_LEN) throw new ScreenError('notPaired', 'no pairing key for this screen');
   const wire = await Wire.open(host, port);
   try {
-    const { info, nk, nd } = await hello(wire, 'session');
-    if (expectUid && info.uid !== expectUid) throw new ScreenError('otherScreen', `another screen (${info.id}, ${info.uid}) answers at ${host}`);
-    wire.sendPlain(T.AUTH, { mac: authMac(key, LABEL_AUTH_K, nk, nd, info.uid).toString('hex') });
-    const ok = await wire.plain<{ mac?: string }>(T.AUTH_OK);
-    const want = authMac(key, LABEL_AUTH_D, nk, nd, info.uid);
+    const { info, nk, nd, proto } = await hello(wire, 'session');
+    if (opt.expectUid && info.uid !== opt.expectUid) throw new ScreenError('otherScreen', `another screen (${info.id}, ${info.uid}) answers at ${host}`);
+    if (proto === PROTO_V1) {
+      if (opt.pq) throw downgrade(info.id || info.uid);
+      wire.sendPlain(T.AUTH, { mac: authMac(key, LABEL_AUTH_K, nk, nd, info.uid).toString('hex') });
+      const ok = await wire.plain<{ mac?: string }>(T.AUTH_OK);
+      const want = authMac(key, LABEL_AUTH_D, nk, nd, info.uid);
+      if (!equal(Buffer.from(String(ok.mac ?? ''), 'hex'), want)) throw new ScreenError('badScreen', 'the screen could not prove it has the key: not the paired one');
+      return { wire, info, session: sessionKeys(key, nk, nd, 'kiosko'), proto };
+    }
+    const kem = new SessionKem();
+    wire.sendPlain(T.AUTH, { mac: authMac2(key, LABEL2_AUTH_K, nk, nd, info.uid, kem.ek).toString('hex'), ek: kem.ek.toString('hex') });
+    const ok = await wire.plain<{ mac?: string; ct?: string }>(T.AUTH_OK);
+    const ct = Buffer.from(String(ok.ct ?? ''), 'hex');
+    if (ct.length !== KEM_CT_LEN) throw new ScreenError('badScreen', 'the screen sent no ML-KEM ciphertext');
+    const want = authMac2(key, LABEL2_AUTH_D, nk, nd, info.uid, kem.ek, ct);
     if (!equal(Buffer.from(String(ok.mac ?? ''), 'hex'), want)) throw new ScreenError('badScreen', 'the screen could not prove it has the key: not the paired one');
-    return { wire, info, session: sessionKeys(key, nk, nd, 'kiosko') };
+    return { wire, info, session: sessionKeys2(key, kem.secret(ct), nk, nd, kem.ek, ct, 'kiosko'), proto };
   } catch (err) {
     wire.close();
     throw err;
@@ -258,25 +295,30 @@ export async function nextSealed(wire: Wire, s: Session, timeoutMs = 15_000): Pr
  * A pairing in progress: the screen shows a code; `finish(code)` runs SPAKE2
  * with it and gives the pairing key. One attempt per code: a wrong one ends
  * this pairing (start another; the screen makes each wait longer).
+ * Protocol 2 (`proto`) adds ML-KEM-768: Kiosko's key goes with X, the
+ * screen's ciphertext with Y, and its secret into the pairing key. Protocol 1
+ * only with a firmware from before it: that key is not quantum-safe.
  */
 export class Pairing {
   readonly info: ScreenInfo;
   readonly ttl: number;
+  readonly proto: Proto;
   private readonly wire: Wire;
   private done = false;
-  constructor(wire: Wire, info: ScreenInfo, ttl: number) {
+  constructor(wire: Wire, info: ScreenInfo, ttl: number, proto: Proto = PROTO) {
     this.wire = wire;
     this.info = info;
     this.ttl = ttl;
+    this.proto = proto;
   }
 
   static async start(host: string, port: number, name: string): Promise<Pairing> {
     const wire = await Wire.open(host, port);
     try {
-      const { info } = await hello(wire, 'pair');
+      const { info, proto } = await hello(wire, 'pair');
       wire.sendPlain(T.PAIR_START, { name: name.slice(0, 40) });
       const r = await wire.plain<{ ttl?: number }>(T.PAIR_READY);
-      return new Pairing(wire, info, typeof r.ttl === 'number' ? r.ttl : 120);
+      return new Pairing(wire, info, typeof r.ttl === 'number' ? r.ttl : 120, proto);
     } catch (err) {
       wire.close();
       throw err;
@@ -289,10 +331,12 @@ export class Pairing {
     try {
       const clean = code.replace(/\D/g, '');
       if (clean.length !== 6) throw new ScreenError('badCode', 'the code has 6 digits');
-      const a = new SpakeA(this.info.uid, clean);
-      this.wire.sendPlain(T.PAIR_X, { X: a.X.toString('hex') });
-      const y = await this.wire.plain<{ Y?: string; c?: string }>(T.PAIR_Y, 15_000);
-      const k = a.finish(Buffer.from(String(y.Y ?? ''), 'hex'));
+      const a = new SpakeA(this.info.uid, clean, { proto: this.proto });
+      this.wire.sendPlain(T.PAIR_X, { X: a.X.toString('hex'), ...(a.ek ? { ek: a.ek.toString('hex') } : {}) });
+      const y = await this.wire.plain<{ Y?: string; ct?: string; c?: string }>(T.PAIR_Y, 15_000);
+      const ct = a.ek ? Buffer.from(String(y.ct ?? ''), 'hex') : undefined;
+      if (ct && ct.length !== KEM_CT_LEN) throw new ScreenError('badCode', 'the screen sent no ML-KEM ciphertext');
+      const k = a.finish(Buffer.from(String(y.Y ?? ''), 'hex'), ct);
       if (!equal(Buffer.from(String(y.c ?? ''), 'hex'), k.cB)) {
         // Not the code on the screen (or not that screen): say so, and tell it nothing more.
         this.wire.sendPlain(T.PAIR_CONFIRM, { c: '00'.repeat(32) });

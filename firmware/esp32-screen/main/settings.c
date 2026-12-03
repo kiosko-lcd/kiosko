@@ -73,6 +73,8 @@ void settings_load(void)
         app_ota_by_kiosko = nvs_get_u8(h, "otak", &ok) == ESP_OK && ok;
         size_t n = sizeof(s->key);
         s->paired = nvs_get_blob(h, "key", s->key, &n) == ESP_OK && n == sizeof(s->key);
+        uint8_t pq = 0;
+        s->pq = s->paired && nvs_get_u8(h, "pq", &pq) == ESP_OK && pq;
         nvs_close(h);
     }
     app_first_boot = !have;
@@ -112,6 +114,8 @@ void settings_save(void)
     nvs_set_u8(h, "bright", s->bright);
     if (s->paired) nvs_set_blob(h, "key", s->key, sizeof(s->key));
     else nvs_erase_key(h, "key");
+    if (s->paired && s->pq) nvs_set_u8(h, "pq", 1);
+    else nvs_erase_key(h, "pq");
     nvs_commit(h);
     nvs_close(h);
 }
@@ -128,6 +132,7 @@ void settings_mark_ota_by_kiosko(void)
 void settings_forget_pairing(void)
 {
     app_settings.paired = false;
+    app_settings.pq = false;
     mbedtls_platform_zeroize(app_settings.key, sizeof(app_settings.key));
     app_settings.peer[0] = 0;
     settings_save();

@@ -618,7 +618,8 @@ weiterhin nur auf 127.0.0.1.
 
 Wie Browsern vertraut wird:
 
-- **Koppeln** läuft über SPAKE2 (wie bei den ESP32-Bildschirmen), mit dem
+- **Koppeln** läuft über SPAKE2 zusammen mit ML-KEM-768 (wie bei den
+  ESP32-Bildschirmen, Protokoll 2), mit dem
   Code, den der Browser zeigt: jemand muss ihn vom Bildschirm ablesen und im
   Editor eingeben. Ein falscher Code verrät nichts, lässt den Browser einen
   neuen ziehen und den nächsten Versuch warten (5 s, verdoppelt bis zu einer
@@ -626,7 +627,12 @@ Wie Browsern vertraut wird:
 - **Sitzungen**: bei jeder Verbindung beweisen beide Seiten mit frischen
   Nonces, dass sie den Schlüssel haben; danach wird jede Nachricht mit
   ChaCha20-Poly1305 unter eigens für diese Verbindung erzeugten Schlüsseln
-  versiegelt. Ein Browser ohne gültigen Schlüssel bekommt kein Bild; eine
+  versiegelt, die aus dem Schlüssel und einem frischen ML-KEM-768-Geheimnis
+  entstehen: was heute mitgeschnitten wird, lässt sich später nicht durch
+  Brechen elliptischer Kurven mit einem Quantencomputer öffnen. Ein Browser,
+  der vor Protokoll 2 gekoppelt wurde, behält seinen Schlüssel (auch seine
+  Sitzungen bekommen das ML-KEM-Geheimnis); kopple ihn neu, damit auch der
+  Schlüssel selbst quantensicher ist. Ein Browser ohne gültigen Schlüssel bekommt kein Bild; eine
   Nachricht, die sich nicht öffnen lässt, beendet die Sitzung.
 - **Grenzen**: 32 Verbindungen gleichzeitig, 4 WebSockets pro Adresse, 8
   wartende Browser, 4 KB pro Nachricht eines Browsers; eine Seite einer
