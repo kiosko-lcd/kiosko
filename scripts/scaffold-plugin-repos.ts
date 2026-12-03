@@ -85,6 +85,13 @@ const REQUIREMENTS: Record<string, string[]> = {
   photos: [
     'A folder of JPEG, PNG or WebP photos (subfolders too), or **Immich**: its address and an API key with only `asset.read`, `asset.view`, `album.read` and `memory.read`.',
   ],
+  streaming: [
+    'Any of the three: **OBS Studio 28 or later** with its WebSocket server on (Tools → WebSocket Server Settings); **Twitch**: the channel, and for live, title and viewers an application of yours at dev.twitch.tv (Client ID and Client Secret; no login of yours); **YouTube**: the channel and a YouTube Data API v3 key.',
+  ],
+  transit: ['Nothing to sign up for: your place in Settings and one to three stops, picked from the ones around it or by name. Coverage is [Transitous](https://transitous.org)\'s (in Madrid, for example, no Metro de Madrid nor EMT buses).'],
+  finance: ['Nothing for currencies (the ECB through Frankfurter) and coins (CoinGecko). For stocks and indices, a provider: a free key from Twelve Data or Finnhub, or Yahoo Finance (no key, but not an official API).'],
+  'waiting-room': ['Something that sends the calls: Kiosko\'s push API on this computer (Settings → Push), an MQTT broker, or a queue system that lists its calls as JSON. No sound: screens have none.'],
+  uptime: ['Nothing to install: the addresses to check, reachable from this machine; optionally an Uptime Kuma public status page or a Gatus, read as they are.'],
   vitals: ['The `system/vitals` source from [kiosko-plugin-system](../kiosko-plugin-system).'],
   weather: ['Your location in Kiosko → Settings (Open-Meteo, no key needed).'],
   calendar: ['The ICS address of a published calendar (Outlook: *Settings → Calendar → Shared calendars → Publish*; Google: *Secret address in iCal format*). Treat it as a password.'],

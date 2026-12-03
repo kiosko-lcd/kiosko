@@ -105,6 +105,11 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'metrics/grafana': { url: 'network' },
   '3d-printer/status': { url: 'network', camera: 'network' },
   'photos/library': { folder: 'path', immichUrl: 'network' },
+  'streaming/obs': { url: 'network' },
+  'transit/departures': { 'stops[]': 'network' },
+  'waiting-room/mqtt': { url: 'network' },
+  'waiting-room/queue': { url: 'network' },
+  'uptime/services': { 'checks[].target': 'network', kuma: 'network', gatus: 'network', ca: 'path' },
 };
 
 test('the plugins mark every option that runs programs, contacts hosts or reads paths', () => {
