@@ -323,7 +323,8 @@ test('isolationMemoryMb: the default and twice what it declares, at most 2 GB or
 });
 
 test('the memory cap follows what the plugin declares: its manifest before it starts, its definition once it has', { skip: skipUnless }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'kiosko-iso-cap-'));
+  // Its real path: on macOS the temporary folder is behind a symlink (/var → /private/var), which the isolated process' permissions resolve.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kiosko-iso-cap-')));
   const reg = new Registry();
   try {
     const plugin = (id: string, manifestMb: number | null, definitionMb: number | null) => {
@@ -340,7 +341,11 @@ test('the memory cap follows what the plugin declares: its manifest before it st
     await reg.loadOne(plugin('plain', null, null));
     await reg.loadOne(plugin('photos', 60, 60));
     await reg.loadOne(plugin('grows', 20, 300));
-    const cap = (id: string) => reg.isolatedHost(id)!.status().capMb;
+    const cap = (id: string) => {
+      const h = reg.isolatedHost(id);
+      assert.ok(h, `${id} not isolated: ${JSON.stringify([...reg.problems, ...logs])}`);
+      return h.status().capMb;
+    };
     assert.equal(cap('plain'), 256, 'nothing declared');
     assert.equal(cap('photos'), isolationMemoryMb(60));
     // Its manifest said 20, its definition says 300: the higher one, from now on.
