@@ -23,7 +23,7 @@ import type { ScreenFrameStats } from '../frame-stats.ts';
 import type { Registry } from '../registry.ts';
 import type { FrameInfo, Runner } from '../screen-runner.ts';
 import type { TileSize } from '../compositor.ts';
-import type { TapInput, TapOutcome } from '../touch.ts';
+import { TAP_TIMEOUT_MS, type TapInput, type TapOutcome } from '../touch.ts';
 import { SEQS_KEEP_MS } from '../remote/screen-input.ts';
 import type { DeviceInput } from '@kiosko/sdk';
 import { Unclonable, pack } from './clone.ts';
@@ -70,10 +70,12 @@ export interface ThreadOwner {
   threadFailed(screenId: string, reason: string): void;
   /** Its device says someone touched it (touch.ts): the runtime decides. */
   deviceInput?(screenId: string, e: DeviceInput): void;
+  /** A widget's `tap` asked for fresh data: its fetch, now (only the main thread fetches). */
+  refreshWidget?(instanceId: string): void;
 }
 
 /** A tap the thread doesn't answer in this long did nothing. */
-const TAP_WAIT_MS = 2_000;
+const TAP_WAIT_MS = TAP_TIMEOUT_MS + 2_000;
 
 /** The thread's entry point that comes with core: plugins from their modules only. Compiled (.js) or not (.ts). */
 export function defaultThreadEntry(): URL {
@@ -153,7 +155,7 @@ export class ThreadRunner implements Runner {
 
   /** What the device takes now, for the thread. */
   private modeOf(): DeviceMode {
-    return { parts: !!this.device.update && !!this.device.parts?.(), timeline: !!this.device.timeline?.() };
+    return { parts: !!this.device.update && !!this.device.parts?.(), timeline: !!this.device.timeline?.(), touch: !!this.device.input?.kinds.includes('tap') };
   }
 
   /** Its device's requests go to the thread that paints for it (see `DeviceOwner`). */
@@ -279,6 +281,9 @@ export class ThreadRunner implements Runner {
         return;
       case 'tileSizes':
         this.owner.tileSizes?.(m.sizes);
+        return;
+      case 'refresh':
+        this.owner.refreshWidget?.(m.instance);
         return;
       case 'frame': {
         const info: FrameInfo = { ...m.info, image: () => this.image() };

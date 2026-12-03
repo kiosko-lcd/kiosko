@@ -18,6 +18,8 @@ import type { TapInput, TapOutcome } from '../touch.ts';
 export interface DeviceMode {
   parts: boolean;
   timeline: boolean;
+  /** It sends taps (a touch screen, a browser): widgets may draw hints of what can be tapped (`ctx.touch`). */
+  touch?: boolean;
 }
 
 /** What a thread starts with (its `workerData`). */
@@ -102,6 +104,8 @@ export type FromThread =
   | { t: 'log'; scope: string; message: string; level?: 'debug' }
   | { t: 'paintTime'; instance: string; type: string; ms: number; now: number }
   | { t: 'tileSizes'; sizes: TileSize[] }
+  /** A widget's `tap` asked for fresh data: the main thread fetches it. */
+  | { t: 'refresh'; instance: string }
   | { t: 'frame'; info: Omit<FrameInfo, 'image'> }
   | { t: 'state'; state: ThreadState }
   /** A frame for the panel; answered with `sent`. */

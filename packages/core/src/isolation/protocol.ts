@@ -5,7 +5,7 @@
  * Dates travel as they are). Data goes packed as for a screen's thread
  * (threads/clone.ts): pictures as bytes, made again on the other side.
  */
-import type { Alert, Choice, FetchSize, Localized, Permissions, PluginDefinition, Redraw, Theme, Workday, Location } from '@kiosko/sdk';
+import type { Alert, Choice, FetchSize, Localized, Permissions, PluginDefinition, Redraw, TapEvent, TapResult, Theme, Workday, Location } from '@kiosko/sdk';
 
 /** A value on the wire: the same object as one the process returned before (`ref`), or the value itself, packed. */
 export type Wire = { ref: number } | { value: unknown };
@@ -34,7 +34,8 @@ export interface ProcessInit {
 /** The parts of a widget the stand-in needs, and which hooks it has. */
 export interface WidgetDescriptor {
   plain: Record<string, unknown>;
-  hooks: Record<'fetch' | 'intervalOf' | 'redraw' | 'visible' | 'urgent' | 'alerts' | 'empty' | 'idle' | 'demo' | 'animation', boolean>;
+  /** `tap` missing (a process of an older Kiosko): false. */
+  hooks: Record<'fetch' | 'intervalOf' | 'redraw' | 'visible' | 'urgent' | 'alerts' | 'empty' | 'idle' | 'demo' | 'animation', boolean> & { tap?: boolean };
   /** `redraw` when it is a value, not a function. */
   redraw?: Redraw;
   /** Its demo, with its default options, packed (for the gallery and the editor). */
@@ -90,6 +91,8 @@ export interface StateArgs {
   working: boolean;
   workday: Workday;
   location?: Location;
+  /** The view a tap chose (plain JSON), if any. */
+  view?: unknown;
 }
 
 export interface PaintArgs extends Omit<StateArgs, 'type'> {
@@ -101,6 +104,8 @@ export interface PaintArgs extends Omit<StateArgs, 'type'> {
   box: { w: number; h: number };
   theme: Theme;
   preview: boolean;
+  /** The screen takes taps (`ctx.touch`). */
+  touch?: boolean;
   /** What it is painted with: the screen's language, the user's clock and place. */
   cfg: Partial<ContextConfig> & { locale: string };
 }
@@ -128,6 +133,12 @@ export interface Calls {
   choices: { args: { type: string; list: string; data: Wire; locale: string }; result: Choice[] };
   skip: { args: { type: string; options: Record<string, unknown>; sources: Record<string, Wire>; now: number }; result: boolean };
   paint: { args: PaintArgs; result: Picture };
+  /**
+   * A widget's `tap` (touch.ts): the event in the coordinates of the box its
+   * pictures are painted in (top left at 0,0, as in `paint`), aborted with
+   * the call.
+   */
+  tap: { args: StateArgs & { event: TapEvent; box: { w: number; h: number }; timeoutMs: number; cfg: Partial<ContextConfig> & { locale: string } }; result: TapResult };
   prepare: { args: { type: string; options: Record<string, unknown>; width: number; height: number; seed: number; theme: Theme; sources: Record<string, Wire>; now: number; cfg: Partial<ContextConfig> & { locale: string } }; result: { player: number; frames: number } | null };
   draw: { args: { player: number; i: number }; result: Picture };
   release: { args: { player: number }; result: true };

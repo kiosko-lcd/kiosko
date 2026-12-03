@@ -11,7 +11,7 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { PAD_KEYS, type PluginDefinition } from '@kiosko/sdk';
 import { isWorking, sourceKeysOf, widgetsOf, type Config, type Screen } from '../config/model.ts';
-import type { Device, DeviceOwner, DeviceStatus } from '../devices.ts';
+import type { Device, DeviceInputs, DeviceOwner, DeviceStatus } from '../devices.ts';
 import type { FrameUpdate } from '../frame-parts.ts';
 import type { LogFn } from '../env.ts';
 import { Registry } from '../registry.ts';
@@ -78,6 +78,10 @@ class RelayDevice implements Device {
   }
   /** What the real one takes (mirrored from the main thread). */
   mode: DeviceMode = { parts: false, timeline: false };
+  /** Whether the real one sends taps (its taps themselves go to the main thread, which hands them here as `tap`). */
+  get input(): DeviceInputs | undefined {
+    return this.mode.touch ? { kinds: ['tap'], on: () => () => undefined } : undefined;
+  }
   owner: DeviceOwner | null = null;
   send(frame: Buffer): Promise<void> {
     const seq = ++this.seq;
@@ -170,6 +174,9 @@ class Host implements RunnerHost {
   tileSizes(sizes: TileSize[]): void {
     this.post({ t: 'tileSizes', sizes });
   }
+  refreshWidget(instance: string): void {
+    this.post({ t: 'refresh', instance });
+  }
   frame(info: FrameInfo): void {
     const { image: _, ...rest } = info;
     this.post({ t: 'frame', info: rest });
@@ -214,7 +221,7 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
   const { registry, problems } = await loadThreadPlugins(init.plugins, builtins, { cfg: () => contextConfig(cfgNow), log: (scope, message) => post({ t: 'log', scope, message }) });
   registry.setDisabled(init.config.plugins.disabled);
   const host = new Host(init, registry, post);
-  if (init.device) host.device.mode = { parts: init.device.parts, timeline: init.device.timeline };
+  if (init.device) host.device.mode = { parts: init.device.parts, timeline: init.device.timeline, ...(init.device.touch ? { touch: true } : {}) };
   const runner = new ScreenRunner(init.screen, host);
   host.runner = runner;
   if (init.pinned !== runner.pinned) runner.setPinned(init.pinned);
@@ -311,10 +318,12 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
         if (PAD_KEYS.includes(m.e.key)) runner.press(m.e);
         return;
       case 'tap': {
+        // A widget's `tap` may take its time (TAP_TIMEOUT_MS): the answer goes when it has answered.
         const shown = m.shown ? new Map(m.shown) : null;
-        const outcome = runner.tapNow(m.input, shown ? (seq) => shown.get(seq) ?? null : undefined);
-        post({ t: 'tapped', id: m.id, outcome });
-        tellState();
+        void runner.tap(m.input, shown ? (seq) => shown.get(seq) ?? null : undefined).then((outcome) => {
+          post({ t: 'tapped', id: m.id, outcome });
+          tellState();
+        });
         return;
       }
       case 'paint':
@@ -324,7 +333,7 @@ export async function runScreenThread(builtins: PluginDefinition[] = []): Promis
         host.device.sent(m.seq);
         return;
       case 'device':
-        host.device.mode = { parts: m.parts, timeline: m.timeline };
+        host.device.mode = { parts: m.parts, timeline: m.timeline, ...(m.touch ? { touch: true } : {}) };
         runner.modeChanged();
         return;
       case 'full':

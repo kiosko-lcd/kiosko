@@ -41,6 +41,13 @@ export interface ComposeInput {
   demoOptions?: boolean;
   /** Force which widget a tile shows (editor: the one selected in its stack). */
   forceShown?: Record<string, string>;
+  /**
+   * The view a tap chose for an instance (see the SDK's `WidgetDefinition.tap`),
+   * handed to its hooks as `ctx.view`; undefined: its normal one.
+   */
+  viewOf?: (inst: WidgetInstance) => unknown;
+  /** The screen takes taps: `ctx.touch` in `render`, for hints of what can be tapped. */
+  touch?: boolean;
   log?: LogFn;
   /** Disable pixel shift (editor, gallery). */
   noShift?: boolean;
@@ -140,6 +147,35 @@ export interface ComposeResult {
   sameAs: string | null;
   /** The anti burn-in shift the tiles were painted with (`pixelShift`), px. */
   shift: { x: number; y: number };
+  /** The widget each tile showed, by tile id, as far as a tap is concerned (touch.ts). Not for the editor: it holds the data by reference. */
+  widgets: Record<string, ShownWidget>;
+}
+
+/**
+ * The widget a tile showed in a frame, for a tap on it (touch.ts): where it
+ * painted, whether it answers taps, and what it was painted with.
+ */
+export interface ShownWidget {
+  instance: string;
+  type: string;
+  /** Its box as its `render` got it (widget coordinates), the area of the page it filled (`outer`), and its zoom. */
+  box: Box;
+  outer: Box;
+  zoom: number;
+  /** It has `tap`, and its tap acts outside the panel (`tapActs`). */
+  tap: boolean;
+  acts: boolean;
+  /** What it was painted with: its data and sources by reference (replaced, never mutated), its view. */
+  options: Record<string, unknown>;
+  data: unknown;
+  sources: Record<string, unknown>;
+  view: unknown;
+  /**
+   * The painting it was (the tile's `gen` in the cache, or its kind when
+   * empty): a frame with the same painting showed the same thing. Null:
+   * painted outside the cache, so each frame counts as new.
+   */
+  paint: number | string | null;
 }
 
 const images = new Map<string, Image | null>();
@@ -158,6 +194,8 @@ interface Resolved {
   options: Record<string, unknown>;
   data: unknown;
   sources: Record<string, unknown>;
+  /** The view a tap chose (see `ComposeInput.viewOf`). */
+  view: unknown;
 }
 
 function resolve(input: ComposeInput, inst: WidgetInstance): Resolved | null {
@@ -180,11 +218,11 @@ function resolve(input: ComposeInput, inst: WidgetInstance): Resolved | null {
       }
     }
   }
-  return { inst, def, options, data, sources };
+  return { inst, def, options, data, sources, view: input.viewOf?.(inst) };
 }
 
 function stateCtx(r: Resolved, now: number, working: boolean, cfg: Config) {
-  return { options: r.options, data: r.data, sources: r.sources, now, working, workday: cfg.workday, ...(cfg.location ? { location: cfg.location } : {}) };
+  return { options: r.options, data: r.data, sources: r.sources, now, working, workday: cfg.workday, ...(cfg.location ? { location: cfg.location } : {}), ...(r.view !== undefined ? { view: r.view } : {}) };
 }
 
 /**
@@ -289,7 +327,7 @@ function drawCard(g: SKRSContext2D, rect: PxRect, theme: Theme): void {
  * empty tile (its card depends only on the theme and the rect, both in the
  * key), or null when painted outside the cache.
  */
-function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRect, out: TileResult, nextAt: { v: number }, idles: boolean[], animatable: Animatable[]): number | string | null {
+function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRect, out: TileResult, nextAt: { v: number }, idles: boolean[], animatable: Animatable[], shown: Record<string, ShownWidget>): number | string | null {
   const { theme, now, working } = input;
   const candidates = tile.widgets
     .filter((w) => !w.disabled && whenMatches(w.when, working))
@@ -358,6 +396,10 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   // The tile whose animation is being painted: this frame, never from or into the cache.
   const frame = input.animate?.find((a) => a.tileId === tile.id && a.instanceId === r.inst.id)?.frame;
   const draw = (tg: SKRSContext2D) => drawTileContent(tg, input, r, rect, chrome, out, frame);
+  // What a tap on it finds (touch.ts): where it painted and with what; `paint` is filled in below.
+  const boxes = tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale);
+  const hit: ShownWidget = { instance: r.inst.id, type: r.inst.type, box: boxes.box, outer: boxes.outer, zoom: boxes.zoom, tap: typeof r.def.tap === 'function', acts: !!r.def.tapActs, options: r.options, data: r.data, sources: r.sources, view: r.view, paint: null };
+  shown[tile.id] = hit;
   if (frame || !input.cache) {
     draw(g);
     return null;
@@ -365,24 +407,27 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   // Same widget, options, size, data and sources (by reference: they're
   // replaced, never mutated, when they change) and same redraw slot: reuse.
   const cfg = input.cfg;
-  const key = JSON.stringify([r.inst.id, r.inst.type, r.inst.options, r.inst.title ?? '', zoomOf(r.inst), input.screen.textScale ?? 1, legibleCjkPx(input.screen), chrome, rect, theme.id, step ? Math.floor(now / step) : 0, cfg.locale, cfg.timeFormat, cfg.workday, cfg.location ?? null, working]);
+  // The view a tap chose and whether the screen takes taps are painted too.
+  const key = JSON.stringify([r.inst.id, r.inst.type, r.inst.options, r.inst.title ?? '', zoomOf(r.inst), input.screen.textScale ?? 1, legibleCjkPx(input.screen), chrome, rect, theme.id, step ? Math.floor(now / step) : 0, cfg.locale, cfg.timeFormat, cfg.workday, cfg.location ?? null, working, r.view ?? null, !!input.touch]);
   const refs = [r.data, ...(r.def.sources ?? []).map((s) => r.sources[s])];
-  const hit = input.cache.get(tile.id);
-  if (hit && hit.key === key && hit.refs.length === refs.length && hit.refs.every((x, i) => x === refs[i])) {
-    g.drawImage(hit.canvas, rect.x, rect.y);
-    if (hit.error) out.error = hit.error;
-    return hit.gen ?? null;
+  const cached = input.cache.get(tile.id);
+  if (cached && cached.key === key && cached.refs.length === refs.length && cached.refs.every((x, i) => x === refs[i])) {
+    g.drawImage(cached.canvas, rect.x, rect.y);
+    if (cached.error) out.error = cached.error;
+    hit.paint = cached.gen ?? null;
+    return cached.gen ?? null;
   }
   // The tile's old picture is replaced: its canvas is painted again (drawImage
   // copies what it draws, so frames that showed it keep their pixels).
-  const canvas = hit && hit.canvas.width === rect.w && hit.canvas.height === rect.h ? hit.canvas : createCanvas(rect.w, rect.h);
+  const canvas = cached && cached.canvas.width === rect.w && cached.canvas.height === rect.h ? cached.canvas : createCanvas(rect.w, rect.h);
   const tg = canvas.getContext('2d');
-  if (canvas === hit?.canvas) tg.reset();
+  if (canvas === cached?.canvas) tg.reset();
   tg.translate(-rect.x, -rect.y);
   draw(tg);
   g.drawImage(canvas, rect.x, rect.y);
   const gen = ++tileGen;
   input.cache.set(tile.id, { key, refs, canvas, gen, ...(out.error ? { error: out.error } : {}) });
+  hit.paint = gen;
   return gen;
 }
 
@@ -441,6 +486,7 @@ function drawTileContent(g: SKRSContext2D, input: ComposeInput, r: Resolved, rec
     canvas: CANVAS,
     preview: !!input.preview,
     ...(anim ? { anim, frame: anim.i } : {}),
+    ...(input.touch ? { touch: true } : {}),
   };
   g.save();
   roundRect(g, rect.x, rect.y, rect.w, rect.h, chrome === 'card' ? theme.radius : 0);
@@ -502,13 +548,14 @@ export function composePage(input: ComposeInput): ComposeResult {
   const idles: boolean[] = [];
   const tiles: TileResult[] = [];
   const animatable: Animatable[] = [];
+  const widgets: Record<string, ShownWidget> = {};
   // The frame's look, by the paintings of its tiles (see `ComposeResult.sameAs`).
   let painted: (number | string)[] | null = input.cache && !input.preview ? [] : null;
   for (const tile of page.tiles) {
     const rect = toPx(tile, page.grid, screen.width, screen.height);
     const out: TileResult = { id: tile.id, rect, shown: null };
     tiles.push(out);
-    const look = paintTile(g, input, tile, rect, out, nextAt, idles, animatable);
+    const look = paintTile(g, input, tile, rect, out, nextAt, idles, animatable, widgets);
     if (painted && look === null) painted = null;
     else painted?.push(tile.id, look!);
   }
@@ -518,7 +565,7 @@ export function composePage(input: ComposeInput): ComposeResult {
   g.restore();
   if (screen.pixelShift.enabled && !input.preview) nextAt.v = Math.min(nextAt.v, (Math.floor(now / screen.pixelShift.periodMs) + 1) * screen.pixelShift.periodMs);
   const sameAs = painted && JSON.stringify([canvas.width, canvas.height, rotate, page.id, page.background, !!(page.background.image && images.get(page.background.image)), theme.id, theme.colors.bg, theme.colors.surface, theme.colors.surfaceEdge, theme.radius, shift, painted]);
-  return { canvas, tiles, idle: idles.length > 0 && idles.every(Boolean), nextAt: nextAt.v, animatable, sameAs, shift };
+  return { canvas, tiles, idle: idles.length > 0 && idles.every(Boolean), nextAt: nextAt.v, animatable, sameAs, shift, widgets };
 }
 
 /** A canvas rotated for a panel mounted at `rotate` degrees. */

@@ -148,7 +148,9 @@ test('an isolated plugin reads and writes its own folders, and nothing of the us
   const h = host();
   try {
     const d = await h.start();
-    assert.deepEqual(d.widgets.map((w) => w.plain.id), ['tile']);
+    assert.deepEqual(d.widgets.map((w) => w.plain.id), ['tile', 'tapper']);
+    // Which hooks each has, `tap` among them (touch T2).
+    assert.deepEqual(d.widgets.map((w) => !!w.hooks.tap), [false, true]);
     const r = await h.call('read', readCtx({
       read: { ssh: join(home, '.ssh', 'id_test'), kioskoConfig: join(home, '.config', 'kiosko', 'config.json'), ownCode: fixture('index.js') },
       write: { home: join(home, 'planted.txt'), ownFolder: fixture('planted.txt') },
@@ -398,6 +400,26 @@ async function roundTrips(def: PluginDefinition & { isolated: true }) {
     }
   }, 5000, 'render error');
   assert.match(String(threw), /render broke/);
+  // Touch (T2): its tap is asked of its process, in the coordinates its pictures are painted in (the box at 0,0);
+  // its view and `touch` reach its painting there.
+  const tapper = def.widgets!.find((w) => w.id === 'tapper') as WidgetDefinition<any, any>;
+  assert.equal(typeof tapper.tap, 'function');
+  assert.equal(tapper.viewMs, 5000);
+  const tapCtx = (fx: number) => ({ ...ctxBase, ...st, options: {}, data: { n: 7 }, view: 'before', event: { kind: 'tap' as const, x: 10 + fx * 20, y: 9, fx, fy: 0.4, at: 0, changedMs: 1000 }, box: { x: 10, y: 5, w: 20, h: 10 }, signal: new AbortController().signal, canvas: {} as never });
+  assert.deepEqual(await tapper.tap!(tapCtx(0.5)), { view: { x: 10, y: 4, w: 20, bx: 0, n: 7, prev: 'before' } });
+  assert.deepEqual(await tapper.tap!(tapCtx(0.95)), { pass: true });
+  const paintTapper = async (extra: Record<string, unknown>, rgb: [number, number, number]) => {
+    const tc = createCanvas(40, 30);
+    const tg = tc.getContext('2d');
+    await until(() => {
+      tg.clearRect(0, 0, 40, 30);
+      tapper.render(tg as never, { ...rctx, options: {}, ...extra } as never);
+      return [...tg.getImageData(20, 15, 1, 1).data].slice(0, 3).join() === rgb.join();
+    }, 5000, `painted ${JSON.stringify(extra)}`);
+  };
+  await paintTapper({}, [0, 0, 255]);
+  await paintTapper({ view: { x: 1 } }, [255, 0, 0]);
+  await paintTapper({ touch: true }, [0, 255, 0]);
   // demo, kept from when it started
   assert.deepEqual(tile.demo!({ options: {}, now: 0, locale: 'en' }).data, { n: 5 });
   // a source: read, its alerts and choices, and a watch

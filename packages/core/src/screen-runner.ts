@@ -5,7 +5,7 @@
  * Runtime) or in a thread of its own (see threads/); either way through a
  * `RunnerHost`, which gives it the config, the plugins and the data.
  */
-import { PAD_KEYS, createFormatters, isLimitedColor, localize, validate, type DeviceInput, type PadEvent, type Theme } from '@kiosko/sdk';
+import { PAD_KEYS, createFormatters, errorMessage, isLimitedColor, localize, validate, type DeviceInput, type PadEvent, type TapResult, type Theme } from '@kiosko/sdk';
 import { pixelShift } from '@loksly/lcd-canvas-kit';
 import type { Canvas } from '@napi-rs/canvas';
 import { alertIntensity, alertStepMs, paintAlert } from './alert-paint.ts';
@@ -14,7 +14,7 @@ import { AnimationScheduler, type DueAnimation } from './animation.ts';
 import { composePage, rotateCanvas, type Animatable, type ComposeResult, type TileCache, type TileSize } from './compositor.ts';
 import { legibleCjkPx, paintTurn, screenTouch, whenMatches, type Config, type Page, type Screen } from './config/model.ts';
 import { choosePage, inRotation, type ContextPick } from './context.ts';
-import { CONFIRM_MS, GlassRing, RING_MS, TAP_AGAIN, decideTap, type FrameLook, type GlassRecord, type TapInput, type TapOutcome } from './touch.ts';
+import { CONFIRM_MS, GlassRing, MAX_VIEW_BYTES, MAX_VIEW_MS, RING_MS, TAP_AGAIN, TAP_TIMEOUT_MS, VIEW_MS, decideTap, type FrameLook, type GlassRecord, type TapDecision, type TapInput, type TapOutcome } from './touch.ts';
 import type { TurnMemos } from './layout/stack.ts';
 import { builtinDefinition, encodeFor, type Device } from './devices.ts';
 import { planParts, type FramePart, type FrameUpdate, type PartsPlan, type Rect } from './frame-parts.ts';
@@ -230,6 +230,8 @@ export interface RunnerHost {
   openDevice(screen: Screen, log: (m: string) => void): Device;
   /** Its device says someone touched it (touch.ts): the runtime decides (`Runtime.tap`). */
   deviceInput?(screenId: string, e: DeviceInput): void;
+  /** A widget's `tap` asked for fresh data (`refresh`): its fetch, now (the editor's "Refresh"). */
+  refreshWidget?(instanceId: string): void;
 }
 
 /**
@@ -378,6 +380,10 @@ export class ScreenRunner implements Runner {
   private tapTiles = new Map<string, { id: string; until: number }>();
   /** The page a tap chose (before a pinned or a context page), and the one the rotation stays at after any tap. */
   private tapPage: { id: string; until: number } | null = null;
+  /** The view each widget instance's last `tap` chose, until when (`viewMs` without another tap on it). */
+  private views = new Map<string, { view: unknown; until: number }>();
+  /** Tiles whose widget is still answering a tap: the taps on them meanwhile are dropped. */
+  private answering = new Set<string>();
   private heldPage: { id: string; until: number } | null = null;
   /** Woken by a tap: not asleep (`sleepWhenIdle`) until then. */
   private awakeUntil = 0;
@@ -799,6 +805,8 @@ export class ScreenRunner implements Runner {
         rotate: turn,
         into,
         ...(forced ? { forceShown: forced } : {}),
+        viewOf: (inst) => this.viewNow(inst.id, now),
+        ...(this.touchable() ? { touch: true } : {}),
       });
       canvas = result.canvas;
       this.animatable = result.animatable;
@@ -823,7 +831,7 @@ export class ScreenRunner implements Runner {
     }
     // Woken by a tap: not asleep until `awakeUntil`.
     const sleeping = this.off || !!(screen.sleepWhenIdle && result?.idle && now >= this.awakeUntil);
-    const shows = result && !sleeping ? this.look('page', { page: page!.id, tiles: result.tiles, shift: result.shift }) : this.look(this.off || !result ? 'black' : 'sleep');
+    const shows = result && !sleeping ? this.look('page', { page: page!.id, tiles: result.tiles.map((t) => (result!.widgets[t.id] ? { ...t, widget: result!.widgets[t.id] } : t)), shift: result.shift }) : this.look(this.off || !result ? 'black' : 'sleep');
     if (result && !sleeping) this.pageLook = shows;
     // The same picture the panel already has (every tile from the cache, or
     // black again): no encoding, no sending, nothing new for the editor.
@@ -1191,6 +1199,8 @@ export class ScreenRunner implements Runner {
         turns: this.turns,
         animate,
         rotate: turn,
+        viewOf: (inst) => this.viewNow(inst.id, when),
+        ...(this.touchable() ? { touch: true } : {}),
         // The two canvases take turns: the next frame is painted while this one is encoded.
         into: (into = this.animCanvases.take(swap ? screen.height : screen.width, swap ? screen.width : screen.height, into)),
       });
@@ -1367,20 +1377,19 @@ export class ScreenRunner implements Runner {
     this.dirty = true;
   }
 
-  async tap(input: TapInput): Promise<TapOutcome> {
-    return this.tapNow(input);
-  }
-
   /**
    * See `Runner.tap`. `shown`: when the frame numbered `seq` reached the
    * glass (a thread is told by the main thread, which has the device);
-   * missing: the device's ACKs, else when its `send` ended.
+   * missing: the device's ACKs, else when its `send` ended. A widget's
+   * `tap` (step 5.1) may take its time: the answer comes when it has
+   * answered, or after `TAP_TIMEOUT_MS`.
    */
-  tapNow(input: TapInput, shown?: (seq: number) => number | null): TapOutcome {
+  async tap(input: TapInput, shown?: (seq: number) => number | null): Promise<TapOutcome> {
     const now = Date.now();
     const touch = screenTouch(this.screen);
     this.glass.prune(now);
-    const records = this.glass.records;
+    // A copy: frames come and go while a widget answers, and a pass goes on with what was on the glass.
+    const records = this.glass.records.slice();
     let index = records.length - 1;
     if (input.frameAt !== undefined) {
       // The editor's picture: the frame it shows, or the latest when it is not kept any more.
@@ -1389,7 +1398,7 @@ export class ScreenRunner implements Runner {
     } else if (input.seq !== undefined) index = this.glass.indexOf(input.seq);
     const glassAt = (r: GlassRecord) => (shown ? shown(r.seq) : (this.device.shownAt?.(r.seq) ?? null)) ?? r.sentAt ?? r.handedAt;
     const a = this.alert?.top;
-    const d = decideTap(input, {
+    const scene = {
       records,
       index,
       glassAt,
@@ -1399,12 +1408,109 @@ export class ScreenRunner implements Runner {
       interlude: this.interlude ? { type: this.interlude.type, play: this.interlude.play } : null,
       confirm: this.confirm,
       pages: this.tapPages(now),
-    });
+    };
+    const d = decideTap(input, scene);
+    if (d.do !== 'widget') return this.applyTap(d, now);
+    // 5.1 Its widget answers; passed on, the tile (5.2) and the page (6) as if it had no `tap`.
+    if (this.answering.has(d.tile)) return { result: 'ignored', why: 'tapping', at: now, ...(d.x !== undefined ? { x: d.x, y: d.y } : {}), tile: d.tile };
+    this.answering.add(d.tile);
+    let answer: TapResult | 'failed';
+    try {
+      answer = await this.askWidget(d);
+    } finally {
+      this.answering.delete(d.tile);
+    }
+    const after = Date.now();
+    const at = { at: after, ...(d.x !== undefined ? { x: d.x, y: d.y } : {}), tile: d.tile };
+    if (answer === 'failed') return { result: 'ignored', why: 'failed', ...at };
+    if (answer.pass) return this.applyTap(decideTap(input, { ...scene, now: after, pages: this.tapPages(after) }, { passed: true }), after);
+    const w = d.widget;
+    const out: TapOutcome = { result: 'widget', ...at, to: w.instance };
+    if ('view' in answer && answer.view !== undefined) {
+      const def = this.rt.registry.widget(w.type);
+      if (answer.view === null) {
+        this.views.delete(w.instance);
+        out.view = 'cleared';
+      } else {
+        let json: string | undefined;
+        try {
+          json = JSON.stringify(answer.view);
+        } catch {
+          json = undefined;
+        }
+        if (json === undefined || json.length > MAX_VIEW_BYTES) this.rt.log(w.type, `tap: a view must be plain data under ${MAX_VIEW_BYTES} bytes as JSON; ignored`);
+        else {
+          const viewMs = Math.max(1000, Math.min(MAX_VIEW_MS, def?.viewMs ?? VIEW_MS));
+          // A copy: whatever the widget keeps of what it returned, the view stays as it was.
+          this.views.set(w.instance, { view: JSON.parse(json) as unknown, until: after + viewMs });
+          out.view = 'set';
+          out.until = after + viewMs;
+        }
+      }
+    }
+    if (answer.refresh) {
+      this.rt.refreshWidget?.(w.instance);
+      out.refresh = true;
+    }
+    // The tile stays on the widget the person is using, a while (a stack would turn away from it).
+    const until = after + touch.holdMs;
+    this.tapTiles.set(d.tile, { id: w.instance, until });
+    this.attended(after, touch.holdMs);
+    return out;
+  }
+
+  /** A widget's `tap`, as it was painted in the frame touched: its answer, or `failed` (it threw, timed out, or is gone). */
+  private async askWidget(d: Extract<TapDecision, { do: 'widget' }>): Promise<TapResult | 'failed'> {
+    const w = d.widget;
+    const def = this.rt.registry.widget(w.type);
+    if (!def?.tap) return 'failed';
+    const [plugin] = w.type.split('/');
+    const now = Date.now();
+    const cfg = this.rt.config;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(new Error(`no answer in ${TAP_TIMEOUT_MS / 1000} s`)), TAP_TIMEOUT_MS);
+    timer.unref?.();
+    try {
+      const ctx = {
+        ...baseContext(cfg, plugin!, this.rt.log, now),
+        options: w.options,
+        data: w.data,
+        sources: w.sources,
+        now,
+        working: this.rt.working(now),
+        workday: cfg.workday,
+        ...(cfg.location ? { location: cfg.location } : {}),
+        ...(w.view !== undefined ? { view: w.view } : {}),
+        event: d.event,
+        box: d.box,
+        signal: abort.signal,
+        canvas: CANVAS,
+      };
+      const answer = await Promise.race([
+        Promise.resolve(def.tap(ctx as Parameters<NonNullable<typeof def.tap>>[0])),
+        new Promise<never>((_, reject) => abort.signal.addEventListener('abort', () => reject(abort.signal.reason as Error), { once: true })),
+      ]);
+      return answer && typeof answer === 'object' ? answer : {};
+    } catch (err) {
+      this.rt.log(w.type, `tap failed: ${errorMessage(err, resolveLocale(cfg))}`);
+      return 'failed';
+    } finally {
+      clearTimeout(timer);
+      if (!abort.signal.aborted) abort.abort();
+    }
+  }
+
+  /** What a decision (other than asking a widget) does to the screen. */
+  private applyTap(d: TapDecision, now: number): TapOutcome {
+    const touch = screenTouch(this.screen);
     const out: TapOutcome = { result: 'ignored', at: now, ...(d.x !== undefined ? { x: d.x, y: d.y } : {}) };
     const until = now + touch.holdMs;
     switch (d.do) {
       case 'ignore':
         return { ...out, why: d.why };
+      case 'widget':
+        // Asked by `tap`, never here.
+        return { ...out, why: 'failed' };
       case 'alert':
         // Dismissed by the runtime (everywhere, as from the editor); a critical one waits for a second tap.
         this.confirm = d.dismiss ? null : { alert: d.alert, until: now + CONFIRM_MS };
@@ -1429,6 +1535,22 @@ export class ScreenRunner implements Runner {
         this.attended(now, touch.holdMs, d.to);
         return { ...out, result: 'page', from: d.from, to: d.to, until, ...(d.tile ? { tile: d.tile } : {}), ...(d.back ? { back: true } : {}) };
     }
+  }
+
+  /** The view a tap chose for an instance, while it lasts. */
+  private viewNow(instanceId: string, now: number): unknown {
+    const v = this.views.get(instanceId);
+    if (!v) return undefined;
+    if (now >= v.until) {
+      this.views.delete(instanceId);
+      return undefined;
+    }
+    return v.view;
+  }
+
+  /** The screen takes taps: its device sends them and its owner wants them (`ctx.touch`, for hints). */
+  private touchable(): boolean {
+    return screenTouch(this.screen).mode !== 'off' && !!this.device.input?.kinds.includes('tap');
   }
 
   /** A tap did something: the pages stay where they are a while (someone is looking), and it shows at once. */
@@ -1469,6 +1591,8 @@ export class ScreenRunner implements Runner {
   private tapEnds(now: number): number {
     let at = Infinity;
     for (const h of this.tapTiles.values()) at = Math.min(at, h.until);
+    // A view a tap chose goes back to the normal one by itself: painted then.
+    for (const v of this.views.values()) if (v.until > now) at = Math.min(at, v.until);
     if (this.awakeUntil > now) at = Math.min(at, this.awakeUntil);
     return at;
   }

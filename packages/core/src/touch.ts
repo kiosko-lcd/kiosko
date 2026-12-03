@@ -12,7 +12,9 @@
  *   2. an alert: dismissed (a critical one, at the second tap within 3 s);
  *   3. asleep, or dimmed for the night: woken;
  *   4. an interlude: cut;
- *   5. the tile under the finger: the next widget of its stack;
+ *   5. the tile under the finger: its widget's `tap` (T2), when the finger
+ *      fell on the widget's box and it has one; else, or when it passes,
+ *      the next widget of its stack;
  *   6. the next page.
  *
  * And the change window (§3.5): what changed by itself less than `settleMs`
@@ -23,11 +25,13 @@
  *
  * Pure.
  */
+import type { Box, TapEvent } from '@kiosko/sdk';
 import type { PxRect } from './layout/grid.ts';
 import type { ScreenTouch } from './config/model.ts';
+import type { ShownWidget } from './compositor.ts';
 
-/** What a tap did. */
-export type TapResult = 'ignored' | 'alert' | 'wake' | 'interlude' | 'stack' | 'page';
+/** What a tap did. `widget`: the widget under the finger answered it (its `tap`). */
+export type TapEffect = 'ignored' | 'alert' | 'wake' | 'interlude' | 'widget' | 'stack' | 'page';
 
 /** Why a tap did nothing. */
 export type TapIgnored =
@@ -60,11 +64,15 @@ export type TapIgnored =
   /** Only one page: nowhere to go. */
   | 'onePage'
   /** The screen's thread did not answer. */
-  | 'busy';
+  | 'busy'
+  /** A tap on that tile is still being answered by its widget. */
+  | 'tapping'
+  /** The widget's `tap` threw, took longer than `TAP_TIMEOUT_MS`, or the widget is gone. */
+  | 'failed';
 
 /** What a tap did, for the log and the editor. */
 export interface TapOutcome {
-  result: TapResult;
+  result: TapEffect;
   /** Why it did nothing (`ignored`). */
   why?: TapIgnored;
   /** When it came (ms since the epoch). */
@@ -82,6 +90,9 @@ export interface TapOutcome {
   /** `alert`: which; `confirm`, the first tap on a critical one (one more within `CONFIRM_MS` dismisses it). */
   alert?: string;
   confirm?: boolean;
+  /** `widget`: the instance (also in `to`), and what its answer did: a new view (`set`) or back to the normal one (`cleared`), fresh data asked for. */
+  view?: 'set' | 'cleared';
+  refresh?: boolean;
   /** Until when what it chose stays (stack, page, wake, the confirmation). */
   until?: number;
 }
@@ -106,8 +117,8 @@ export interface TapInput {
   dimmed?: boolean;
 }
 
-/** A tile of a frame: where it was and what it showed. */
-export type TileHit = { id: string; rect: PxRect; shown: string | null; pool?: string[] };
+/** A tile of a frame: where it was and what it showed (the widget, for a tap on it: see `ShownWidget`). */
+export type TileHit = { id: string; rect: PxRect; shown: string | null; pool?: string[]; widget?: ShownWidget };
 
 /** What a frame showed, as far as a tap is concerned. */
 export interface FrameLook {
@@ -142,6 +153,13 @@ export interface GlassRecord {
 export const RING_MS = 2_000;
 /** A critical alert's second tap must come this soon. */
 export const CONFIRM_MS = 3_000;
+/** How long a widget's `tap` may take before its signal aborts and the tap counts as failed. */
+export const TAP_TIMEOUT_MS = 5_000;
+/** How long a view a tap chose lasts without another tap on the widget (`viewMs`), by default and at most. */
+export const VIEW_MS = 60_000;
+export const MAX_VIEW_MS = 3_600_000;
+/** A view is small plain data: its JSON, at most this many bytes. */
+export const MAX_VIEW_BYTES = 4096;
 /** Taps closer than this on a screen are one; and no more than this many a second. */
 export const TAP_GAP_MS = 150;
 export const TAPS_PER_SECOND = 4;
@@ -250,15 +268,33 @@ export type TapDecision = (
   | { do: 'alert'; alert: string; dismiss: boolean }
   | { do: 'wake' }
   | { do: 'interlude' }
+  /** The widget's `tap` is to be asked (the runner does it: it may take its time), with the event and what it was painted with. */
+  | { do: 'widget'; tile: string; widget: ShownWidget; event: TapEvent; box: Box }
   | { do: 'stack'; tile: string; from: string; to: string; back: boolean }
   | { do: 'page'; from: string | null; to: string; back: boolean; tile?: string }
 ) & { x?: number; y?: number };
 
 /**
- * What a tap does (§3.1), by what was on the glass when the finger went down
- * (`scene.records[scene.index]`) and what the screen has now.
+ * A page point inside the area a widget filled (`outer`), in the coordinates
+ * its `render` paints in (its zoom undone) and as fractions of its box; null
+ * when the point is on the card's title or padding.
  */
-export function decideTap(input: Pick<TapInput, 'x' | 'y' | 'space' | 'downAt' | 'dimmed'>, s: TapScene): TapDecision {
+export function widgetPoint(w: Pick<ShownWidget, 'box' | 'outer' | 'zoom'>, p: { x: number; y: number }): { x: number; y: number; fx: number; fy: number } | null {
+  const o = w.outer;
+  if (p.x < o.x || p.y < o.y || p.x >= o.x + o.w || p.y >= o.y + o.h) return null;
+  const z = w.zoom || 1;
+  const x = Math.min(w.box.x + w.box.w, w.box.x + (p.x - o.x) / z);
+  const y = Math.min(w.box.y + w.box.h, w.box.y + (p.y - o.y) / z);
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  return { x, y, fx: clamp01((x - w.box.x) / w.box.w), fy: clamp01((y - w.box.y) / w.box.h) };
+}
+
+/**
+ * What a tap does (§3.1), by what was on the glass when the finger went down
+ * (`scene.records[scene.index]`) and what the screen has now. `passed`: the
+ * widget under the finger was asked already and passed the tap on (step 5.2).
+ */
+export function decideTap(input: Pick<TapInput, 'x' | 'y' | 'space' | 'downAt' | 'dimmed'>, s: TapScene, o: { passed?: boolean } = {}): TapDecision {
   const ignore = (why: TapIgnored, p?: { x: number; y: number }): TapDecision => ({ do: 'ignore', why, ...(p ? { x: p.x, y: p.y } : {}) });
   const rec = s.records[s.index];
   if (!rec) return ignore(s.records.length ? 'late' : 'noFrame');
@@ -325,6 +361,25 @@ export function decideTap(input: Pick<TapInput, 'x' | 'y' | 'space' | 'downAt' |
     const tileBefore = changed((r) => r.look.kind === 'page' && r.look.page === page && showing(r) === shown);
     const was = tileBefore?.look.kind === 'page' && tileBefore.look.page === page ? showing(tileBefore) : null;
     if (was) return { do: 'stack', tile: tile.id, from: shown, to: was, back: true, ...at };
+    // 5.1 The widget, when the finger fell on its box (not the card's title or padding) and it takes taps here.
+    const w = tile.widget;
+    const wp = w && w.instance === shown && w.tap && !o.passed && (!w.acts || s.touch.mode === 'all') ? widgetPoint(w, p) : null;
+    if (w && wp) {
+      // How long what it showed (the same painting, the same view) had been on the glass; whether a tap changed it.
+      const same = (r: GlassRecord) => {
+        const x = r.look.tiles.find((t) => t.id === tile.id)?.widget;
+        return r.look.kind === 'page' && r.look.page === page && !!x && x.instance === w.instance && w.paint !== null && x.paint === w.paint && x.view === w.view;
+      };
+      let j = s.index;
+      while (j > 0 && same(s.records[j - 1]!)) j--;
+      const first = s.records[j]!;
+      const before = j > 0 ? s.records[j - 1]! : null;
+      const changedMs = Math.max(0, Math.round(input.downAt - s.glassAt(first)));
+      const byTap = !!before && before.look.taps !== first.look.taps;
+      // One that acts is not asked about what changed by itself just now (§3.5): the next tap is.
+      if (w.acts && !byTap && before && changedMs < s.touch.settleMs) return ignore('settle', at);
+      return { do: 'widget', tile: tile.id, widget: w, box: w.box, event: { kind: 'tap', x: wp.x, y: wp.y, fx: wp.fx, fy: wp.fy, at: input.downAt, changedMs }, ...at };
+    }
     const pool = tile.pool ?? [];
     if (pool.length > 1) {
       const i = pool.indexOf(shown);
@@ -352,6 +407,8 @@ export function describeTap(o: TapOutcome): string {
       return `tap${where}: awake${until}`;
     case 'interlude':
       return `tap${where}: interlude cut short`;
+    case 'widget':
+      return `tap${where}: ${o.to ?? '?'} answered${o.view === 'set' ? ', another view' : o.view === 'cleared' ? ', back to its view' : ''}${o.refresh ? ', fresh data asked' : ''}${until}`;
     case 'stack':
       return `tap${where}: ${o.back ? 'back to' : 'next widget,'} ${o.to}${until}`;
     case 'page':
