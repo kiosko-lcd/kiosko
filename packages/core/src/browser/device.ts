@@ -32,7 +32,7 @@
  * runtime's resume brings a full, fresh one.
  */
 import type { DeviceConfig } from '../config/model.ts';
-import type { DeviceInputs, DeviceOwner, DeviceStatus } from '../devices.ts';
+import type { DeviceCue, DeviceInputs, DeviceOwner, DeviceStatus } from '../devices.ts';
 import { isFull, type FrameUpdate } from '../frame-parts.ts';
 import { PartsChannel } from '../remote/parts-channel.ts';
 import { FrameSeqs, InputListeners, readTap } from '../remote/screen-input.ts';
@@ -64,6 +64,8 @@ export interface BrowserStatus {
   parts: boolean;
   /** How well its clock is known (half the best round trip), ms; null: not yet, or whole frames. */
   clockMs: number | null;
+  /** It plays sounds (CUE): a viewer new enough to. */
+  sound: boolean;
 }
 
 /** A frame not ACKed in this long: the viewer is stuck (a tab in the background); its session is dropped. */
@@ -123,7 +125,7 @@ export class BrowserDevice implements ViewerSink {
       code: 'browserWaiting',
       framesSent: 0,
       lastSentAt: null,
-      browser: { online: false, id: cfg.id ?? cfg.uid, address: null, w: 0, h: 0, fps: 0, rttMs: null, decodeMs: null, lastFrameAt: null, dropped: 0, since: null, server: hub?.serverOn ?? false, parts: false, clockMs: null },
+      browser: { online: false, id: cfg.id ?? cfg.uid, address: null, w: 0, h: 0, fps: 0, rttMs: null, decodeMs: null, lastFrameAt: null, dropped: 0, since: null, server: hub?.serverOn ?? false, parts: false, clockMs: null, sound: false },
     };
     if (!this.paired) this.say(`${this.name()}: not paired yet (Screens → Add screen → Browser)`, false, 'browserNotPaired');
     else if (hub) hub.register(this);
@@ -162,7 +164,7 @@ export class BrowserDevice implements ViewerSink {
     this.channel.restart();
     this.wasTimeline = false;
     const b = this.status.browser;
-    Object.assign(b, { online: true, address: s.info.address, w: s.info.w, h: s.info.h, since: Date.now(), id: this.cfg.id || s.info.id, parts: this.parts(), clockMs: null });
+    Object.assign(b, { online: true, address: s.info.address, w: s.info.w, h: s.info.h, since: Date.now(), id: this.cfg.id || s.info.id, parts: this.parts(), clockMs: null, sound: !!s.info.sound });
     this.say(`${this.name()}: showing in a browser at ${s.info.address}`, true, 'browserOnline', { host: s.info.address });
     this.resized();
     if (s.info.input?.length) s.send(BT.SET, { input: this.touch.on, ring: this.touch.ring });
@@ -219,7 +221,7 @@ export class BrowserDevice implements ViewerSink {
     this.stopTimers();
     this.status.browser.parts = false;
     this.status.browser.clockMs = null;
-    Object.assign(this.status.browser, { online: false, fps: 0, address: null, since: null });
+    Object.assign(this.status.browser, { online: false, fps: 0, address: null, since: null, sound: false });
     this.frameTimes = [];
     if (!this.closed) this.idle();
   }
@@ -358,6 +360,18 @@ export class BrowserDevice implements ViewerSink {
     if (o.on === this.touch.on && o.ring === this.touch.ring) return;
     this.touch = { on: o.on, ring: o.ring };
     if (this.session?.info.input?.length) this.session.send(BT.SET, { input: o.on, ring: o.ring });
+  }
+
+  /**
+   * A sound for the viewer to play (see `Device.cue`): only to one that said
+   * it plays them; the viewer itself keeps it quiet until someone has touched
+   * it (the browser's autoplay rule) and says so on the screen.
+   */
+  cue(c: DeviceCue): boolean {
+    const s = this.session;
+    if (!s || !s.info.sound) return false;
+    s.send(BT.CUE, { chime: c.chime, say: c.say, lang: c.lang, vol: Math.min(100, Math.max(0, Math.round(c.volume))) });
+    return true;
   }
 
   close(): void {

@@ -692,6 +692,15 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
               feedback: { type: 'boolean', default: true, description: 'The screen marks where it was touched at once (a ring that fades), before the new frame comes.' },
             },
           },
+          sound: {
+            type: 'object',
+            additionalProperties: false,
+            description: 'Sound on this screen, when it can play it (a browser showing it: a TV, a tablet): the chimes and sentences read aloud that alerts with "sound" and widgets (a waiting room\'s calls) ask for. Never in its quiet hours (alerts.quiet), except a critical alert. USB panels and Wi-Fi screens have no speaker. Missing: off.',
+            properties: {
+              on: { type: 'boolean', default: false },
+              volume: { type: 'integer', minimum: 0, maximum: 100, default: 70 },
+            },
+          },
           alerts: {
             type: 'object',
             additionalProperties: false,

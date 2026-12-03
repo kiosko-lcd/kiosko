@@ -212,3 +212,25 @@ body,
     transform: scale(1.5);
   }
 }
+
+/* "Tap to turn the sound on": a sound is waiting for a touch (the browser's autoplay rule). */
+.sound-hint {
+  position: fixed;
+  left: 50%;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  padding: 14px 22px;
+  border-radius: 999px;
+  border: 1px solid #3a3f5e;
+  background: rgba(22, 24, 36, 0.94);
+  color: #f2f3f8;
+  font: inherit;
+  font-size: clamp(16px, 2.4vmin, 28px);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+
+.sound-hint::before {
+  content: '🔈 ';
+}

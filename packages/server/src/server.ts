@@ -615,6 +615,13 @@ export function startServer(o: ServerOptions) {
       if (!a) return json(res, 404, { error: 'unknown screen', code: 'unknownScreen' });
       return json(res, 200, { ok: true, alert: a });
     }
+    // A browser screen's sound test (cues.ts): `cannot` for a screen with no speaker, `noViewer` with no viewer that plays sound.
+    mm = /^\/api\/screens\/([^/]+)\/test-sound$/.exec(p);
+    if (mm && m === 'POST') {
+      const r = runtime.testSound(decodeURIComponent(mm[1]!));
+      if (r === 'noScreen') return json(res, 404, { error: 'unknown screen', code: 'unknownScreen' });
+      return json(res, 200, { ok: r === 'ok', result: r });
+    }
     mm = /^\/api\/widgets\/([^/]+)\/refresh$/.exec(p);
     if (mm && m === 'POST') {
       runtime.refreshWidget(decodeURIComponent(mm[1]!));

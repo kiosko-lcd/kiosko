@@ -21,7 +21,7 @@ const branch = (union: S, tag: string) => union.oneOf.find((b: S) => (b.properti
 // without listing it here fails `npm run check`; the test below then fails
 // until the schema describes it too.
 const CONFIG_KEYS = { $schema: 1, version: 1, locale: 1, timeFormat: 1, risesIn: 1, theme: 1, themeSchedule: 1, location: 1, workday: 1, sources: 1, plugins: 1, screens: 1, server: 1, homeassistant: 1, networkScreens: 1, push: 1, threads: 1, setup: 1, bootAnimation: 1, sourceProfiles: 1 } satisfies Record<keyof Config, 1>;
-const SCREEN_KEYS = { id: 1, name: 1, enabled: 1, width: 1, height: 1, rotate: 1, device: 1, pages: 1, pinnedPage: 1, interludes: 1, pixelShift: 1, sleepWhenIdle: 1, jpegQuality: 1, maxBytes: 1, maxFps: 1, readingDistance: 1, textScale: 1, diagonalIn: 1, alerts: 1, touch: 1, thread: 1, context: 1, theme: 1, themeSchedule: 1, dither: 1 } satisfies Record<keyof Screen, 1>;
+const SCREEN_KEYS = { id: 1, name: 1, enabled: 1, width: 1, height: 1, rotate: 1, device: 1, pages: 1, pinnedPage: 1, interludes: 1, pixelShift: 1, sleepWhenIdle: 1, jpegQuality: 1, maxBytes: 1, maxFps: 1, readingDistance: 1, textScale: 1, diagonalIn: 1, alerts: 1, touch: 1, sound: 1, thread: 1, context: 1, theme: 1, themeSchedule: 1, dither: 1 } satisfies Record<keyof Screen, 1>;
 const PAGE_KEYS = { id: 1, name: 1, enabled: 1, durationMs: 1, when: 1, grid: 1, gravity: 1, background: 1, tiles: 1, showWhen: 1, inRotation: 1 } satisfies Record<keyof Page, 1>;
 const TILE_KEYS = { id: 1, x: 1, y: 1, w: 1, h: 1, locked: 1, widgets: 1, rotateMs: 1, chrome: 1 } satisfies Record<keyof Tile, 1>;
 const WIDGET_KEYS = { id: 1, type: 1, title: 1, options: 1, intervalMs: 1, when: 1, disabled: 1, zoom: 1, takeOver: 1, hideWhenEmpty: 1, profile: 1 } satisfies Record<keyof WidgetInstance, 1>;
@@ -59,6 +59,7 @@ const FULL: Config = {
       height: 480,
       rotate: 180,
       device: { driver: 'trcc', url: 'http://127.0.0.1:8099', tokenFile: '~/token', deviceKey: 'k1', serial: 'ABC', keepalive: false },
+      sound: { on: true, volume: 40 },
       pages: [
         {
           id: 'p1',
@@ -141,6 +142,15 @@ test('config schema stays in sync with the types and with normalize', () => {
   const sparse = { screens: [{ pages: [{ tiles: [{ widgets: [{ type: 'demo/clock' }] }] }], interludes: [{ type: 'demo/blink' }] }] };
   assert.deepEqual(validateJson(schema, sparse), []);
   assert.deepEqual(validateJson(schema, normalize(sparse)), []);
+});
+
+test('normalize: a screen\'s sound, off at 70 % unless it says', () => {
+  const sound = (raw: unknown) => normalize({ screens: [{ id: 's', sound: raw }] } as never).screens[0]!.sound;
+  assert.equal(sound(undefined), undefined);
+  assert.equal(sound('loud'), undefined);
+  assert.deepEqual(sound({}), { on: false, volume: 70 });
+  assert.deepEqual(sound({ on: true, volume: 133.4 }), { on: true, volume: 100 });
+  assert.deepEqual(sound({ on: 'yes', volume: -3 }), { on: false, volume: 0 });
 });
 
 test('normalize: the network screens\' HTTPS, as written; nothing of it, or an unknown mode, is plain http', () => {

@@ -43,6 +43,8 @@ export interface ViewerInfo {
   patch?: number;
   /** What it sends of what people do on it (INPUT): `["tap"]` from a viewer that can. */
   input?: InputKind[];
+  /** It plays sounds (CUE): the version it said. */
+  sound?: number;
 }
 
 /** A refusal the editor can say: `code` is `browser.<code>` in its dictionaries. */
@@ -295,7 +297,7 @@ export class BrowserHub extends EventEmitter {
         const uid = String(j.uid ?? '');
         nd = Buffer.from(String(j.nonce ?? ''), 'hex');
         if (!VIEWER_UID.test(uid) || nd.length !== NONCE_LEN) return refuse('bad');
-        info = { uid, id: String(j.id ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 32) || 'Browser', w: clampSide(j.w), h: clampSide(j.h), address: link.address, since: this.o.now(), ...(num(j.patch) >= 1 ? { patch: Math.floor(num(j.patch)) } : {}), ...(inputKinds(j.input).length ? { input: inputKinds(j.input) } : {}) };
+        info = { uid, id: String(j.id ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 32) || 'Browser', w: clampSide(j.w), h: clampSide(j.h), address: link.address, since: this.o.now(), ...(num(j.patch) >= 1 ? { patch: Math.floor(num(j.patch)) } : {}), ...(inputKinds(j.input).length ? { input: inputKinds(j.input) } : {}), ...(num(j.sound) >= 1 ? { sound: Math.floor(num(j.sound)) } : {}) };
         nk = randomBytes(NONCE_LEN);
         link.send(plain(BT.HELLO, { proto: BROWSER_PROTO, nonce: nk.toString('hex'), ...(this.viewerTag ? { viewer: this.viewerTag } : {}) }));
         if (j.want === 'pair') {

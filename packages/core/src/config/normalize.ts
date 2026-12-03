@@ -8,7 +8,7 @@ import { RISES_IN } from '@kiosko/sdk/theme';
 import { DEFAULT_WORKDAY } from '@kiosko/sdk/workday';
 import { suggestGrid } from '../layout/grid.ts';
 import { isProfileId, normalizeProfiles } from './profiles.ts';
-import { ALERT_CLOSE_MAX_MS, ALERT_CLOSE_MS, ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, TLS_MODES, TOUCH_MODES, type Config, type NetworkScreens, type NetworkScreensTls, type Screen, type ScreenAlerts, type ScreenTouch, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
+import { ALERT_CLOSE_MAX_MS, ALERT_CLOSE_MS, ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, TLS_MODES, TOUCH_MODES, type Config, type NetworkScreens, type NetworkScreensTls, type Screen, type ScreenAlerts, type ScreenSound, type ScreenTouch, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
 
 /**
  * Fills gaps of a config written by hand or by an older version. Never throws.
@@ -136,6 +136,7 @@ function normalizeScreen(s: Partial<Screen>, i: number): Screen {
     ...(typeof s.diagonalIn === 'number' && s.diagonalIn > 0 ? { diagonalIn: s.diagonalIn } : {}),
     ...normalizeAlerts(s.alerts),
     ...normalizeTouch(s.touch),
+    ...normalizeSound(s.sound),
     // `auto` (or anything else) is the same as leaving it out: as the config's `threads` says.
     ...(s.thread === 'always' || s.thread === 'never' ? { thread: s.thread } : {}),
   };
@@ -240,6 +241,14 @@ export function normalizeTouch(raw: unknown): { touch?: ScreenTouch } {
   if (t.alerts === 'dismiss' || t.alerts === 'none') out.alerts = t.alerts;
   if (typeof t.feedback === 'boolean') out.feedback = t.feedback;
   return Object.keys(out).length ? { touch: out } : {};
+}
+
+/** A screen's sound: on or off and a volume 0-100 (default 70); nothing written, no `sound`. */
+export function normalizeSound(raw: unknown): { sound?: ScreenSound } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const s = raw as Record<string, unknown>;
+  const v = typeof s.volume === 'number' && Number.isFinite(s.volume) ? Math.min(100, Math.max(0, Math.round(s.volume))) : 70;
+  return { sound: { on: s.on === true, volume: v } };
 }
 
 /** The jobs turned on (`plugins.jobs`): only `true` is kept, and only when there is one. */

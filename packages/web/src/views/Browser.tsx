@@ -392,7 +392,50 @@ export function AddBrowserItem({ onPaired }: { onPaired: (screenId: string) => v
 }
 
 /** A browser screen's part of its card: its viewer, following its size, pairing, revoking. */
-export function BrowserSettings({ s, link, setDevice }: { s: Screen; link?: BrowserLink; setDevice: (d: DeviceConfig) => void }) {
+/**
+ * A browser screen's sound (docs/browser-screens.md, "Sound"): on or off, its
+ * volume, and a test. Only what differs from the default (off) is kept.
+ */
+function SoundSettings({ s, link, set }: { s: Screen; link?: BrowserLink; set: (fn: (x: Screen) => void, key?: string) => void }) {
+  const on = s.sound?.on === true;
+  const volume = s.sound?.volume ?? 70;
+  const name = (s.device as BrowserDevice).id || (s.device as BrowserDevice).uid;
+  const put = (next: { on: boolean; volume: number }, key?: string) => set((x) => {
+    if (!next.on && next.volume === 70) delete x.sound;
+    else x.sound = next;
+  }, key);
+  const test = async () => {
+    try {
+      const r = await api.testSound(s.id);
+      if (r.ok) notify(t('browser.soundTestOk', { id: name }), 'ok');
+      else notify(t('browser.soundNoViewer', { id: name }), 'error');
+    } catch (err) {
+      notify(errorText(err), 'error');
+    }
+  };
+  return (
+    <div class="sound-settings">
+      <div class="field field-row">
+        <Toggle checked={on} onChange={(v) => put({ on: v, volume })} />
+        <span>{tr('browser.sound')}</span>
+      </div>
+      <span class="muted small">{tr('browser.soundHelp')}</span>
+      {on && (
+        <div class="field field-row">
+          <label class="muted small" for={`vol-${s.id}`}>{tr('browser.volume')}</label>
+          <input id={`vol-${s.id}`} type="range" min={0} max={100} step={5} value={volume} onChange={(e) => put({ on, volume: Math.round(Number((e.target as HTMLInputElement).value)) }, 'sound-volume')} aria-valuetext={`${volume} %`} />
+          <span class="mono small">{volume} %</span>
+          <button class="btn ghost small" onClick={() => void test()}>
+            <Icon name="volume-2" size={13} /> {tr('browser.soundTest')}
+          </button>
+        </div>
+      )}
+      {on && link?.online && link.sound === false && <p class="small wiz-warn">{tr('browser.soundOld')}</p>}
+    </div>
+  );
+}
+
+export function BrowserSettings({ s, link, setDevice, set }: { s: Screen; link?: BrowserLink; setDevice: (d: DeviceConfig) => void; set?: (fn: (x: Screen) => void, key?: string) => void }) {
   const dev = s.device as BrowserDevice;
   const [pairing, setPairing] = useState(false);
   const paired = !!dev.key;
@@ -424,6 +467,7 @@ export function BrowserSettings({ s, link, setDevice }: { s: Screen; link?: Brow
         <span>{tr('browser.follow')}</span>
       </div>
       <span class="muted small">{tr('browser.followHelp')}</span>
+      {set && <SoundSettings s={s} link={link} set={set} />}
       <div class="row wrap">
         <button class={`btn small ${paired ? 'ghost' : 'primary'}`} onClick={() => setPairing(true)} disabled={pairing}>
           <Icon name="link" size={13} /> {paired ? tr('remote.pairAgain') : tr('remote.pair')}

@@ -24,6 +24,7 @@ import type { Formatters } from './format.ts';
 import type { TapEvent } from './input.ts';
 import type { Localized, PluralForms } from './i18n.ts';
 import type { Field, Infer, ObjectField } from './schema.ts';
+import type { AlertSound, SoundCue } from './sound.ts';
 import type { Theme } from './theme.ts';
 import type { Workday } from './workday.ts';
 
@@ -361,6 +362,13 @@ export interface Alert {
   ttlMs?: number;
   /** Whether "Seen" (or snoozing it) may hide it. Default true; `false` stays while the plugin returns it. */
   dismissible?: boolean;
+  /**
+   * On screens that can play sound (browser screens with their sound on): a
+   * chime when it takes the screen over, or the chime and its title read
+   * aloud (`speak`). Not in the screen's quiet hours, except a critical one.
+   * Kiosko 0.2.25 and later (capability `sound`); older ones ignore it.
+   */
+  sound?: AlertSound;
 }
 
 /** What a source's `alerts` is asked with. */
@@ -503,6 +511,17 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
    * same `id` are one alert. Kiosko 0.2.7 and later.
    */
   alerts?: (ctx: StateContext<Infer<OF>, D>) => Alert[];
+  /**
+   * Sounds for this widget's events, on the screens that show it and can
+   * play sound (browser screens with their sound on; see `SoundCue`): a
+   * chime and, if you give one, a sentence read aloud. A waiting room's new
+   * call. Asked like `alerts` (every instance on any page of an enabled
+   * screen, when its data changes and every few seconds); each `id` is played
+   * once per screen. Return `[]` when there is nothing new. Never put a
+   * person's name in `say`. Not offered to an isolated plugin. Kiosko 0.2.25
+   * and later (capability `sound`); older ones ignore it.
+   */
+  cues?: (ctx: StateContext<Infer<OF>, D>) => SoundCue[];
   /**
    * Has nothing useful to show right now (no reviews, no tasks, no prices
    * because the provider is down). Declare it whenever your widget can have

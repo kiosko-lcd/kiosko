@@ -16,6 +16,8 @@ const TEXTS = {
     awakeVideo: 'Kept awake (video)',
     awakeNone: 'This browser may let the screen sleep: see the guide',
     hint: 'Tap for full screen. Hold for the menu.',
+    soundTap: 'Tap to turn the sound on',
+    sound: 'Turn the sound on',
   },
   es: {
     title: 'Pantalla de Kiosko',
@@ -33,6 +35,8 @@ const TEXTS = {
     awakeVideo: 'Sin apagarse (vídeo)',
     awakeNone: 'Este navegador puede dejar que la pantalla se apague: mira la guía',
     hint: 'Toca para pantalla completa. Mantén pulsado para el menú.',
+    soundTap: 'Toca para activar el sonido',
+    sound: 'Activar el sonido',
   },
   de: {
     title: 'Kiosko-Bildschirm',
@@ -50,6 +54,8 @@ const TEXTS = {
     awakeVideo: 'Bleibt an (Video)',
     awakeNone: 'Dieser Browser lässt den Bildschirm eventuell ausgehen: siehe Anleitung',
     hint: 'Tippen für Vollbild. Gedrückt halten für das Menü.',
+    soundTap: 'Tippen, um den Ton einzuschalten',
+    sound: 'Ton einschalten',
   },
   'zh-Hans': {
     title: 'Kiosko 屏幕',
@@ -67,6 +73,8 @@ const TEXTS = {
     awakeVideo: '保持常亮（视频）',
     awakeNone: '此浏览器可能会让屏幕休眠：请参阅指南',
     hint: '轻触进入全屏，长按打开菜单。',
+    soundTap: '轻触以开启声音',
+    sound: '开启声音',
   },
   'zh-Hant': {
     title: 'Kiosko 螢幕',
@@ -84,6 +92,8 @@ const TEXTS = {
     awakeVideo: '保持常亮（影片）',
     awakeNone: '此瀏覽器可能會讓螢幕休眠：請參閱指南',
     hint: '輕觸進入全螢幕，長按開啟選單。',
+    soundTap: '輕觸以開啟聲音',
+    sound: '開啟聲音',
   },
 } as const;
 

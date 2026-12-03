@@ -302,6 +302,8 @@ export interface Screen {
   alerts?: ScreenAlerts;
   /** What a tap on this screen does, if it has touch (see `ScreenTouch`). Missing: the defaults. */
   touch?: ScreenTouch;
+  /** Sound on this screen, if it can play it (see `ScreenSound`). Missing: off. */
+  sound?: ScreenSound;
   /**
    * Paint this screen in a thread of its own (`always`) or on the main
    * thread (`never`), whatever the config's `threads` says. Missing: as it
@@ -380,6 +382,18 @@ export interface ScreenTouch {
   alerts?: 'dismiss' | 'none';
   /** The screen marks where it was touched, at once (a ring). Default true. */
   feedback?: boolean;
+}
+
+/**
+ * Sound on a screen that can play it (a browser screen: a TV, a tablet; see
+ * the SDK's sound.ts): the chimes and sentences that alerts with `sound` and
+ * widgets' `cues` ask for. Never in the screen's quiet hours (`alerts.quiet`),
+ * except a critical alert. USB panels and Wi-Fi screens have no speaker.
+ */
+export interface ScreenSound {
+  on: boolean;
+  /** 0-100. */
+  volume: number;
 }
 
 export type TouchMode = 'off' | 'navigate' | 'all';
