@@ -153,7 +153,7 @@ waiting room needs: a call chimes, and the TV says "Ticket A 42, room 3".
 - **Never names**: what is read aloud is tickets and destinations; the
   waiting room never says a name, and a plugin must not either.
 - USB panels and Wi-Fi screens (ESP32) have no speaker: they ignore it. A
-  page opened before Kiosko 0.2.25 plays nothing: reload it (the screen's
+  page opened before Kiosko 0.2.26 plays nothing: reload it (the screen's
   card says so).
 
 ## Size and orientation

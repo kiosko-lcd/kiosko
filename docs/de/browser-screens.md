@@ -171,7 +171,7 @@ Fernseher sagt „Nummer A 42, Raum 3“.
 - **Nie Namen**: Vorgelesen werden Nummern und Ziele; das Wartezimmer sagt
   nie einen Namen, und ein Plugin darf es auch nicht.
 - USB-Panels und WLAN-Bildschirme (ESP32) haben keinen Lautsprecher: Sie
-  ignorieren es. Eine Seite, die vor Kiosko 0.2.25 geöffnet wurde, spielt
+  ignorieren es. Eine Seite, die vor Kiosko 0.2.26 geöffnet wurde, spielt
   nichts: neu laden (die Karte des Bildschirms sagt es).
 
 ## Größe und Ausrichtung

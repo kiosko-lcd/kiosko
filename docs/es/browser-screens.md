@@ -166,7 +166,7 @@ dice «Turno A 42, consulta 3».
 - **Nunca nombres**: lo que se lee en voz alta son turnos y destinos; la
   sala de espera nunca dice un nombre, y un plugin tampoco debe.
 - Los paneles USB y las pantallas Wi-Fi (ESP32) no tienen altavoz: lo
-  ignoran. Una página abierta antes de Kiosko 0.2.25 no suena: recárgala (la
+  ignoran. Una página abierta antes de Kiosko 0.2.26 no suena: recárgala (la
   tarjeta de la pantalla lo dice).
 
 ## Tamaño y orientación

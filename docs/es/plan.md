@@ -1640,7 +1640,7 @@ Lo que cambia en el camino:
     dos idiomas; solo códigos (nunca nombres sin activarlo), enmascarables,
     y las llamadas caducan. Llegan por la API de push de Kiosko, MQTT o la
     lista JSON de un sistema de turnos. Lo del núcleo, hecho (2026-12-03,
-    para 0.2.25): push desde otro equipo de la red (en el servidor de
+    para 0.2.26): push desde otro equipo de la red (en el servidor de
     pantallas, con interruptor propio, solo POST/PUT, HTTPS recomendado),
     sonido en las pantallas de navegador (aviso generado en la página y voz
     del navegador; alertas con `sound`, widgets con `cues`, capacidad

@@ -66,7 +66,7 @@ export const CAPABILITY_SINCE = {
   /** `theme.colors.up` and `down`: rises and falls, already swapped where rises are red (the config's `risesIn`). */
   'trend-colors': '0.2.24',
   /** Sound on browser screens: alerts' `sound` and widgets' `cues` (sound.ts), played where a screen's sound is on. */
-  sound: '0.2.25',
+  sound: '0.2.26',
 } as const satisfies Record<string, string>;
 
 export type Capability = keyof typeof CAPABILITY_SINCE;

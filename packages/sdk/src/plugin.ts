@@ -366,7 +366,7 @@ export interface Alert {
    * On screens that can play sound (browser screens with their sound on): a
    * chime when it takes the screen over, or the chime and its title read
    * aloud (`speak`). Not in the screen's quiet hours, except a critical one.
-   * Kiosko 0.2.25 and later (capability `sound`); older ones ignore it.
+   * Kiosko 0.2.26 and later (capability `sound`); older ones ignore it.
    */
   sound?: AlertSound;
 }
@@ -518,7 +518,7 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
    * call. Asked like `alerts` (every instance on any page of an enabled
    * screen, when its data changes and every few seconds); each `id` is played
    * once per screen. Return `[]` when there is nothing new. Never put a
-   * person's name in `say`. Not offered to an isolated plugin. Kiosko 0.2.25
+   * person's name in `say`. Not offered to an isolated plugin. Kiosko 0.2.26
    * and later (capability `sound`); older ones ignore it.
    */
   cues?: (ctx: StateContext<Infer<OF>, D>) => SoundCue[];

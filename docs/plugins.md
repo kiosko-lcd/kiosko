@@ -174,7 +174,7 @@ export default definePlugin({ id: 'crypto', name: 'Crypto', version: '1.0.0', wi
 | `animationGap`, `animationCooldownMs` | `{ minMs, maxMs }` between the `idle` questions; and the least time from the end of an animation to a `data` one. |
 | `animationSync` | `true`: every screen that shows the widget with the same options is asked at the same moments, with the same `ctx.rnd`, and plays the answer from the same instant. Kiosko 0.2.22; older ones ignore it. See *Animations*. |
 | `tap(ctx)`, `viewMs`, `tapActs` | What a tap on the widget does, on a screen with touch: a new view, fresh data, or passed on to the tile. Kiosko 0.2.24; older ones ignore them. See *Taps*. |
-| `cues(ctx)` | Sounds for the widget's screens that play them (a chime, a sentence read aloud): `[]` when there is nothing new. Kiosko 0.2.25; older ones ignore it. See *Sound*. |
+| `cues(ctx)` | Sounds for the widget's screens that play them (a chime, a sentence read aloud): `[]` when there is nothing new. Kiosko 0.2.26; older ones ignore it. See *Sound*. |
 | `demo(ctx)` | `{ data?, sources?, options? }` sample content. Make it look real; it's what people see first. |
 
 ### The render context
@@ -652,7 +652,7 @@ defineSource({
 | `icon` | A Lucide name the panel draws: `triangle-alert`, `octagon-alert`, `info`, `bell`, `bell-ring`, `flame`, `droplet`, `phone`, `phone-incoming`, `activity`, `zap`, `cloud-lightning`, `wind`, `waves`, `thermometer`, `siren`, `shield-alert`, `door-open`, `git-branch`, `circle-x`, `bug`, `mail`; or one or two characters (`震`). Anything else: the level's. |
 | `expiresAt` / `ttlMs` | When it stops on its own: a time, or how long from when Kiosko first sees it. |
 | `dismissible` | Default `true`. `false`: "Seen" and snooze can't hide it; it stays while you return it. |
-| `sound` | `chime` or `speak`: on a screen with sound (browser screens, see *Sound*), a chime when the alert takes it over, and with `speak` its title read aloud too. Not in the screen's quiet hours, except a `critical` one. Kiosko 0.2.25; older ones ignore it. |
+| `sound` | `chime` or `speak`: on a screen with sound (browser screens, see *Sound*), a chime when the alert takes it over, and with `speak` its title read aloud too. Not in the screen's quiet hours, except a `critical` one. Kiosko 0.2.26; older ones ignore it. |
 
 `alerts` is asked for every instance on any page of an enabled screen (not
 only the page shown), whenever its data changes and every few seconds; a
@@ -715,7 +715,7 @@ a short chime, made by the page, and a sentence read aloud by the browser's
 own voice. The user turns it on per screen, with a volume; quiet hours
 silence it. USB panels and Wi-Fi screens have no speaker and ignore it.
 
-Two ways to ask for one (Kiosko 0.2.25 and later, capability `sound`; older
+Two ways to ask for one (Kiosko 0.2.26 and later, capability `sound`; older
 ones ignore both):
 
 - An **alert** with `sound: 'chime'` or `'speak'` (see *Alerts*): it sounds
@@ -775,7 +775,7 @@ instead of guessing from the version number:
 | `animation-sync` | `animationSync`: a widget's animations together on every screen | 0.2.22 |
 | `touch` | `tap`, `viewMs`, `tapActs` and `ctx.view`: a tap on a touch screen reaches the widget under the finger | 0.2.24 |
 | `trend-colors` | `theme.colors.up` and `down` for rises and falls, swapped where rises are red (`risesIn`) | 0.2.24 |
-| `sound` | an alert's `sound` and a widget's `cues`: chimes and sentences on browser screens | 0.2.25 |
+| `sound` | an alert's `sound` and a widget's `cues`: chimes and sentences on browser screens | 0.2.26 |
 
 The audit, isolation and `permissions.env` are not capabilities: they are
 what Kiosko does to a plugin, not something a plugin uses, and a plugin
