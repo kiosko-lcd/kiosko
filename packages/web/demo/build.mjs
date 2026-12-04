@@ -47,7 +47,7 @@ function nodeStubs() {
   return {
     name: 'kiosko-demo-node-stubs',
     setup(b) {
-      b.onResolve({ filter: /^(node:)?[a-z_]+(\/[a-z_]+)?$/ }, (a) => {
+      b.onResolve({ filter: /^(node:)?[a-z0-9_]+(\/[a-z0-9_]+)?$/ }, (a) => {
         const name = a.path.replace(/^node:/, '');
         if (!BUILTINS.has(name) || a.namespace === 'node-stub') return undefined;
         return { path: name, namespace: 'node-stub' };
