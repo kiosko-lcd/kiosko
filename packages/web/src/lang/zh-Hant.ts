@@ -1042,4 +1042,7 @@ export const zhHant: Dictionary = {
   'wiz.bootAnimationHint': '在顯示頁面前，播放約兩秒的 Kiosko 標誌。',
   'wiz.connectBanner': '目前只有在編輯器中看得到的螢幕。連接面板後，Kiosko 就會在上面繪製。',
   'wiz.connectPanel': '連接面板',
+  // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
+  'screens.pillsBack': '前面的螢幕',
+  'screens.pillsMore': '更多螢幕',
 };

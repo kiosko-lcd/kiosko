@@ -242,7 +242,7 @@ export const de: Dictionary = {
   'screens.groupFrames': 'Bilder',
   'screens.groupLive': 'Live-Status',
   'screens.sumFrom': 'Ab {level}',
-  'screens.sumQuiet': 'Ruhe {from}–{to}',
+  'screens.sumQuiet': 'Ruhezeit {from}–{to}',
   'screens.sumSchedule': 'wechselt nach Tageszeit',
   'screens.sumPaired': 'gekoppelt',
   'screens.sumNotPaired': 'nicht gekoppelt',
@@ -252,8 +252,8 @@ export const de: Dictionary = {
   'screens.noPicture': 'Noch kein Bild',
   'screens.disabled': 'Deaktiviert',
   'screens.attention': 'Braucht Aufmerksamkeit',
-  'screens.changePairing': 'Die Verbindung von „{screen}“ ändern? Er vergisst {device} samt Kopplung und eigenen Einstellungen: Danach muss es neu gekoppelt werden.',
-  'screens.changePresence': 'Die Verbindung von „{screen}“ ändern? Er vergisst seinen Bildordner und woran er erkennt, dass sein Panel eingesteckt ist.',
+  'screens.changePairing': 'Die Verbindung von „{screen}“ ändern? Der Bildschirm vergisst {device} samt Kopplung und eigenen Einstellungen: Um ihn wieder zu nutzen, muss er neu gekoppelt werden.',
+  'screens.changePresence': 'Die Verbindung von „{screen}“ ändern? Der Bildschirm vergisst seinen Bildordner und woran er erkennt, dass sein Panel eingesteckt ist.',
   'screens.deleteConfirm.one': '„{name}“ und seine Seite löschen?',
   'screens.deleteConfirm.other': '„{name}“ und seine {n} Seiten löschen?',
   'plugins.title': 'Plugins',
@@ -1042,4 +1042,7 @@ export const de: Dictionary = {
   'wiz.bootAnimationHint': 'Etwa zwei Sekunden das Kiosko-Logo vor den Seiten.',
   'wiz.connectBanner': 'Bisher nur Bildschirme, die im Editor zu sehen sind. Verbinde ein Panel, und Kiosko zeichnet darauf.',
   'wiz.connectPanel': 'Panel verbinden',
+  // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
+  'screens.pillsBack': 'Vorherige Bildschirme',
+  'screens.pillsMore': 'Weitere Bildschirme',
 };

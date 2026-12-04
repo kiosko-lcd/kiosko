@@ -1,9 +1,10 @@
 import { render } from 'preact';
 import { effect } from '@preact/signals';
 import { Editor } from './editor/Editor.tsx';
+import { ScreenPills } from './editor/ScreenPills.tsx';
 import { Icon } from './icons.tsx';
 import { UI_LANGUAGES, docsUrl, t, tr, uiLanguage } from './i18n.ts';
-import { alerts, app, boot, config, go, online, pageId, saveError, saving, screen, screenId, selectedTile, status, toast, view, type View } from './store.ts';
+import { alerts, app, boot, config, go, online, saveError, saving, toast, view, type View } from './store.ts';
 import { Screens } from './views/Screens.tsx';
 import { LanguageMenu, Logs, Plugins, Settings } from './views/Others.tsx';
 import { Play } from './views/Play.tsx';
@@ -59,26 +60,7 @@ function TopBar() {
         <Logo />
         <span>Kiosko</span>
       </div>
-      {view.value === 'editor' && screens.length > 0 && (
-        <nav class="screen-tabs" aria-label={tr('screens.title')}>
-          {screens.map((s) => {
-            const st = status.value?.screens.find((x) => x.id === s.id);
-            return (
-              <button class={`screen-tab ${screen.value?.id === s.id ? 'on' : ''}`} onClick={() => {
-                screenId.value = s.id;
-                pageId.value = s.pages[0]?.id ?? null;
-                selectedTile.value = null;
-              }}>
-                <span class={`dot ${!s.enabled || st?.paused ? 'off' : st?.device.ok ? 'ok' : 'bad'}`} title={st?.paused ? tr('screens.paused') : undefined} />
-                {s.name}
-                <small>
-                  {s.width}×{s.height}
-                </small>
-              </button>
-            );
-          })}
-        </nav>
-      )}
+      {view.value === 'editor' && screens.length > 0 && <ScreenPills />}
       <div class="tb-spacer" />
       {!KIOSKO_DEMO && app.value?.demo && <span class="demo-pill" title="kiosko start --demo">DEMO</span>}
       {app.value?.sandbox && <span class="demo-pill sandbox-pill" title={`kiosko start --sandbox: ${app.value.sandbox.dir}`}>SANDBOX</span>}
