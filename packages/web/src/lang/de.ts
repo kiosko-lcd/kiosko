@@ -226,6 +226,8 @@ export const de: Dictionary = {
   'screens.frames.one': '{n} Bild gesendet',
   'screens.frames.other': '{n} Bilder gesendet',
   'screens.export': 'Layout exportieren',
+  'common.unit': 'Einheit',
+  'common.moreHelp': 'Mehr Hilfe',
   'plugins.title': 'Plugins',
   'plugins.subtitle': 'Alles auf dem Panel stammt aus einem Plugin. Die integrierten werden mit Kiosko ausgeliefert.',
   'plugins.install': 'Von npm installieren',

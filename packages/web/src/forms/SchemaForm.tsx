@@ -7,7 +7,7 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { api, type JsonSchema } from '../api.ts';
 import { Icon } from '../icons.tsx';
-import { loc, t, tr } from '../i18n.ts';
+import { aside, loc, t, tr } from '../i18n.ts';
 
 type Value = unknown;
 
@@ -206,9 +206,13 @@ function Control({ id, name, schema, value, onChange }: { id: string; name: stri
   }
 }
 
-export function Toggle({ id, checked, onChange }: { id?: string; checked: boolean; onChange: (v: boolean) => void }) {
+/**
+ * An on/off switch. Its name comes from a `<label for={id}>` next to it, from `labelledby` (the id
+ * of the text that says what it does) or, with no text in sight, from `label`.
+ */
+export function Toggle({ id, checked, onChange, label, labelledby }: { id?: string; checked: boolean; onChange: (v: boolean) => void; label?: string; labelledby?: string }) {
   return (
-    <button type="button" id={id} role="switch" aria-checked={checked} class={`switch ${checked ? 'on' : ''}`} onClick={() => onChange(!checked)}>
+    <button type="button" id={id} role="switch" aria-checked={checked} aria-label={label} aria-labelledby={labelledby} class={`switch ${checked ? 'on' : ''}`} onClick={() => onChange(!checked)}>
       <span class="knob" />
     </button>
   );
@@ -246,17 +250,18 @@ const UNITS = [
   { u: 'h', ms: 3_600_000, label: 'common.hours' },
 ] as const;
 
-export function DurationInput({ id, value, min, onChange }: { id?: string; value: number; min?: number; onChange: (v: number) => void }) {
+/** A duration as a number and its unit. `label`: what it is, when no `<label for={id}>` says it (the unit's list is named after it too). */
+export function DurationInput({ id, value, min, onChange, label }: { id?: string; value: number; min?: number; onChange: (v: number) => void; label?: string }) {
   const best = [...UNITS].reverse().find((x) => value >= x.ms && value % x.ms === 0) ?? (value >= 60_000 ? UNITS[1]! : UNITS[0]!);
   const [unit, setUnit] = useState<string>(best.u);
   const u = UNITS.find((x) => x.u === unit)!;
   return (
     <div class="duration">
-      <input id={id} class="input" type="number" min={0} step="any" value={+(value / u.ms).toFixed(3)} onInput={(e) => {
+      <input id={id} class="input" type="number" min={0} step="any" value={+(value / u.ms).toFixed(3)} aria-label={label} onInput={(e) => {
         const n = Number((e.target as HTMLInputElement).value);
         if (Number.isFinite(n)) onChange(Math.max(min ?? 0, Math.round(n * u.ms)));
       }} />
-      <select class="input" value={unit} onChange={(e) => setUnit((e.target as HTMLSelectElement).value)}>
+      <select class="input" value={unit} aria-label={label ? aside(label, tr('common.unit')) : tr('common.unit')} onChange={(e) => setUnit((e.target as HTMLSelectElement).value)}>
         {UNITS.map((x) => (
           <option value={x.u}>{tr(x.label)}</option>
         ))}

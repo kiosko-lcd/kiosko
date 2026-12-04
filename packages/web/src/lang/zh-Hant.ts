@@ -226,6 +226,8 @@ export const zhHant: Dictionary = {
   'screens.frames.one': '已送出 {n} 個影格',
   'screens.frames.other': '已送出 {n} 個影格',
   'screens.export': '匯出版面',
+  'common.unit': '單位',
+  'common.moreHelp': '更多說明',
   'plugins.title': '外掛',
   'plugins.subtitle': '面板上的一切都來自外掛。內建外掛隨 Kiosko 一起提供。',
   'plugins.install': '從 npm 安裝',

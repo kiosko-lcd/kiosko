@@ -226,6 +226,8 @@ export const zhHans: Dictionary = {
   'screens.frames.one': '已发送 {n} 帧',
   'screens.frames.other': '已发送 {n} 帧',
   'screens.export': '导出布局',
+  'common.unit': '单位',
+  'common.moreHelp': '更多说明',
   'plugins.title': '插件',
   'plugins.subtitle': '副屏上的所有内容都来自插件。内置插件随 Kiosko 一起提供。',
   'plugins.install': '从 npm 安装',

@@ -224,6 +224,8 @@ export const en = {
   'screens.frames.one': '{n} frame sent',
   'screens.frames.other': '{n} frames sent',
   'screens.export': 'Export layout',
+  'common.unit': 'unit',
+  'common.moreHelp': 'More help',
   'plugins.title': 'Plugins',
   'plugins.subtitle': 'Everything on the panel comes from a plugin. Built-in ones ship with Kiosko.',
   'plugins.install': 'Install from npm',
