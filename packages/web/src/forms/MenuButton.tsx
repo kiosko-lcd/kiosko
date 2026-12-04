@@ -12,7 +12,13 @@ export interface MenuItem {
   icon?: string;
 }
 
-export function MenuButton({ label, icon = 'plus', items, onPick }: { label: string; icon?: string; items: MenuItem[]; onPick: (id: string) => void }) {
+/**
+ * - `iconOnly`: the button is its icon (an `icon-btn`), its label its name and tooltip.
+ * - `up`: the menu opens upwards (a button at the bottom of the window).
+ * - `heading`: a title over the items (what they are; the menu is still named by `label`).
+ * - `class`: more classes for the box that holds both.
+ */
+export function MenuButton({ label, icon = 'plus', items, onPick, iconOnly, up, heading, class: cls }: { label: string; icon?: string; items: MenuItem[]; onPick: (id: string) => void; iconOnly?: boolean; up?: boolean; heading?: string; class?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -44,17 +50,22 @@ export function MenuButton({ label, icon = 'plus', items, onPick }: { label: str
     } else if (e.key === 'Tab') close(false);
   };
   return (
-    <div ref={box} class="menu-button">
-      <button ref={button} type="button" class="btn ghost small" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)} onKeyDown={(e) => {
+    <div ref={box} class={`menu-button${cls ? ` ${cls}` : ''}`}>
+      <button ref={button} type="button" class={iconOnly ? 'icon-btn' : 'btn ghost small'} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined} onClick={() => setOpen(!open)} onKeyDown={(e) => {
         if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) {
           e.preventDefault();
           setOpen(true);
         }
       }}>
-        <Icon name={icon} size={14} /> {label}
+        {iconOnly ? <Icon name={icon} size={15} /> : <><Icon name={icon} size={14} /> {label}</>}
       </button>
       {open && (
-        <div id={id} class="popover" role="menu" aria-label={label} onKeyDown={keys}>
+        <div id={id} class={`popover${up ? ' up' : ''}`} role="menu" aria-label={label} onKeyDown={keys}>
+          {heading && (
+            <div class="popover-title" aria-hidden="true">
+              {heading}
+            </div>
+          )}
           {items.map((it) => (
             <button type="button" role="menuitem" tabIndex={-1} class="menu-item" onClick={() => {
               onPick(it.id);

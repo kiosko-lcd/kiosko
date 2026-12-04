@@ -482,6 +482,10 @@ span.day { display: inline-grid; place-items: center; cursor: default; flex: non
 .page-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .page-card-meta { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; font-size: 12.5px; font-weight: 650; }
 .page-card-meta .page-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The page's name is the button that shows it (editor/Editor.tsx): it looks like the name it was, and its focus rings the card. */
+.page-pick { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.page-pick:focus-visible { outline: none; }
+.page-card:has(.page-pick:focus-visible) { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .pages-bar > .tb-label { align-self: center; }
 .lib-item { flex: none; }
 .demo-pill { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; padding: 3px 9px; border-radius: 999px; background: var(--grad); color: #fff; }
@@ -510,6 +514,9 @@ span.day { display: inline-grid; place-items: center; cursor: default; flex: non
 
 .add-page { position: relative; flex: none; }
 .popover.up { top: auto; bottom: calc(100% + 8px); left: 0; right: auto; min-width: 240px; }
+/* "New page" is a menu button (forms/MenuButton.tsx) that looks as it did: an icon, its menu upwards. */
+.menu-button.add-page { margin-top: 0; }
+.menu-button .popover.up { min-width: 240px; }
 
 .live-thumb { position: relative; margin: 12px 0 4px; border-radius: 10px; overflow: hidden; background: #000; box-shadow: 0 0 0 6px #15181d, 0 0 0 7px var(--line-2); }
 .live-thumb img { width: 100%; height: 100%; display: block; object-fit: contain; }
