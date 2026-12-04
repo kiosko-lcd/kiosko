@@ -649,6 +649,23 @@ html:lang(zh) :is(.lib-hint, .field-help) { font-size: 12.5px; line-height: 1.5;
 .tabs button.tab:focus-visible { outline-offset: -3px; border-radius: 6px 6px 0 0; }
 .tab-count.warn { background: color-mix(in srgb, var(--warn) 20%, transparent); border-color: transparent; color: var(--warn); font-weight: 800; }
 
+/* ---------- Tabs (forms/Tabs.tsx): the strip with controls beside it, and its two other looks ---------- */
+/* A strip with something after it that is not a tab (a source's "+ Profile"): the line runs under both. */
+.tabs-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.tabs-row > .tabs, .tabs-row > .tabs.compact { border-bottom: 0; margin: 0; }
+.tabs-row.compact { margin: 4px 0 12px; }
+/* Compact: tabs inside a form (a source's profiles), smaller and wrapping. */
+.tabs.compact { flex-wrap: wrap; gap: 4px; margin: 4px 0 12px; }
+.tabs.compact .tab { padding: 6px 10px; border-radius: 8px 8px 0 0; }
+.tabs.compact .tab:hover { background: var(--bg-2); }
+.tab-add { display: inline-flex; gap: 6px; align-items: center; border: 0; background: none; color: var(--accent); font: inherit; padding: 6px 10px; cursor: pointer; border-radius: 8px 8px 0 0; }
+.tab-add:hover { background: var(--bg-2); }
+/* Pills: the setup's panels, one rounded button each. */
+.tabs.pills { flex-wrap: wrap; gap: 6px; border-bottom: 0; margin-bottom: 12px; }
+.tabs.pills .tab { padding: 7px 14px; margin: 0; border: 1px solid var(--line-2); border-radius: 999px; font-weight: 650; }
+.tabs.pills .tab.on { background: var(--elev); color: var(--text); border-color: var(--accent); }
+.tabs.pills .tab:focus-visible { outline-offset: 2px; border-radius: 999px; }
+
 /* Help folded to a line; "?" unfolds it. */
 .help { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 6px; }
 .help-text { flex: 1; min-width: 0; }
