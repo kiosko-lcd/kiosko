@@ -12,6 +12,26 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.28: Ajustes en pestañas, pantallas en orden
+
+- **Ajustes va en seis pestañas**, como Pantallas: **Paneles**,
+  **Ubicación y jornada**, **Fuentes de datos**, **Integraciones**,
+  **General** y **Avanzado**. Fuentes de datos tiene un filtro y su pestaña
+  enseña «!» cuando falla una fuente. A 1440×900 la página eran unos
+  6.100 px de scroll; ahora cada sección cabe en la ventana, salvo Fuentes
+  de datos.
+- **Las pantallas se pueden ordenar** (arrastrando la fila, con Alt+↑ /
+  Alt+↓ o desde el menú **Más**) **y duplicar**: la copia queda virtual
+  hasta que eliges su conexión. La vista Pantallas tiene **deshacer y
+  rehacer** (Ctrl/⌘+Z).
+- **Un cambio hecho justo antes de encender o apagar un plugin o un trabajo
+  ya no se pierde.** Se perdía, y el editor decía que la configuración había
+  cambiado en otra pestaña.
+- **Una instalación nueva trae los plugins incluidos al día.** `npm install
+  -g kiosko` instalaba agents, calendar, homeassistant y otros cinco una o
+  dos versiones por detrás. Si instalaste antes, actualízalos desde
+  **Plugins → Actualizaciones**.
+
 ## 0.2.27: la página Pantallas, una pantalla cada vez
 
 - **Pantallas enseña una pantalla cada vez**: a la izquierda, la lista de

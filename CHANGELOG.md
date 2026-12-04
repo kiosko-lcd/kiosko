@@ -15,6 +15,91 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.28] - 2026-12-04
+
+### Added
+
+- **Put your screens in order.** Drag a screen by the grip at the left of
+  its row (with a mouse, a finger or a pen), press Alt+↑ / Alt+↓ on its row,
+  or use **Move up** / **Move down** in the screen's new **More** menu. It is
+  the order of the editor's screen pills, Home Assistant's list and the Play
+  page, and the editor opens on the first screen (#153).
+- **Duplicate a screen**, from the **More** menu. The copy has the same
+  pages, look and settings, with new ids, and opens right after its
+  original with its name ready to type. It stays virtual until you choose
+  its connection, so it never fights its original over a panel or a
+  pairing (#153).
+- **Undo and redo in the Screens view**: two buttons in the top bar, and
+  Ctrl/⌘+Z, Ctrl/⌘+⇧+Z or Ctrl+Y outside text fields (in a text field the
+  keys stay the browser's). Each step is read out (#153).
+
+### Changed
+
+- **Settings in six tabs**: **Panels**, **Location and hours**, **Data
+  sources**, **Integrations**, **General** and **Advanced**, each with its
+  address (`#/settings/<section>`); `#/settings` opens the one you were on
+  last. **Data sources** has a filter, and its tab shows "!" when a source
+  fails (so does **Integrations** when Home Assistant fails). Help folds to
+  one line, and the browser's Find still looks in every section. At
+  1440×900 the page was about 6,100 px tall; every section but Data sources
+  now fits the window (#152).
+- **A source's profiles and the setup's panels are tabs** that the arrow
+  keys move through, and only the chosen one is built. The Plugins page's
+  **Installed**, **Store** and **Updates** are links, as they behave (#150).
+- **No more controls that act as soon as they change**: **Add a day…** in
+  work hours is a menu button, holidays have an **Add** button (Enter adds
+  too), and a new profile is made with a **+** button next to the profile
+  picker (#150).
+- **The keyboard in the setup and the Editor**: the setup's choices
+  (language, orientation, starting pages, theme) and the browsers waiting to
+  be paired are radio groups, one Tab stop each, that the arrow keys move
+  through. The Editor's page cards are buttons (Enter or Space shows the
+  page), and **New page** is a menu (#155).
+- **The Editor's screen pills say there are more**: where the strip goes
+  on, its end fades and an arrow scrolls to it; a mouse wheel scrolls it
+  sideways, and the chosen pill always comes into sight (#149).
+- **Screens on a phone**: entering a screen leaves its tabs in sight; the
+  live picture is at most 120 px tall and the summary takes one line per
+  fact (#149).
+- **A new `npm install -g kiosko`, or the Windows installer, takes each
+  bundled plugin's current release.** They were all given `^0.2.0`, which
+  never takes a 0.3.x, so agents, usage, calendar, news, gitlab, github,
+  llm and homeassistant were installed one or two minor versions behind.
+  Installs made before keep theirs until updated from **Plugins** (#151).
+
+### Fixed
+
+- **An edit made just before switching a plugin or a job was lost**, and
+  the editor then said "The configuration changed in another tab". Saves
+  now go one after another, each with the revision of the one before, and a
+  change made on the server's side waits for the edit (#148).
+- **Contrast**: the faintest text is 4.7:1 or more on every background of
+  both themes, and a switch that is off stands out from its card (3:1 or
+  more) (#149).
+- **German**: the question about changing a paired screen's connection,
+  and "Ruhezeit" in the alerts summary (#149).
+- **Changing a plugin's device to another kind lost what was set for it**
+  without a word, even from the arrow keys on a closed list (Chrome on
+  Windows). Now it asks first and names what it forgets, and "No" puts the
+  list back; a device with only its defaults changes without asking (#155).
+- **Add screen and the Editor's keys close with Esc**, or a click
+  elsewhere, and give the focus back to their button. A click on the stage
+  closes an open menu, and the arrows or Esc in a menu no longer move or let
+  go of the selected tile (#155).
+- **The store's safety check read plugins' documentation**: it flagged
+  agents 0.3.1 for a script in its `docs/` that you copy into OpenCode and
+  Kiosko never runs. The store and `kiosko plugins audit` now both leave
+  `docs/` and `examples/` out, unless the plugin's own code loads from them
+  (#154).
+- **The plugin guide and What's new said background jobs are turned on in
+  Settings → Plugins**; they are on the plugin's card, in **Plugins**
+  (#154).
+
+### Plugins
+
+- **agents 0.3.2** declares the six environment variables it reads to find
+  an agent's folder when it was moved from its default.
+
 ## [0.2.27] - 2026-12-04
 
 ### Changed
@@ -782,6 +867,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.28]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.27...v0.2.28
 [0.2.27]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.26...v0.2.27
 [0.2.26]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.25...v0.2.26
 [0.2.25]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.24...v0.2.25
