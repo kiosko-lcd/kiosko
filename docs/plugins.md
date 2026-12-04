@@ -1138,7 +1138,23 @@ the main thread relays. Not offered while isolated: widget `animation`s
 Its process is started again when it stops on its own (after 1 s, then 2, 4…
 up to a minute between tries), and stopped when the plugin is removed,
 reloaded or switched to Kiosko's process, or when Kiosko ends, however it
-ends: it ends with its IPC channel. Its memory is capped (V8's heap at
+ends: it ends with its IPC channel.
+
+**It sleeps when nothing uses it**: no request waiting for an answer, no
+`watch` set up, and no request for two minutes (no widget of it on a page a
+panel can show, none of its sources running, its jobs between runs). Its
+process is stopped then, so it holds no memory, and the Plugins page says
+*asleep*; Kiosko keeps its description. The next request starts it again
+and waits for it (about 0.6 s): a `fetch`, a source's `read` or `watch`, a
+job's run, a hook Kiosko asks of a widget or source in use, a screen's
+thread painting one of its widgets. A widget on a panel keeps it up: its
+hooks are asked every few seconds. A new language or place, or new paths
+in its options, don't wake it: it starts with them. Its module-level state
+goes with the process, as after a crash: keep what must last in `dataDir`
+or `cacheDir`. Waking is not a crash: it starts at once, not after a
+wait, and is not counted among its restarts.
+
+Its memory is capped (V8's heap at
 three quarters of the cap, the whole process checked every 2 s): at 256 MB
 when it declares nothing, else at 256 MB plus twice the memory it declares
 (`resources.memoryMb`, read from its kiosko-manifest.json before its code

@@ -119,7 +119,8 @@ export interface PluginAudit {
 
 /** An isolated plugin's process (core's isolation/host.ts `IsolationStatus`). */
 export interface PluginIsolation {
-  state: 'starting' | 'running' | 'restarting' | 'failed' | 'closed';
+  /** `asleep`: nothing used it for a while; its process is stopped until something needs it (missing from older servers). */
+  state: 'starting' | 'running' | 'asleep' | 'restarting' | 'failed' | 'closed';
   pid: number | null;
   rss: number;
   heap: number;

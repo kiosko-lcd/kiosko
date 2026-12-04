@@ -5,6 +5,11 @@
  * - It is started again when it stops on its own (a crash, the memory cap),
  *   after 1 s, then 2, 4… up to a minute between tries; a minute running
  *   well starts the count again. Its watches are set up again.
+ * - It sleeps when nothing uses it (`IDLE_SLEEP_MS`): no request waiting,
+ *   no watch, none for that long. Its process is stopped and its
+ *   description kept; the next request (a fetch, a hook's question, a job,
+ *   a screen's thread) starts it again and waits for it. Not a crash: no
+ *   wait, no count.
  * - Its memory is capped: V8's heap by `--max-old-space-size`, and the whole
  *   process by its resident size, checked every 2 s (it is stopped, and
  *   started again, when it goes over).
@@ -21,6 +26,16 @@ import type { MessagePort } from 'node:worker_threads';
 import type { Permissions } from '@kiosko/sdk';
 import { permissionArgs, type IsolationDirs, type IsolationGrant, type IsolationSupport } from './support.ts';
 import type { Caller, Calls, ContextConfig, FromProcess, Op, PluginDescriptor, ToProcess } from './protocol.ts';
+
+/**
+ * How long an isolated plugin's process may go unused (no request waiting,
+ * no watch set up, no request) before it is stopped, asleep, until the next
+ * request: a plugin nothing on the panels uses, whose job runs once an hour,
+ * holds no memory meanwhile. A widget on a panel asks its process every few
+ * seconds (stub.ts `ANSWER_TTL_MS`), so it stays up; starting one costs
+ * about 0.6 s.
+ */
+export const IDLE_SLEEP_MS = 2 * 60_000;
 
 /** The default entry of a plugin's process: core's own (compiled or not). */
 export function defaultProcessEntry(): URL {
@@ -53,9 +68,12 @@ export interface HostOptions {
   onRestart?: () => void;
   /** First wait before starting it again, in ms (tests shorten it). Default 1000. */
   backoffMs?: number;
+  /** How long unused before its process sleeps, in ms (tests shorten it); 0: never. Default `IDLE_SLEEP_MS`. */
+  idleMs?: number;
 }
 
-export type IsolationState = 'starting' | 'running' | 'restarting' | 'failed' | 'closed';
+/** `asleep`: nothing used it for a while (`IDLE_SLEEP_MS`); its process is stopped until the next request starts it again. */
+export type IsolationState = 'starting' | 'running' | 'asleep' | 'restarting' | 'failed' | 'closed';
 
 export interface IsolationStatus {
   state: IsolationState;
@@ -151,12 +169,20 @@ export class IsolatedPlugin implements Caller {
   private permissions: Permissions | undefined;
   descriptor: PluginDescriptor | null = null;
   private ports = new Set<MessagePort>();
+  /** How long unused before it sleeps (0: never), when it was last used, and the timer that looks. */
+  private readonly idleMs: number;
+  private lastUse = 0;
+  private idleTimer: NodeJS.Timeout | null = null;
+  /** Woken from its sleep, not ready yet: requests wait for it (instead of being refused, as while it starts again). */
+  private waking = false;
+  private wakers: { resolve: () => void; reject: (e: Error) => void }[] = [];
 
   constructor(o: HostOptions) {
     this.o = o;
     this.id = o.id;
     this.permissions = o.permissions;
     this.st.capMb = o.memoryMb ?? DEFAULT_MEMORY_MB;
+    this.idleMs = Math.max(0, o.idleMs ?? IDLE_SLEEP_MS);
   }
 
   /**
@@ -240,6 +266,9 @@ export class IsolatedPlugin implements Caller {
           case 'ready':
             this.descriptor = m.descriptor;
             this.st.state = 'running';
+            this.lastUse = Date.now();
+            this.armIdle();
+            this.woken();
             if (!settled) {
               settled = true;
               resolve(m.descriptor);
@@ -259,6 +288,7 @@ export class IsolatedPlugin implements Caller {
             const p = this.pending.get(m.id);
             if (!p) return;
             this.pending.delete(m.id);
+            this.lastUse = Date.now();
             if (p.timer) clearTimeout(p.timer);
             if (m.ok) p.resolve(m.value);
             else p.reject(Object.assign(new Error(m.error), m.code ? { code: m.code } : {}));
@@ -294,6 +324,8 @@ export class IsolatedPlugin implements Caller {
         if (this.st.state === 'closed') return;
         this.st.lastError = this.st.lastError ?? why;
         this.log(why);
+        // Woken, and it stopped before it was ready: those waiting are told; it is started again as after a crash.
+        this.woken(new Error(this.st.lastError));
         this.restartLater();
       });
       child.on('error', (err) => this.log(`its process: ${err.message}`));
@@ -326,6 +358,8 @@ export class IsolatedPlugin implements Caller {
   }
 
   call<K extends Op>(op: K, args: Calls[K]['args'], o: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<Calls[K]['result']> {
+    // A new language or place, a watch let go: not a use (they keep nothing going).
+    if (op !== 'config' && op !== 'unwatch') this.lastUse = Date.now();
     const child = this.child;
     const down = !child || !child.connected || this.st.state !== 'running';
     // Watches are kept here whatever the state of its process, so that each process, once ready, sets them all
@@ -338,6 +372,14 @@ export class IsolatedPlugin implements Caller {
       const a = args as Calls['watchSources']['args'];
       const w = this.watches.get(a.watch);
       if (w) this.watches.set(a.watch, { ...w, sources: a.sources });
+    }
+    if (this.st.state === 'asleep' || this.waking) {
+      // Kept for when it is up: a watch is set up then (see 'ready'), its process starts with the config it has now (`setConfig`).
+      if (op === 'watch' || op === 'unwatch' || op === 'watchSources' || op === 'config') {
+        if (op === 'watch') void this.wake().catch(() => undefined);
+        return Promise.resolve(true as Calls[K]['result']);
+      }
+      return this.afterWake(o, (left) => this.call(op, args, { ...o, timeoutMs: left }));
     }
     if (down) {
       // A watch kept for when it is ready, or one stopped with the process it was in: nothing more to do.
@@ -364,6 +406,84 @@ export class IsolatedPlugin implements Caller {
         }, { once: true });
       }
       child.send({ t: 'call', id, op, args } satisfies ToProcess);
+    });
+  }
+
+  /** Looks, `delay` from now, whether its process can sleep (see `checkIdle`). */
+  private armIdle(delay = this.idleMs): void {
+    if (!this.idleMs || this.idleTimer || this.st.state === 'closed') return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      this.checkIdle();
+    }, Math.max(0, delay));
+    this.idleTimer.unref?.();
+  }
+
+  /** Asleep when nothing uses it: no request waiting for an answer, no watch set up, none for `idleMs`. */
+  private checkIdle(): void {
+    // Starting, started again, asleep, closed: 'ready' looks again.
+    if (this.st.state !== 'running' || !this.child) return;
+    if (this.pending.size || this.watches.size) return this.armIdle();
+    const left = this.lastUse + this.idleMs - Date.now();
+    if (left > 0) return this.armIdle(left);
+    this.sleep();
+  }
+
+  /** Stops its process, keeping its description and its watches' list (none): the next request wakes it. */
+  private sleep(): void {
+    const c = this.child;
+    if (!c) return;
+    // Gone from here first: its exit is not a crash (see 'exit').
+    this.child = null;
+    this.st = { ...this.st, state: 'asleep', pid: null, rss: 0, heap: 0, since: null };
+    this.log(`asleep: unused for ${Math.round(this.idleMs / 1000)} s; started again when something needs it`);
+    stopProcess(c);
+  }
+
+  /** Starts its process again after it slept; resolves once it is ready (or rejects when it can't start). */
+  private wake(): Promise<void> {
+    const ready = new Promise<void>((resolve, reject) => this.wakers.push({ resolve, reject }));
+    if (this.st.state === 'asleep') {
+      this.waking = true;
+      this.log('woken: something needs it');
+      // Its failure to start is said where its process ends ('exit'): those waiting are told there.
+      this.spawn().catch(() => undefined);
+    }
+    return ready;
+  }
+
+  /** Those waiting for it to wake: it is ready, or it couldn't start (`err`). */
+  private woken(err?: Error): void {
+    this.waking = false;
+    for (const w of this.wakers.splice(0)) {
+      if (err) w.reject(err);
+      else w.resolve();
+    }
+  }
+
+  /** `then` once it is awake, within the request's own time and abort; `left`: the time still left for it. */
+  private afterWake<T>(o: { signal?: AbortSignal; timeoutMs?: number }, then: (left: number) => Promise<T>): Promise<T> {
+    const timeoutMs = o.timeoutMs ?? 30_000;
+    const t0 = Date.now();
+    return new Promise<T>((resolve, reject) => {
+      const reason = () => (o.signal?.reason instanceof Error ? o.signal.reason : new Error('aborted'));
+      if (o.signal?.aborted) return reject(reason());
+      let done = false;
+      const finish = (fn: () => void) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        o.signal?.removeEventListener('abort', onAbort);
+        fn();
+      };
+      const onAbort = () => finish(() => reject(reason()));
+      const timer = setTimeout(() => finish(() => reject(new Error(`${this.id}: not started again in ${Math.round(timeoutMs / 1000)} s`))), timeoutMs);
+      timer.unref?.();
+      o.signal?.addEventListener('abort', onAbort, { once: true });
+      this.wake().then(
+        () => finish(() => then(Math.max(1000, timeoutMs - (Date.now() - t0))).then(resolve, reject)),
+        (err: Error) => finish(() => reject(err)),
+      );
     });
   }
 
@@ -441,6 +561,9 @@ export class IsolatedPlugin implements Caller {
     for (const fn of this.closers.splice(0)) fn();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    this.woken(new Error(`${this.id} was unloaded`));
     for (const [, p] of this.pending) {
       if (p.timer) clearTimeout(p.timer);
       p.reject(new Error(`${this.id} was unloaded`));
@@ -450,12 +573,15 @@ export class IsolatedPlugin implements Caller {
     this.ports.clear();
     const c = this.child;
     this.child = null;
-    if (c && c.exitCode === null) {
-      // Asked first; killed if it doesn't go.
-      if (c.connected) c.disconnect();
-      const t = setTimeout(() => c.exitCode === null && c.kill('SIGKILL'), 1000);
-      t.unref?.();
-      c.once('exit', () => clearTimeout(t));
-    }
+    if (c) stopProcess(c);
   }
+}
+
+/** Stops a plugin's process: asked first (its IPC channel closed, it ends with it), killed if it doesn't go. */
+function stopProcess(c: ChildProcess): void {
+  if (c.exitCode !== null || c.signalCode !== null) return;
+  if (c.connected) c.disconnect();
+  const t = setTimeout(() => c.exitCode === null && c.signalCode === null && c.kill('SIGKILL'), 1000);
+  t.unref?.();
+  c.once('exit', () => clearTimeout(t));
 }

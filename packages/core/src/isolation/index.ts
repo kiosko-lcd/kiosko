@@ -6,7 +6,7 @@
  * default where this Node can do it (support.ts).
  *
  *   support.ts  what this Node can fence, and the flags
- *   host.ts     the process, seen from Kiosko: start, requests, restarts, memory cap
+ *   host.ts     the process, seen from Kiosko: start, requests, restarts, memory cap, sleep
  *   child.ts    the process itself: the plugin, its data, its painting
  *   stub.ts     the plugin's stand-in, registered and driven like any plugin
  */
@@ -25,7 +25,7 @@ import { stubPlugin } from './stub.ts';
 import { dependencyDirs, isolationSupport, kioskoCodeDirs, type IsolationSupport } from './support.ts';
 
 export * from './support.ts';
-export { DEFAULT_MEMORY_MB, IsolatedPlugin, defaultProcessEntry, environmentFor, type HostOptions, type IsolationState, type IsolationStatus } from './host.ts';
+export { DEFAULT_MEMORY_MB, IDLE_SLEEP_MS, IsolatedPlugin, defaultProcessEntry, environmentFor, type HostOptions, type IsolationState, type IsolationStatus } from './host.ts';
 export { stubPlugin, portCaller, tagIsolated, isolatedRef } from './stub.ts';
 export { runPluginProcess } from './child.ts';
 export type { PluginDescriptor, Caller } from './protocol.ts';
@@ -119,6 +119,8 @@ export interface IsolatorOptions {
   /** Where its data and cache go (default: Kiosko's folders for it). */
   dirsOf?: (id: string) => { data: string; cache: string | null };
   backoffMs?: number;
+  /** How long unused before a plugin's process sleeps, in ms (tests); 0: never. Default `IDLE_SLEEP_MS`. */
+  idleMs?: number;
 }
 
 /**
@@ -186,6 +188,7 @@ export function createIsolator(o: IsolatorOptions): Isolator & { readonly suppor
         ...(o.env ? { env: o.env } : {}),
         ...(o.home ? { home: o.home } : {}),
         ...(o.backoffMs ? { backoffMs: o.backoffMs } : {}),
+        ...(o.idleMs !== undefined ? { idleMs: o.idleMs } : {}),
         log,
         onRestart: () => hosts.get(id)?.def.clearAnswers(),
       });

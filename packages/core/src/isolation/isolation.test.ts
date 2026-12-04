@@ -12,7 +12,7 @@ import { normalize } from '../config/store.ts';
 import { isInside } from '../sandbox.ts';
 import { Registry } from '../registry.ts';
 import { Runtime } from '../runtime.ts';
-import { IsolatedPlugin, MEMORY_WATCH_MS, defaultProcessEntry, environmentFor, residentBytes } from './host.ts';
+import { IDLE_SLEEP_MS, IsolatedPlugin, MEMORY_WATCH_MS, defaultProcessEntry, environmentFor, residentBytes } from './host.ts';
 import { createIsolator, isolationMemoryMb, userPathsOf } from './index.ts';
 import { portCaller, stubPlugin } from './stub.ts';
 import { isolationSupport, kioskoCodeDirs, permissionArgs, type IsolationSupport } from './support.ts';
@@ -124,7 +124,7 @@ before(() => {
 });
 after(() => rmSync(home, { recursive: true, force: true }));
 
-function host(o: { entry?: string; id?: string; memoryMb?: number; env?: NodeJS.ProcessEnv; log?: (m: string) => void } = {}): IsolatedPlugin {
+function host(o: { entry?: string; id?: string; memoryMb?: number; env?: NodeJS.ProcessEnv; log?: (m: string) => void; idleMs?: number } = {}): IsolatedPlugin {
   const id = o.id ?? 'probe';
   return new IsolatedPlugin({
     id,
@@ -138,6 +138,7 @@ function host(o: { entry?: string; id?: string; memoryMb?: number; env?: NodeJS.
     backoffMs: 100,
     ...(o.memoryMb ? { memoryMb: o.memoryMb } : {}),
     ...(o.log ? { log: o.log } : {}),
+    ...(o.idleMs !== undefined ? { idleMs: o.idleMs } : {}),
   });
 }
 
@@ -591,8 +592,9 @@ const PLATFORM = new URL('./fixtures/platform/', import.meta.url);
 const SCREENS = new URL('./fixtures/screens/', import.meta.url);
 const at = (u: URL, f = '') => join(u.pathname.replace(/^\/([A-Za-z]:)/, '$1'), f);
 
-function platformHost(): IsolatedPlugin {
+function platformHost(o: { idleMs?: number } = {}): IsolatedPlugin {
   return new IsolatedPlugin({
+    ...o,
     id: 'plat',
     folder: at(PLATFORM),
     entry: at(PLATFORM, 'index.js'),
@@ -807,6 +809,180 @@ test('an isolated widget on a pull screen (68 and 69): the screen gets its pictu
     const f = await ctx!.paintNow();
     assert.ok(red(f), `the pull screen got the isolated widget's picture (frame ${f?.seq})`);
     assert.equal(ctx!.latest(), f);
+  } finally {
+    rt?.stop();
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/* ---------- asleep while nothing uses it ---------- */
+
+const fetchArgs = (n: number) => ({ type: 'tile', options: { n }, sources: {}, timeoutMs: 5000, now: Date.now() });
+const IDLE = 400;
+
+test('a process nobody uses sleeps after its idle time; a request wakes it and is answered, and it sleeps again', { skip: skipUnless }, async () => {
+  const logs: string[] = [];
+  const h = host({ idleMs: IDLE, log: (m) => logs.push(m) });
+  try {
+    await h.start();
+    const first = h.status().pid!;
+    // Used more often than its idle time: it stays up, the same process.
+    for (let i = 0; i < 8; i++) {
+      assert.equal(((await h.call('fetch', fetchArgs(i))).value as { n: number }).n, i);
+      await sleep(IDLE / 4);
+    }
+    assert.equal(h.status().state, 'running');
+    assert.equal(h.status().pid, first, 'never put to sleep while used');
+    await until(() => h.status().state === 'asleep', 5000, 'asleep once unused');
+    assert.equal(h.status().pid, null);
+    assert.equal(h.status().rss, 0);
+    await until(() => !alive(first), 5000, 'its process gone');
+    // Not a crash: not started again by itself, nothing counted.
+    await sleep(500);
+    assert.equal(h.status().state, 'asleep');
+    assert.deepEqual([h.status().restarts, h.status().lastError], [0, null]);
+    // A request wakes it and gets its answer.
+    assert.equal(((await h.call('fetch', fetchArgs(7))).value as { n: number }).n, 7);
+    assert.equal(h.status().state, 'running');
+    assert.notEqual(h.status().pid, first);
+    assert.equal(h.status().restarts, 0, 'woken, not started again after a crash');
+    assert.equal(logs.filter((l) => l.startsWith('woken')).length, 1);
+    await until(() => h.status().state === 'asleep', 5000, 'asleep again');
+    // Several requests at once while asleep: one process for them all.
+    const rs = await Promise.all([1, 2, 3].map((n) => h.call('fetch', fetchArgs(n))));
+    assert.deepEqual(rs.map((r) => (r.value as { n: number }).n), [1, 2, 3]);
+    assert.equal(logs.filter((l) => l.startsWith('woken')).length, 2);
+    // A crash after it woke is still a crash: started again, counted.
+    const woke = h.status().pid!;
+    await assert.rejects(h.call('fetch', { ...fetchArgs(0), options: { crash: true } }), /stopped|exit code 3/);
+    await until(() => h.status().state === 'running' && h.status().pid !== woke, 15_000, 'started again');
+    assert.equal(h.status().restarts, 1);
+  } finally {
+    h.close();
+  }
+});
+
+test('a watch keeps its process awake; once let go, it sleeps; a watch asked for while asleep wakes it', { skip: skipUnless }, async () => {
+  const h = host({ idleMs: IDLE });
+  try {
+    await h.start();
+    const pid = h.status().pid!;
+    const got: unknown[] = [];
+    h.onEmit(11, (_ref, v) => got.push(v));
+    assert.equal(await h.call('watch', watchArgs(11)), true);
+    await sleep(IDLE * 3);
+    assert.equal(h.status().state, 'running', 'a watch is use');
+    assert.equal(h.status().pid, pid);
+    assert.ok(got.length >= 5, `it kept emitting (${got.length})`);
+    assert.equal(await h.call('unwatch', { watch: 11 }), true);
+    await until(() => h.status().state === 'asleep', 5000, 'asleep once the watch went');
+    // Asked for while asleep (a source that starts now): set up once it is awake, and it emits.
+    const more: unknown[] = [];
+    h.onEmit(12, (_ref, v) => more.push(v));
+    assert.equal(await h.call('watch', watchArgs(12)), true);
+    await until(() => more.length >= 2, 10_000, 'the watch asked for while asleep emits');
+    assert.equal(h.status().state, 'running');
+  } finally {
+    h.close();
+  }
+});
+
+test('asleep: what Kiosko tells it (language, paths) doesn\'t wake it, it starts with it; closing while it wakes refuses the request', { skip: skipUnless }, async () => {
+  const h = host({ idleMs: IDLE });
+  try {
+    await h.start();
+    await until(() => h.status().state === 'asleep', 5000, 'asleep');
+    h.setConfig({ ...cfg, locale: 'es' });
+    h.setUserPaths([join(home, 'data')]);
+    await sleep(300);
+    assert.equal(h.status().state, 'asleep', 'not woken by a new config');
+    assert.equal(h.status().pid, null);
+    const asked = h.call('fetch', fetchArgs(1));
+    h.close();
+    await assert.rejects(asked, /unloaded/);
+    assert.equal(h.status().state, 'closed');
+  } finally {
+    h.close();
+  }
+});
+
+test('asleep: a screen\'s thread\'s request over its port wakes it; a stand-in\'s hooks wake it only when asked', { skip: skipUnless }, async () => {
+  const h = host({ idleMs: IDLE });
+  const { port1, port2 } = new MessageChannel();
+  try {
+    const d = await h.start();
+    h.connect(port1);
+    const def = stubPlugin(d, h);
+    await until(() => h.status().state === 'asleep', 5000, 'asleep');
+    // Over the port, as a screen's thread asks.
+    const r = await portCaller(port2).call('fetch', fetchArgs(4));
+    assert.equal((r.value as { n: number }).n, 4);
+    await until(() => h.status().state === 'asleep', 5000, 'asleep again');
+    // A stand-in nobody asks keeps it asleep; asked (a widget on a panel), it wakes it and answers.
+    await sleep(300);
+    assert.equal(h.status().state, 'asleep');
+    const tile = def.widgets!.find((w) => w.id === 'tile')!;
+    const st = { options: {}, data: { n: 11 }, sources: {}, now: Date.now(), working: true, workday: DEFAULT_WORKDAY };
+    await until(() => (tile.alerts!(st as never) as { id: string }[]).some((a) => a.id === 'big'), 10_000, 'its alerts, from its process');
+    assert.equal(h.status().state, 'running');
+  } finally {
+    port2.close();
+    h.close();
+  }
+});
+
+test('asleep: a background job wakes its process when it runs, which sleeps again after', { skip: skipUnless }, async () => {
+  const h = platformHost({ idleMs: IDLE });
+  try {
+    const def = stubPlugin(await h.start(), h);
+    await until(() => h.status().state === 'asleep', 5000, 'asleep');
+    const write = def.jobs!.find((j) => j.id === 'write')!;
+    const out = (await write.run({ ...ctxBase, now: Date.now(), signal: new AbortController().signal, timeoutMs: 5000 } as never)) as Record<string, string>;
+    assert.match(out.en!, /^run \d+$/);
+    assert.equal(h.status().state, 'running');
+    await until(() => h.status().state === 'asleep', 5000, 'asleep after the job');
+  } finally {
+    h.close();
+  }
+});
+
+test('in Kiosko: a plugin whose widgets no panel can show sleeps, and the Plugins page says so; pinning their page wakes it to paint them', { skip: skipUnless }, async () => {
+  assert.equal(IDLE_SLEEP_MS, 2 * 60_000, 'two minutes unless told otherwise');
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-iso-idle-'));
+  let rt: Runtime | null = null;
+  const reg = new Registry();
+  try {
+    const grid = { cols: 1, rows: 1, gap: 0, padding: 0 };
+    const conf = normalize({
+      threads: 'never',
+      screens: [{
+        id: 'a', name: 'a', width: 32, height: 16, maxFps: 20, pixelShift: { enabled: false }, device: { driver: 'virtual' }, pinnedPage: 'empty',
+        pages: [
+          { id: 'empty', name: 'empty', grid, tiles: [] },
+          { id: 'probe', name: 'probe', grid, tiles: [{ id: 't', x: 0, y: 0, w: 1, h: 1, chrome: 'bare', widgets: [{ id: 'w', type: 'probe/tapper', options: {} }] }] },
+        ],
+      }],
+    });
+    reg.isolator = createIsolator({ wants: (id) => id === 'probe', config: () => rt?.config ?? conf, support, env: { ...process.env, HOME: home }, home, dirsOf: (id) => ({ data: join(dir, 'data', id), cache: null }), idleMs: IDLE });
+    await reg.loadOne(fixture(''));
+    rt = new Runtime(reg, conf);
+    rt.start();
+    const iso = () => reg.isolatedHost('probe')!.status();
+    await until(() => iso().state === 'asleep', 5000, 'nothing a panel shows uses it: asleep');
+    assert.equal((reg.catalog('en').find((p) => p.id === 'probe') as { isolation?: { state: string } }).isolation?.state, 'asleep');
+    rt.pin('a', 'probe');
+    const { loadImage } = await import('@napi-rs/canvas');
+    await until(async () => {
+      const f = rt!.lastFrame('a');
+      if (!f || f.pageId !== 'probe') return false;
+      const img = await loadImage(await f.image());
+      const c = createCanvas(img.width, img.height);
+      c.getContext('2d').drawImage(img, 0, 0);
+      const [r, g, b] = c.getContext('2d').getImageData(16, 8, 1, 1).data;
+      return r! < 40 && g! < 40 && b! > 200;
+    }, 20_000, 'woken, it painted the widget (blue)');
+    assert.equal(iso().restarts, 0);
   } finally {
     rt?.stop();
     reg.close();
