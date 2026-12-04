@@ -55,12 +55,12 @@ function fill(text: string, vars: Record<string, string | number>): string {
 }
 
 /** `{n} widgets` and friends: the form the language's plural rules ask for, else `.other`. */
-export function count(key: PluralKey, n: number): string {
+export function count(key: PluralKey, n: number, vars: Record<string, string | number> = {}): string {
   const lang = uiLanguage();
   const form = new Intl.PluralRules(lang).select(n);
   const dict = (DICTS[lang] ?? en) as Record<string, string | undefined>;
   const text = dict[`${key}.${form}`] ?? dict[`${key}.other`] ?? (en as Record<string, string>)[`${key}.other`]!;
-  return fill(text, { n });
+  return fill(text, { ...vars, n });
 }
 
 /** The languages whose install guide is on the site (docs/<id>/install.md, published by landing/docs.mjs). */
