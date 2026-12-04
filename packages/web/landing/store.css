@@ -117,8 +117,10 @@ details.more[open] > summary::after { transform: translateY(1px) rotate(-135deg)
 .filters label.check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--dim); align-self: end; padding-bottom: 8px; }
 select { font: 14px var(--font); color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; min-width: 0; max-width: 100%; }
 .filters select { width: 100%; }
-.results-bar { display: none; align-items: center; gap: 12px; margin: 4px 0 16px; }
+/* On a phone the sort order goes under the count rather than squeezing each into two lines. */
+.results-bar { display: none; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 4px 0 16px; }
 html.js .results-bar { display: flex; }
+.results-bar > * { white-space: nowrap; }
 .results-bar .count { color: var(--dim); font-size: 14px; font-weight: 600; }
 .results-bar .sort { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--faint); font-size: 13px; font-weight: 600; }
 

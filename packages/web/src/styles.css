@@ -747,7 +747,6 @@ ul.plain .pill { margin-left: 6px; }
 @media (max-width: 720px) {
   .store-cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * clamp(16px, 4vw, 44px)); padding: 2px clamp(16px, 4vw, 44px); }
   .store-cats::-webkit-scrollbar { display: none; }
-  .store-cats .ks-chip { flex: none; }
 }
 
 /* A newer Kiosko: the notice in the top bar, the card in Plugins → Updates, the update dialog. */
