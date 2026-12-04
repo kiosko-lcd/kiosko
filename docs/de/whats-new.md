@@ -13,6 +13,23 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.29: Konzerte, Preise und Telegram; kein Aufwand für Unsichtbares
+
+- **Drei neue Plugins, optional**: **events** (Konzerte, Theater und
+  Unternehmungen in deiner Nähe und die Künstler, denen du folgst),
+  **prices** (beobachtet Produkte in Online-Shops und meldet, wenn der Preis
+  fällt) und **telegram** (öffentliche Kanäle wie Schnäppchen-Kanäle und die
+  Gruppen deines Bots). Installiere sie unter **Plugins → Store**.
+- **Kiosko holt keine Daten mehr für Seiten, die kein Panel zeigen kann**:
+  eine Seite, die eine angeheftete Seite auf einem Bildschirm ohne Touch
+  verdeckt, oder eine ausgeschaltete Seite oder ein ausgeschalteter
+  Bildschirm. Was eine Warnung auslösen kann, bekommt weiter seine Daten.
+- **Ein Plugin von Dritten, das niemand nutzt, schläft**: Sein Prozess
+  endet nach zwei Minuten und belegt keinen Speicher, und er startet von
+  selbst, sobald ein Widget, eine Quelle oder eine Aufgabe ihn braucht. Die
+  Seite Plugins zeigt *schläft*.
+- **Der Plugin-Store auf kioskolcd.dev sieht auf dem Handy richtig aus.**
+
 ## 0.2.28: Einstellungen in Reitern, Bildschirme in Reihenfolge
 
 - **Einstellungen hat sechs Reiter**, wie Bildschirme: **Panels**,

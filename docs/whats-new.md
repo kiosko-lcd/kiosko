@@ -10,6 +10,21 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.29: Concerts, prices and Telegram; nothing spent on what isn't shown
+
+- **Three new plugins, optional**: **events** (concerts, theatre and plans
+  near you, and the artists you follow), **prices** (a watch on products in
+  online shops, with an alert when the price drops) and **telegram** (public
+  channels such as deal channels, and your bot's groups). Install them from
+  **Plugins → Store**.
+- **Kiosko no longer fetches data for pages no panel can show**: a page
+  hidden by a pin on a screen without touch, a page or a screen that is
+  switched off. What can raise an alert still gets its data.
+- **A third-party plugin that nothing uses sleeps**: its process stops after
+  two minutes and takes no memory, and starts again by itself when a widget,
+  a source or a job needs it. The Plugins page says *asleep*.
+- **The plugin store on kioskolcd.dev looks right on a phone.**
+
 ## 0.2.28: Settings in tabs, screens in order
 
 - **Settings is in six tabs**, like Screens: **Panels**, **Location and
