@@ -57,7 +57,7 @@ characters and 32 steps, and a wildcard gathers at most 500 values.
 **Colours by value** is a list of rules; the first one that holds gives the
 value its colour (green, blue, amber, red, the theme's accent or dim; or
 **rise** and **fall** for a variation, green and red or the other way round
-as **Settings → Rises in** says):
+as **Settings → Panels → Rises in** says):
 
 | Rule | Holds when the value is |
 |---|---|
@@ -113,10 +113,10 @@ written by someone else).
 
 ### Set one up
 
-In **Settings → Push**, type a name (lowercase letters, digits, `-` and `_`,
-e.g. `backup`) and press **Add**. Kiosko makes a random token for it and shows
-its URL, its token and a `curl` to try it. Then add a **Push** widget to a
-page and choose that name.
+In **Settings → Integrations → Push**, type a name (lowercase letters, digits,
+`-` and `_`, e.g. `backup`) and press **Add**. Kiosko makes a random token for
+it and shows its URL, its token and a `curl` to try it. Then add a **Push**
+widget to a page and choose that name.
 
 ```sh
 curl -X POST -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
@@ -206,8 +206,8 @@ this: the whole editor would be open too.
 [waiting-room plugin](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room))
 without writing a script: on this computer at `http://127.0.0.1:7420/call/`
 and, with **Pushes from the network** on, from any computer at
-`https://<kiosko>:7429/call/`. **Settings → Push** and the network screens'
-card link to it.
+`https://<kiosko>:7429/call/`. **Settings → Integrations → Push** and the
+network screens' card link to it.
 
 - **Setup**, once: the push name (`waiting-room` by default), its token,
   the queue if the board shows several, the ticket letter and the
@@ -243,7 +243,7 @@ At the end of the backup script:
 
 ```sh
 #!/bin/sh
-TOKEN=…   # Settings → Push → backup
+TOKEN=…   # Settings → Integrations → Push → backup
 if restic backup /home; then
   body='{"title": "Backup", "value": "OK", "text": "'"$(date +%H:%M)"'", "level": "ok", "ttlMs": 129600000}'
 else

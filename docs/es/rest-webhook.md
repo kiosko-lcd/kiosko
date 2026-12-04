@@ -60,7 +60,7 @@ valores.
 **Colores según el valor** es una lista de reglas; la primera que se cumple
 le da su color al valor (verde, azul, ámbar, rojo, el acento del tema o
 tenue; o **subida** y **bajada** para una variación, verde y rojo o al revés
-según diga **Ajustes → Las subidas, en**):
+según diga **Ajustes → Paneles → Las subidas, en**):
 
 | Regla | Se cumple cuando el valor es |
 |---|---|
@@ -120,10 +120,10 @@ una configuración escrita por otra persona).
 
 ### Crear uno
 
-En **Ajustes → Push**, escribe un nombre (minúsculas, cifras, `-` y `_`,
-p. ej. `backup`) y pulsa **Añadir**. Kiosko le crea un token aleatorio y
-muestra su URL, su token y un `curl` para probarlo. Después añade un widget
-**Push** a una página y elige ese nombre.
+En **Ajustes → Integraciones → Push**, escribe un nombre (minúsculas, cifras,
+`-` y `_`, p. ej. `backup`) y pulsa **Añadir**. Kiosko le crea un token
+aleatorio y muestra su URL, su token y un `curl` para probarlo. Después añade un
+widget **Push** a una página y elige ese nombre.
 
 ```sh
 curl -X POST -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
@@ -217,8 +217,8 @@ también quedaría abierto todo el editor.
 espera (el [plugin de sala de espera](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room))
 sin escribir un script: en este ordenador en `http://127.0.0.1:7420/call/`
 y, con **Push desde la red** activado, desde cualquier ordenador en
-`https://<kiosko>:7429/call/`. **Ajustes → Push** y la tarjeta de las
-pantallas por la red enlazan a ella.
+`https://<kiosko>:7429/call/`. **Ajustes → Integraciones → Push** y la tarjeta
+de las pantallas por la red enlazan a ella.
 
 - **Configuración**, una vez: el nombre del push (`waiting-room` por
   defecto), su token, la cola si el panel muestra varias, la letra del
@@ -256,7 +256,7 @@ Al final del script de copia:
 
 ```sh
 #!/bin/sh
-TOKEN=…   # Ajustes → Push → backup
+TOKEN=…   # Ajustes → Integraciones → Push → backup
 if restic backup /home; then
   body='{"title": "Backup", "value": "OK", "text": "'"$(date +%H:%M)"'", "level": "ok", "ttlMs": 129600000}'
 else

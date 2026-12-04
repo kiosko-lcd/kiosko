@@ -10,7 +10,8 @@ ist.
   *Anzeigedauer* (`durationMs`, standardmäßig 10 Minuten), nach der Uhr: zwei
   Kiosko-Rechner mit denselben Seiten zeigen dieselbe.
 - **Wann.** Eine Seite erscheint *immer*, nur *in der Arbeitszeit* oder nur
-  *außerhalb* (`when`, nach dem Arbeitsplan in den Einstellungen).
+  *außerhalb* (`when`, nach der Arbeitszeit unter Einstellungen → Standort und
+  Arbeitszeit).
 - **Angeheftet.** Die Nadel auf der Karte einer Seite hält sie fest
   (`pinnedPage`; Home Assistant und die API können auch eine anheften).
 - **Zwischenspiele** laufen ab und zu über der aktuellen Seite, und

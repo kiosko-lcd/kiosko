@@ -10,7 +10,8 @@ momento.
   pantalla* (`durationMs`, 10 minutos si no se dice), contra el reloj: dos
   Kiosko con las mismas páginas enseñan la misma.
 - **Cuándo.** Una página puede salir *siempre*, solo *en horario laboral* o
-  solo *fuera de él* (`when`, según el horario de Ajustes).
+  solo *fuera de él* (`when`, según la jornada de Ajustes → Ubicación y
+  jornada).
 - **Fijada.** La chincheta de la tarjeta de una página la deja puesta
   (`pinnedPage`; Home Assistant y la API también pueden fijar una).
 - Los **interludios** salen cada cierto tiempo sobre la página que esté, y las
