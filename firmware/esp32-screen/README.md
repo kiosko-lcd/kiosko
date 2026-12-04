@@ -146,8 +146,8 @@ back to the previous one by itself:
     buffer, not on the heap.
 - **Brightness.** The backlight is PWM, 0–100 % in perceived brightness
   (the duty is the square: 70 %, the default, is about half the power). It is
-  kept in NVS. Kiosko sets it (`SET bright`, in the editor's remote-screen
-  card), and so does the setup page. `KS_BRIGHTNESS` is the default.
+  kept in NVS. Kiosko sets it (`SET bright`, on the screen's **Picture** tab
+  in the editor), and so does the setup page. `KS_BRIGHTNESS` is the default.
   From 0.1.4 Kiosko can also dim it for a while (`SET dim`: night mode, a
   screen Kiosko shows black), never saved and over when the session ends;
   the screen's own pages always show at the saved brightness.

@@ -29,8 +29,8 @@ Was du bekommst:
 
 ## Netzwerk-Bildschirme einschalten
 
-Sie sind aus, bis du sie einschaltest. Im Editor unter **Bildschirme**, ganz
-unten: **Netzwerk-Bildschirme (Browser)**. Schalte sie ein und wähle:
+Sie sind aus, bis du sie einschaltest. Im Editor unter **Bildschirme**, der letzte
+Eintrag der Liste: **Netzwerk-Bildschirme (Browser)**. Schalte sie ein und wähle:
 
 - **Lauschen auf**: *Das lokale Netzwerk* (alle Schnittstellen, die übliche
   Wahl), *Nur dieser Computer* (für ein Tablet am USB-Kabel, siehe
@@ -69,7 +69,7 @@ Tippe auf die Seite für Vollbild. Halte irgendwo gedrückt (oder tippe in die
 obere rechte Ecke) für ihr Menü: Vollbild und Kopplung vergessen.
 
 Um einen Browser mit einem bestehenden statt einem neuen Bildschirm zu
-koppeln, nimm **Neu koppeln** auf der Karte dieses Bildschirms.
+koppeln, nimm **Neu koppeln** im Reiter **Verbindung** dieses Bildschirms.
 
 Solange kein Browser einen Bildschirm zeigt (Tab geschlossen, Tablet im
 Ruhezustand oder nicht im Netz), zeichnet Kiosko nichts dafür, wie bei
@@ -138,7 +138,7 @@ verlangt, einen Satz, den die Stimme des Browsers selbst vorliest, in
 Kioskos Sprache. Das braucht ein Wartezimmer: Ein Aufruf klingt, und der
 Fernseher sagt „Nummer A 42, Raum 3“.
 
-- **Pro Bildschirm einschalten**: seine Karte → **Ton: Signaltöne und
+- **Pro Bildschirm einschalten**: sein Reiter **Alarme** → **Ton: Signaltöne und
   gesprochene Aufrufe**, dazu die **Lautstärke**. **Ton testen** spielt
   sofort einen Signalton und „Tontest“ darauf, ob der Schalter an ist oder
   nicht.
@@ -172,7 +172,8 @@ Fernseher sagt „Nummer A 42, Raum 3“.
   nie einen Namen, und ein Plugin darf es auch nicht.
 - USB-Panels und WLAN-Bildschirme (ESP32) haben keinen Lautsprecher: Sie
   ignorieren es. Eine Seite, die vor Kiosko 0.2.26 geöffnet wurde, spielt
-  nichts: neu laden (die Karte des Bildschirms sagt es).
+  nichts: neu laden (der Reiter **Alarme** des Bildschirms
+  sagt es).
 
 ## Größe und Ausrichtung
 
@@ -512,7 +513,7 @@ Ein AMOLED-Bildschirm (die meisten Handys der letzten Jahre, wenige Tablets)
 **brennt ein**, was monatelang stillsteht: Kachelränder, Titel, eine Uhr. Ein
 LCD nicht; für einen Bildschirm, der den ganzen Tag läuft, lieber eins davon.
 
-- *Pixelverschiebung (gegen Einbrennen)* in den Einstellungen des
+- *Pixelverschiebung (gegen Einbrennen)* im Reiter **Bild** des
   Bildschirms verschiebt das Bild alle 8 Minuten ein wenig. Auf einem Handy
   sind 2 Pixel wenig: gib ihr in der Konfigurationsdatei mehr,
   `"pixelShift": { "enabled": true, "amplitude": 6, "periodMs": 480000 }`.
@@ -645,7 +646,7 @@ Wie Browsern vertraut wird:
 - **Grenzen**: 32 Verbindungen gleichzeitig, 4 WebSockets pro Adresse, 8
   wartende Browser, 4 KB pro Nachricht eines Browsers; eine Seite einer
   anderen Website kann den WebSocket nicht öffnen.
-- **Widerrufen**: *Widerrufen* auf der Karte des Bildschirms entfernt den
+- **Widerrufen**: *Widerrufen* im Reiter **Verbindung** des Bildschirms entfernt den
   Schlüssel aus der Konfiguration und sagt dem Browser, ihn zu vergessen; er
   zeigt wieder einen Code. *Kopplung vergessen* im Menü der Seite tut dasselbe
   vom Tablet aus.
@@ -694,7 +695,7 @@ Wogegen es nicht schützt:
   die es nicht abdeckt, und die Browser, die es abgelehnt haben).
 - **Kein Ton**: Ist der **Ton** des Bildschirms an, und außerhalb seiner
   Ruhezeiten? Berühre den Bildschirm einmal (**Tippen, um den Ton
-  einzuschalten**). **Ton testen** auf seiner Karte: „keine Seite mit Ton“
+  einzuschalten**). **Ton testen** in seinem Reiter **Alarme**: „keine Seite mit Ton“
   heißt eine alte Seite, neu laden. Immer noch still: die
   Medienlautstärke des Geräts und eine Sprachausgabe für die Sprache.
 

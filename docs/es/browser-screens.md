@@ -28,8 +28,8 @@ Lo que tienes:
 
 ## Encender las pantallas por la red
 
-Están apagadas hasta que las enciendas. En el editor, **Pantallas**, abajo del
-todo: **Pantallas por la red (navegadores)**. Enciéndelas y elige:
+Están apagadas hasta que las enciendas. En el editor, **Pantallas**, la última
+entrada de la lista: **Pantallas por la red (navegadores)**. Enciéndelas y elige:
 
 - **Escuchar en**: *La red local* (todas las interfaces, lo habitual), *Solo
   este ordenador* (para una tableta por cable USB, mira
@@ -69,7 +69,7 @@ sitio (o toca la esquina superior derecha) para abrir su menú: pantalla
 completa y olvidar el emparejamiento.
 
 Para emparejar un navegador con una pantalla que ya existe en vez de con una
-nueva, usa **Volver a emparejar** en la tarjeta de esa pantalla.
+nueva, usa **Volver a emparejar** en la pestaña **Conexión** de esa pantalla.
 
 Mientras ningún navegador muestra una pantalla (la pestaña cerrada, la
 tableta dormida o fuera de la red), Kiosko no pinta nada para ella, como
@@ -136,7 +136,7 @@ frase leída en voz alta con la voz del propio navegador, en el idioma de
 Kiosko. Es lo que necesita una sala de espera: la llamada suena y la tele
 dice «Turno A 42, consulta 3».
 
-- **Se activa por pantalla**: su tarjeta → **Sonido: avisos sonoros y
+- **Se activa por pantalla**: su pestaña **Alertas** → **Sonido: avisos sonoros y
   llamadas habladas**, y su **Volumen**. **Probar el sonido** toca un aviso
   y «Prueba de sonido» en ella al momento, esté activado o no.
 - **Qué suena**: una alerta con `sound` cuando toma la pantalla (`chime`, o
@@ -167,7 +167,7 @@ dice «Turno A 42, consulta 3».
   sala de espera nunca dice un nombre, y un plugin tampoco debe.
 - Los paneles USB y las pantallas Wi-Fi (ESP32) no tienen altavoz: lo
   ignoran. Una página abierta antes de Kiosko 0.2.26 no suena: recárgala (la
-  tarjeta de la pantalla lo dice).
+  pestaña **Alertas** de la pantalla lo dice).
 
 ## Tamaño y orientación
 
@@ -502,8 +502,8 @@ tabletas) **se quema** con lo que está quieto durante meses: bordes de
 teselas, títulos, un reloj. Una LCD no; para una pantalla encendida todo el
 día, mejor una LCD.
 
-- El *Desplazamiento de píxel (anti quemado)*, en los ajustes de la
-  pantalla, mueve la imagen un poco cada 8 minutos. En un móvil, 2 píxeles es
+- El *Desplazamiento de píxel (anti quemado)*, en la pestaña **Imagen**
+  de la pantalla, mueve la imagen un poco cada 8 minutos. En un móvil, 2 píxeles es
   poco: en el archivo de configuración dale más, `"pixelShift": { "enabled":
   true, "amplitude": 6, "periodMs": 480000 }`.
 - Un tema oscuro: en una AMOLED, los píxeles negros están apagados.
@@ -630,7 +630,7 @@ Cómo se confía en los navegadores:
 - **Límites**: 32 conexiones a la vez, 4 WebSockets por dirección, 8
   navegadores esperando, 4 KB por mensaje de un navegador; una página de otro
   sitio no puede abrir el WebSocket.
-- **Revocar**: *Revocar* en la tarjeta de la pantalla quita la clave de la
+- **Revocar**: *Revocar* en la pestaña **Conexión** de la pantalla quita la clave de la
   configuración y le dice al navegador que la olvide; vuelve a mostrar un
   código. *Olvidar el emparejamiento* en el menú de la página hace lo mismo
   desde la tableta.
@@ -679,7 +679,7 @@ De qué no protege:
   muestra las que no cubre, y los navegadores que lo rechazaron).
 - **No suena**: ¿está el **Sonido** de la pantalla activado, y fuera de sus
   horas de silencio? Toca la pantalla una vez (**Toca para activar el
-  sonido**). **Probar el sonido** en su tarjeta: «ninguna página que
+  sonido**). **Probar el sonido** en su pestaña **Alertas**: «ninguna página que
   reproduzca sonido» es una página antigua, recárgala. Si sigue callada: el
   volumen multimedia del dispositivo, y una voz de texto a voz para el
   idioma.

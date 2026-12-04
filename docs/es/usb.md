@@ -82,8 +82,8 @@ Con varias comprobaciones, falta si **alguna** dice que falta. Una que no
 puede saberlo (sin libusb, un gemelo cuyo número de serie no se lee) dice
 *desconocido*, y esas pantallas se pintan como siempre.
 
-En el editor: **Pantallas → (la pantalla) → Fichero de frame → Pausar
-cuando su panel esté desenchufado**, y **Detectar números de serie** lista los
+En el editor: **Pantallas → (la pantalla) → Conexión → Fichero de frame →
+Pausar cuando su panel esté desenchufado**, y **Detectar números de serie** lista los
 dispositivos con ese VID:PID y sus números de serie (solo lectura), diciendo
 qué pantalla usa ya cada uno.
 

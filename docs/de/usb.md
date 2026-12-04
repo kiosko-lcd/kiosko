@@ -88,8 +88,8 @@ Mehrere Prüfungen: Fehlt, wenn **eine** sagt, es fehlt. Eine, die es nicht
 wissen kann (kein libusb, ein Zwilling mit unlesbarer Seriennummer), sagt
 *unbekannt*, und solche Bildschirme werden wie immer gezeichnet.
 
-Im Editor: **Bildschirme → (der Bildschirm) → Bilddatei → Pausieren, wenn das
-Panel ausgesteckt ist**, und **Seriennummern erkennen** listet die Geräte mit
+Im Editor: **Bildschirme → (der Bildschirm) → Verbindung → Bilddatei →
+Pausieren, wenn das Panel ausgesteckt ist**, und **Seriennummern erkennen** listet die Geräte mit
 dieser VID:PID und ihre Seriennummern (nur lesend) und sagt, welcher
 Bildschirm welches schon benutzt.
 

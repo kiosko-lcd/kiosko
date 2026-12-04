@@ -26,8 +26,8 @@ What you get:
 
 ## Turn on network screens
 
-They are off until you switch them on. In the editor, **Screens**, at the
-bottom: **Network screens (browsers)**. Turn it on, and choose:
+They are off until you switch them on. In the editor, **Screens**, the last
+entry of the list: **Network screens (browsers)**. Turn it on, and choose:
 
 - **Listen on**: *The local network* (every interface, the usual choice),
   *This computer only* (for a tablet on a USB cable, see
@@ -64,7 +64,7 @@ Tap the page to go full screen. Hold anywhere (or tap the top right corner)
 for its menu: full screen, and forgetting the pairing.
 
 To pair a browser to an existing screen instead of a new one, use **Pair
-again** on that screen's card.
+again** on that screen's **Connection** tab.
 
 While no browser shows a screen (the tab closed, the tablet asleep or off
 the network), Kiosko paints nothing for it, as for a panel that is
@@ -125,7 +125,7 @@ A browser screen can play sound: a short chime and, when asked, a sentence
 read aloud by the browser's own voice, in Kiosko's language. It is what a
 waiting room needs: a call chimes, and the TV says "Ticket A 42, room 3".
 
-- **Turn it on per screen**: its card → **Sound: chimes and spoken calls**,
+- **Turn it on per screen**: its **Alerts** tab → **Sound: chimes and spoken calls**,
   and its **Volume**. **Test the sound** plays a chime and "Sound test" on
   it now, whether the switch is on or not.
 - **What plays**: an alert with `sound` when it takes the screen over
@@ -154,7 +154,7 @@ waiting room needs: a call chimes, and the TV says "Ticket A 42, room 3".
   waiting room never says a name, and a plugin must not either.
 - USB panels and Wi-Fi screens (ESP32) have no speaker: they ignore it. A
   page opened before Kiosko 0.2.26 plays nothing: reload it (the screen's
-  card says so).
+  **Alerts** tab says so).
 
 ## Size and orientation
 
@@ -465,8 +465,8 @@ An AMOLED screen (most phones from the last years, few tablets) **burns
 in** what stays still for months: tile edges, titles, a clock. An LCD
 doesn't; for a screen on all day, prefer one.
 
-- *Pixel shift (anti burn-in)*, in the screen's settings, moves the picture a
-  little every 8 minutes. On a phone 2 pixels is little: in the config file,
+- *Pixel shift (anti burn-in)*, on the screen's **Picture** tab, moves the
+  picture a little every 8 minutes. On a phone 2 pixels is little: in the config file,
   give it more, `"pixelShift": { "enabled": true, "amplitude": 6, "periodMs":
   480000 }`.
 - A dark theme: on AMOLED, black pixels are off.
@@ -582,7 +582,7 @@ How browsers are trusted:
 - **Limits**: 32 connections at once, 4 WebSockets per address, 8 browsers
   waiting, 4 KB per message from a browser; a page from another site can't
   open the WebSocket.
-- **Revoking**: *Revoke* on the screen's card drops the key from the config
+- **Revoking**: *Revoke* on the screen's **Connection** tab drops the key from the config
   and tells the browser to forget it; it goes back to showing a code.
   *Forget the pairing* in the page's menu does the same from the tablet.
 - **HTTPS**, when on ([HTTPS](#https-encrypted-pages)): TLS 1.2 or later
@@ -626,7 +626,7 @@ What it does not protect against:
   doesn't, and the browsers that refused it).
 - **No sound**: is the screen's **Sound** on, and outside its quiet hours?
   Touch the screen once (**Tap to turn the sound on**). **Test the sound**
-  on its card: "no page that plays sound" means an old page, reload it.
+  on its **Alerts** tab: "no page that plays sound" means an old page, reload it.
   Still silent: the device's media volume, and a text-to-speech voice for
   the language.
 

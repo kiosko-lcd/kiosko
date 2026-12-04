@@ -102,7 +102,7 @@ knowledge of the code beyond finding the texts.
   and descriptions are normal prose. For Chinese, Japanese and Korean,
   full-width punctuation and a space between CJK and Latin letters or digits
   (`5 分鐘`). Kiosko never paints CJK smaller than can be read on the panel
-  (Screens → Read from), so a long label may need a bigger tile.
+  (Screens → Picture → Read from), so a long label may need a bigger tile.
 - **Ask a native speaker to review** before it ships, and say in the pull
   request whether you are one.
 - **Writing systems**: the panel draws Latin, Greek, Cyrillic, CJK, Thai,

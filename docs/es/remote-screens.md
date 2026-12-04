@@ -101,7 +101,7 @@ El código vale para un intento y dura 2 minutos.
 
 ## Orientación
 
-Se elige en la tarjeta de la pantalla en Kiosko: *Horizontal* o *Vertical*, y
+Se elige en Kiosko, en la pestaña **Conexión** de la pantalla: *Horizontal* o *Vertical*, y
 *Girar 180°* para darle media vuelta. Kiosko envía la página tal como la ves en el
 editor, y la pantalla la gira ella misma, sin coste. Si sale boca abajo, pulsa
 *Girar 180°*. Manda lo que diga Kiosko: la pantalla lo recibe cada vez que se
@@ -109,13 +109,13 @@ conecta.
 
 ## Brillo y temperatura
 
-Con el firmware 0.1.2 o posterior, la tarjeta de la pantalla tiene un control
-de **Brillo** (0–100 %). La pantalla lo conserva, también sin Kiosko. Sin
+Con el firmware 0.1.2 o posterior, la pestaña **Imagen** de la pantalla tiene
+un control de **Brillo** (0–100 %). La pantalla lo conserva, también sin Kiosko. Sin
 fijar, usa el suyo: 70 %, o el que elegiste en su página de configuración.
 Con menos brillo se calienta menos.
 
-**Modo noche** (firmware 0.1.4 o posterior en la pantalla): actívalo en la
-tarjeta, elige las horas (por ejemplo de 22:30 a 07:00) y el brillo de noche,
+**Modo noche** (firmware 0.1.4 o posterior en la pantalla): actívalo bajo ese
+mismo control, elige las horas (por ejemplo de 22:30 a 07:00) y el brillo de noche,
 hasta *luz apagada*. Al acabar la noche la pantalla vuelve a su brillo. Las
 alertas que ocupan la pantalla la encienden igualmente. Y siempre que Kiosko
 muestra la pantalla en negro (apagada desde Home Assistant, o dormida porque
@@ -123,13 +123,13 @@ nada de la página tiene qué enseñar), su retroiluminación se apaga también.
 Nada de esto se guarda en la pantalla: si Kiosko desaparece, la pantalla se
 vuelve a encender.
 
-La línea de estado de la tarjeta muestra también la **temperatura del chip**.
+La línea de estado de su pestaña **Conexión** muestra también la **temperatura del chip**.
 Marca más que la habitación: unos 35–45 °C es lo normal en este chip.
 
 ## Varias pantallas
 
-Empareja cada una. Cada pantalla tiene su tarjeta, sus páginas y su
-orientación. Ponles nombre en su página de configuración (*cocina*,
+Empareja cada una. Cada pantalla tiene su entrada en **Pantallas**, sus
+páginas y su orientación. Ponles nombre en su página de configuración (*cocina*,
 *escritorio*) para distinguirlas. Kiosko las sigue por su identificador único,
 así que cambiarles el nombre no rompe nada. Su nombre en la red es
 `kiosko-<nombre>.local`.
@@ -147,13 +147,13 @@ La pantalla cuenta los segundos mientras mantienes el botón.
 ## Actualizar el firmware
 
 Cuando este Kiosko trae un firmware más nuevo que el de la pantalla, su
-tarjeta lo dice y ofrece **Actualizar el firmware a X**. Al pulsarlo, y solo
+resumen (sobre las pestañas) lo dice y ofrece **Actualizar el firmware a X**. Al pulsarlo, y solo
 entonces, Kiosko descarga el firmware de su propia versión en GitHub,
 comprueba su SHA-256 y lo envía. Sin acceso a internet (o sin llegar a
 GitHub), descarga el fichero de la página de la versión y usa *Actualizar
 firmware…*.
 
-A mano: *Actualizar firmware…* en la tarjeta de la pantalla, y elige el `.bin` de la
+A mano: *Actualizar firmware…* en la pestaña **Conexión** de la pantalla, y elige el `.bin` de la
 aplicación (no el `-full`). O desde la línea de órdenes:
 
 ```sh
@@ -166,7 +166,7 @@ pantalla vuelve sola al anterior.
 
 ## Reiniciar y desemparejar
 
-- **Desde Kiosko:** *Desemparejar* en su tarjeta, o
+- **Desde Kiosko:** *Desemparejar* en su pestaña **Conexión**, o
   `kiosko remote unpair <pantalla>`. La pantalla olvida este Kiosko y puede
   volver a emparejarse.
 - **En la pantalla:** mantén BOOT 5 s (solo el emparejamiento) o 10 s
@@ -182,8 +182,8 @@ pantalla vuelve sola al anterior.
     multicast (mDNS) permitido. Las redes de invitados, las VLAN separadas y
     algunos sistemas mesh lo bloquean.
   - `kiosko doctor` muestra lo que oye Kiosko.
-  - Como alternativa, escribe la dirección de la pantalla en su tarjeta
-    (*Dirección*), o empareja por dirección: `kiosko remote pair 192.168.1.50`.
+  - Como alternativa, escribe la dirección de la pantalla en su pestaña
+    **Conexión** (*Dirección*), o empareja por dirección: `kiosko remote pair 192.168.1.50`.
 - **«Ese no es el código de la pantalla».** Cada código sirve una vez.
   Empieza de nuevo: la pantalla muestra otro.
 - **«Demasiados códigos erróneos».** Tras cada código erróneo la pantalla
@@ -192,7 +192,7 @@ pantalla vuelve sola al anterior.
 - **«Ya está emparejada con otro Kiosko».** Pulsa BOOT una vez en la pantalla
   y empareja antes de 2 minutos.
 - **«Rechaza la clave de este Kiosko».** La pantalla se reinició o se
-  emparejó con otro. Usa *Volver a emparejar* en su tarjeta.
+  emparejó con otro. Usa *Volver a emparejar* en su pestaña **Conexión**.
 - **Desconectada.** La pantalla está desenchufada o fuera de la Wi-Fi. Kiosko
   se reconecta solo en cuanto vuelve, y mientras tanto no llena el registro.
   Mientras no está no se pinta nada para ella (*Panel desconectado · en

@@ -193,8 +193,8 @@ game or OBS is open, while you are in a call, in a time window or when one of
 its widgets is urgent, and give it back to the turns afterwards: *Show this
 page when…* in the page's settings. See [docs/pages.md](docs/pages.md).
 
-**Portrait panels.** Stand a strip on its side and pick *Screens → Orientation →
-Portrait*: you design a 462×1920 picture (6×24 cells) and Kiosko turns it for
+**Portrait panels.** Stand a strip on its side and pick *Screens → Connection →
+Orientation → Portrait*: you design a 462×1920 picture (6×24 cells) and Kiosko turns it for
 the panel. The pages turn with it: columns become bands, top to bottom, and a
 summary strip across the top stays across the top; the page templates have
 portrait versions of their own. If the picture comes out upside down, *Turn
