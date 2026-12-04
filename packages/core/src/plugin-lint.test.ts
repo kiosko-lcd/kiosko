@@ -149,3 +149,25 @@ test('lintPlugin: what the store reads (licence, markets, pricing, support)', ()
   assert.match(msgs({ support: { issues: 'http://x.dev' } })[0]!, /^warn: support.issues: an https/);
   assert.match(msgs({ funding: 'ko-fi' })[0]!, /^warn: funding: an https/);
 });
+
+test('lintPlugin: what it costs to run (resources), the plugin\'s and its widgets\'', () => {
+  const base = { id: 'x', name: { en: 'X', es: 'X' }, version: '1.0.0', sdk: '^0.2.0', languages: ['en', 'es'], description: { en: 'X', es: 'X' } };
+  // What it says of resources and texts only (a bare widget has other things to say).
+  const msgs = (extra: Record<string, unknown>) => lintPlugin({ ...base, ...extra } as never).map((i) => `${i.level} ${i.where}: ${i.message}`).filter((m) => /resources|has no /.test(m));
+  const widget = (resources?: unknown) => ({ id: 'w', name: { en: 'W', es: 'W' }, render() {}, ...(resources === undefined ? {} : { resources }) });
+  assert.deepEqual(msgs({ resources: { memoryMb: 60, cpu: 'low', note: { en: 'Photos kept small', es: 'Fotos en pequeño' } } }), []);
+  assert.deepEqual(msgs({ resources: { memoryMb: 400 }, widgets: [widget({ memoryMb: 380, cpu: 'high' })] }), []);
+  assert.match(msgs({ resources: 60 })[0]!, /^error plugin: `resources`: an object/);
+  assert.match(msgs({ resources: { memoryMb: '60 MB' } })[0]!, /^error plugin: resources.memoryMb "60 MB"/);
+  assert.match(msgs({ resources: { memoryMb: -1 } })[0]!, /^error plugin: resources.memoryMb -1/);
+  assert.match(msgs({ resources: { memoryMb: 4096 } })[0]!, /^warn plugin: resources.memoryMb 4096: over 2 GB, measured\?/);
+  assert.match(msgs({ resources: { cpu: 'lots' } })[0]!, /^error plugin: resources.cpu "lots"/);
+  assert.match(msgs({ resources: { memoryMb: 10, disk: 3 } })[0]!, /^warn plugin: resources.disk: Kiosko knows memoryMb, cpu and note/);
+  // Its note in every language it declares, as any text.
+  assert.ok(msgs({ resources: { note: { en: 'Only English' } } }).some((m) => /^warn .*has no es/.test(m)), msgs({ resources: { note: { en: 'Only English' } } }).join('\n'));
+  // A widget's figure is part of its plugin's: never more, and the plugin says one too.
+  assert.match(msgs({ resources: { memoryMb: 30 }, widgets: [widget({ memoryMb: 300 })] })[0]!, /^warn x\/w: resources.memoryMb 300 is more than its plugin's 30/);
+  assert.match(msgs({ widgets: [widget({ memoryMb: 300 })] })[0]!, /^warn plugin: widgets say what they cost .* but the plugin doesn.t/);
+  assert.match(msgs({ widgets: [widget({ cpu: 'max' })] }).join('\n'), /error x\/w: resources.cpu "max"/);
+});
+

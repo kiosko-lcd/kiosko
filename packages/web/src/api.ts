@@ -55,6 +55,8 @@ export interface WidgetInfo {
   searchText?: string;
   size: { min?: { w: number; h: number }; preferred?: { w: number; h: number }; max?: { w: number; h: number } };
   chrome: 'card' | 'bare';
+  /** What it costs, when it differs from the rest of its plugin (missing from older servers). */
+  resources?: ResourcesInfo;
   options: JsonSchema | null;
   sources: string[];
   hasFetch: boolean;
@@ -125,6 +127,16 @@ export interface PluginIsolation {
   lastError: string | null;
   grant: { read: string[]; write: string[]; declared?: string[]; exec: boolean; network: 'fenced' | 'open' | 'unfenced'; native: boolean } | null;
   since: number | null;
+  /** Its memory cap, in MB (from what it declares; missing from older servers). */
+  capMb?: number;
+}
+
+/** What a plugin or widget declares it costs to run (`resources`), its note in the editor's language. */
+export interface ResourcesInfo {
+  /** The memory it adds to Kiosko while painting, in MB. */
+  memoryMb?: number;
+  cpu?: 'low' | 'medium' | 'high';
+  note?: string;
 }
 
 export interface TemplateTileInfo {
@@ -206,6 +218,8 @@ export interface PluginInfo {
   platforms: string[] | null;
   languages: string[];
   permissions: PluginPermissions;
+  /** What it declares it costs to run (missing when it declares nothing, and from older servers). */
+  resources?: ResourcesInfo;
   /** What it needs from other plugins and whether that is here. */
   requires: { type: string; plugin: string; ok: boolean }[];
   /** Capabilities of Kiosko it requires (missing from older servers). */
@@ -417,6 +431,8 @@ export interface Status {
   threads?: { mode: 'auto' | 'always' | 'never'; cores: number; heapBytes: number; rssBytes: number };
   /** How busy the main thread is (0–1). */
   mainLoad?: number;
+  /** The machine's memory; `availableBytes` null where it can't be told (macOS). Missing from older servers and in the demo. */
+  machine?: { totalBytes: number; availableBytes: number | null } | null;
   /** `key`: `type`, or `type#profile` for a source profile (missing from older servers). */
   sources: { type: string; key?: string; profile?: string | null; ok: boolean; error: string | null; code?: string; params?: Record<string, string>; updatedAt: number | null; intervalMs?: number; reads?: string[]; denied?: string[] }[];
   /** The plugins' background jobs (missing from older servers). */

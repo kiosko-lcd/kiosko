@@ -15,6 +15,7 @@ import { DemoNote } from '../demo/ui.tsx';
 import { StoreSheet, StoreView } from './Store.tsx';
 import { route } from '../store.ts';
 import { KioskoCard, kioskoCount } from './KioskoUpdate.tsx';
+import { Resources } from '../resources.tsx';
 
 /** Runs a plugin action, shows how it went and takes the new state. */
 async function pluginAction(run: () => Promise<AppState | { state: AppState; problem: string | null }>, done: string): Promise<void> {
@@ -164,7 +165,7 @@ function Isolation({ p }: { p: PluginInfo }) {
         extra.length ? t('iso.filesMore', { n: extra.length }) : tr('iso.filesOwn'),
       ]
     : [];
-  const state = !iso ? '' : iso.state === 'running' ? t('iso.running', { mb: Math.round(iso.rss / 1048576) }) : iso.state === 'failed' ? t('iso.failed', { why: iso.lastError ?? '' }) : iso.state === 'restarting' ? tr('iso.restarting') : tr('iso.starting');
+  const state = !iso ? '' : iso.state === 'running' ? (iso.capMb ? t('iso.runningCap', { mb: Math.round(iso.rss / 1048576), cap: iso.capMb }) : t('iso.running', { mb: Math.round(iso.rss / 1048576) })) : iso.state === 'failed' ? t('iso.failed', { why: iso.lastError ?? '' }) : iso.state === 'restarting' ? tr('iso.restarting') : tr('iso.starting');
   return (
     <div class={`iso-line ${on ? 'on' : ''}`}>
       <div class="iso-head">
@@ -405,6 +406,7 @@ export default definePlugin({
               )}
             </div>
             <Permissions p={p} />
+            <Resources r={p.resources} />
             <PluginJobs p={p} />
             <AuditBadge p={p} />
             {!p.builtin && !isOfficial(p.id) && <Isolation p={p} />}

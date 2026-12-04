@@ -415,6 +415,9 @@ span.day { display: inline-grid; place-items: center; cursor: default; flex: non
 .toast.error { border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
 .toast.error .icon { color: var(--bad); }
 .toast.ok .icon { color: var(--ok); }
+.toast.warn { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.toast.warn .icon { color: var(--warn); flex: none; }
+.plugin-resources .resources-note { flex-basis: 100%; }
 .offline { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); background: var(--warn); color: #1a1300; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 12.5px; display: flex; gap: 6px; align-items: center; z-index: 60; }
 /* The language, in the top bar: an icon and the language's own name; the whole of it opens the list. */
 .lang-menu { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; border-radius: 9px; color: var(--text-2); cursor: pointer; transition: background 0.12s, color 0.12s; }

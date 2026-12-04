@@ -89,6 +89,10 @@ export async function runPluginProcess(): Promise<void> {
   quietExists();
   // Kiosko's own modules, loaded before the plugin's code.
   const canvas = await import('@napi-rs/canvas');
+  // Images shrunk to the size they are shown at: in this thread (the permission model refuses worker threads),
+  // each full-size one collected once shrunk.
+  const { loadImageScaled, collectAfterShrinking } = await import('../scaled-images.ts');
+  collectAfterShrinking((await import('../gc.ts')).exposeGc());
   const fonts = await import('../fonts.ts');
   const kit = await import('@loksly/lcd-canvas-kit');
   const sdk = await import('@kiosko/sdk');
@@ -119,7 +123,7 @@ export async function runPluginProcess(): Promise<void> {
     process.exit(1);
   }
 
-  const CANVAS = { createCanvas: canvas.createCanvas, loadImage: canvas.loadImage };
+  const CANVAS = { createCanvas: canvas.createCanvas, loadImage: canvas.loadImage, loadImageScaled };
   const log = (message: string) => send({ t: 'log', message });
   const base = (now: number, over: Partial<ContextConfig> = {}) => {
     const c = { ...cfg, ...over };

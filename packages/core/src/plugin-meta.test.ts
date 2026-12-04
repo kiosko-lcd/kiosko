@@ -122,6 +122,9 @@ test('pluginManifest: what the store reads besides (markets, support, pricing, f
   assert.deepEqual(m.pricing, { model: 'free' });
   assert.equal(m.funding, 'https://github.com/sponsors/ana');
   assert.deepEqual(m.resources, { memoryMb: 30, cpu: 'low' });
+  // A widget's own, when it declares one.
+  const heavy = pluginManifest(definePlugin({ id: 'h', name: 'H', version: '1.0.0', resources: { memoryMb: 400 }, widgets: [{ id: 'live', name: 'Live', resources: { memoryMb: 380, cpu: 'high' }, render() {} }, { id: 'light', name: 'Light', render() {} }] }));
+  assert.deepEqual(heavy.widgets.map((w) => w.resources ?? null), [{ memoryMb: 380, cpu: 'high' }, null]);
   // No widgets: the plugin's own category.
   assert.deepEqual(m.categories, ['fun']);
   assert.deepEqual(m.interludes[0]!.preview, { poster: 'docs/show.jpg', video: 'docs/show.webm' });

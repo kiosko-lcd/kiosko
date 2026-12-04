@@ -11,20 +11,21 @@
  *   stub.ts     the plugin's stand-in, registered and driven like any plugin
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { totalmem } from 'node:os';
 import { join } from 'node:path';
-import type { Field, Permissions, PluginDefinition } from '@kiosko/sdk';
+import type { Field, Permissions, PluginDefinition, PluginResources } from '@kiosko/sdk';
 import { widgetsOf, type Config } from '../config/model.ts';
 import { resolveLocale } from '../env.ts';
 import { paths } from '../paths.ts';
 import { riskyOptions } from '../plugin-meta.ts';
 import type { Isolator, Registry } from '../registry.ts';
-import { IsolatedPlugin, defaultProcessEntry } from './host.ts';
+import { DEFAULT_MEMORY_MB, IsolatedPlugin, defaultProcessEntry } from './host.ts';
 import type { ContextConfig, PluginDescriptor } from './protocol.ts';
 import { stubPlugin } from './stub.ts';
 import { dependencyDirs, isolationSupport, kioskoCodeDirs, type IsolationSupport } from './support.ts';
 
 export * from './support.ts';
-export { IsolatedPlugin, defaultProcessEntry, environmentFor, type HostOptions, type IsolationState, type IsolationStatus } from './host.ts';
+export { DEFAULT_MEMORY_MB, IsolatedPlugin, defaultProcessEntry, environmentFor, type HostOptions, type IsolationState, type IsolationStatus } from './host.ts';
 export { stubPlugin, portCaller, tagIsolated, isolatedRef } from './stub.ts';
 export { runPluginProcess } from './child.ts';
 export type { PluginDescriptor, Caller } from './protocol.ts';
@@ -71,16 +72,36 @@ export function userPathsOf(cfg: Config, id: string, d: Pick<PluginDescriptor, '
   return [...out].sort();
 }
 
-/** What a package says it does before its code runs: its kiosko-manifest.json's permissions. */
-function manifestPermissions(folder: string, pkg: Record<string, any>): Permissions | undefined {
+/** What a package says of itself before its code runs: its kiosko-manifest.json (permissions, resources). */
+function manifestOf(folder: string, pkg: Record<string, any>): { permissions?: Permissions; resources?: PluginResources } {
   const rel = typeof pkg.kiosko?.manifest === 'string' ? pkg.kiosko.manifest : './kiosko-manifest.json';
   const file = join(folder, rel);
-  if (!existsSync(file)) return undefined;
+  if (!existsSync(file)) return {};
   try {
-    return (JSON.parse(readFileSync(file, 'utf8')) as { permissions?: Permissions }).permissions;
+    const m = JSON.parse(readFileSync(file, 'utf8')) as { permissions?: Permissions; resources?: PluginResources };
+    return m && typeof m === 'object' ? m : {};
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+/** The most a plugin's process is let use, whatever it declares. */
+const MAX_MEMORY_MB = 2048;
+
+/**
+ * The memory cap of an isolated plugin's process, from what it declares it
+ * adds (`resources.memoryMb`, measured with `kiosko plugins check
+ * --resources`): what a plugin that declares nothing gets (256 MB: the
+ * process holds 140 to 200 MB idle, Node and the canvas library), and twice
+ * the declared figure, which is what it holds once settled: its peaks go
+ * well over it (each 12-megapixel photo is decoded whole, 48 MB, before it
+ * is shrunk). Never over 2 GB or a quarter of the machine's memory, so a
+ * figure that is wrong can't take the machine with it.
+ */
+export function isolationMemoryMb(declaredMb: number | undefined, machineBytes = totalmem()): number {
+  const ceiling = Math.max(DEFAULT_MEMORY_MB, Math.min(MAX_MEMORY_MB, Math.floor(machineBytes / 1048576 / 4)));
+  if (typeof declaredMb !== 'number' || !Number.isFinite(declaredMb) || declaredMb <= 0) return DEFAULT_MEMORY_MB;
+  return Math.min(ceiling, Math.round(DEFAULT_MEMORY_MB + 2 * declaredMb));
 }
 
 export interface IsolatorOptions {
@@ -91,6 +112,7 @@ export interface IsolatorOptions {
   support?: IsolationSupport;
   log?: (scope: string, message: string) => void;
   processEntry?: URL;
+  /** Every plugin's memory cap, in MB, whatever it declares (tests). Default: from what each declares, `isolationMemoryMb`. */
   memoryMb?: number;
   env?: NodeJS.ProcessEnv;
   home?: string;
@@ -142,8 +164,9 @@ export function createIsolator(o: IsolatorOptions): Isolator & { readonly suppor
     async load({ id, folder, entry: file, pkg }) {
       if (!support.available || !o.wants(id, folder)) return null;
       const log = (m: string) => o.log?.(id, m);
+      const manifest = manifestOf(folder, pkg);
       // Screens from a plugin run here (see above): decided from its manifest before any of its code runs, when it has one.
-      if (bringsScreens({ permissions: manifestPermissions(folder, pkg) })) {
+      if (bringsScreens({ permissions: manifest.permissions })) {
         log('runs in Kiosko\'s process: it brings screens');
         return { inProcess: 'devices' };
       }
@@ -154,12 +177,12 @@ export function createIsolator(o: IsolatorOptions): Isolator & { readonly suppor
         id,
         folder,
         entry: file,
-        ...(manifestPermissions(folder, pkg) ? { permissions: manifestPermissions(folder, pkg)! } : {}),
+        ...(manifest.permissions ? { permissions: manifest.permissions } : {}),
         dirs: { kiosko: [...kiosko, ...(existsSync(fonts) ? [fonts] : []), ...dependencyDirs(folder, pkg)], data: dirs.data, cache: dirs.cache },
         support,
         cfg: contextConfig(o.config()),
         processEntry: entry,
-        ...(o.memoryMb ? { memoryMb: o.memoryMb } : {}),
+        memoryMb: o.memoryMb ?? isolationMemoryMb(manifest.resources?.memoryMb),
         ...(o.env ? { env: o.env } : {}),
         ...(o.home ? { home: o.home } : {}),
         ...(o.backoffMs ? { backoffMs: o.backoffMs } : {}),
@@ -174,11 +197,14 @@ export function createIsolator(o: IsolatorOptions): Isolator & { readonly suppor
           log('runs in Kiosko\'s process: it brings screens');
           return { inProcess: 'devices' };
         }
+        // Its definition declares more memory than its manifest said (or it has none): its cap follows.
+        const cap = o.memoryMb ?? isolationMemoryMb(d.meta.resources?.memoryMb);
+        if (cap > host.status().capMb) host.setMemoryMb(cap);
         const def = stubPlugin(d, host, { log, cfg: () => contextConfig(o.config()) });
         hosts.set(id, { host, def });
         host.onClose(() => hosts.get(id)?.host === host && hosts.delete(id));
         refreshUserPaths(id);
-        log(`isolated: process ${host.status().pid}, network ${host.status().grant?.network}`);
+        log(`isolated: process ${host.status().pid}, network ${host.status().grant?.network}, memory cap ${host.status().capMb} MB`);
         return { def, host };
       } catch (err) {
         host.close();

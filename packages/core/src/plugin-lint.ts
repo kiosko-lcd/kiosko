@@ -190,6 +190,25 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
     }
   };
   texts('plugin', def.name, def.description);
+  // What it costs to run (point 26): well-formed, and a widget's own figure within its plugin's, which is for all of it.
+  const resources = (where: string, r: PluginDefinition['resources'] | undefined) => {
+    if (r === undefined) return;
+    if (!r || typeof r !== 'object') return add('error', where, '`resources`: an object, { memoryMb, cpu, note }');
+    if (r.memoryMb !== undefined) {
+      if (typeof r.memoryMb !== 'number' || !Number.isFinite(r.memoryMb) || r.memoryMb < 0) add('error', where, `resources.memoryMb ${JSON.stringify(r.memoryMb)}: the megabytes it adds to Kiosko while painting, a number`);
+      else if (r.memoryMb > 2048) add('warn', where, `resources.memoryMb ${r.memoryMb}: over 2 GB, measured? (kiosko plugins check --resources)`);
+    }
+    if (r.cpu !== undefined && !['low', 'medium', 'high'].includes(r.cpu as string)) add('error', where, `resources.cpu ${JSON.stringify(r.cpu)}: "low", "medium" or "high"`);
+    if (r.note !== undefined) texts(where, r.note);
+    for (const k of Object.keys(r)) if (!['memoryMb', 'cpu', 'note'].includes(k)) add('warn', where, `resources.${k}: Kiosko knows memoryMb, cpu and note`);
+  };
+  resources('plugin', def.resources);
+  for (const w of def.widgets ?? []) {
+    resources(`${def.id}/${w.id}`, w.resources);
+    const own = w.resources?.memoryMb, all = def.resources?.memoryMb;
+    if (typeof own === 'number' && typeof all === 'number' && own > all) add('warn', `${def.id}/${w.id}`, `resources.memoryMb ${own} is more than its plugin's ${all}: the plugin's figure is for all of it, so raise that one too`);
+  }
+  if (!def.resources && (def.widgets ?? []).some((w) => w.resources)) add('warn', 'plugin', 'widgets say what they cost (`resources`) but the plugin doesn\'t: declare its own, for its card and the store');
   const ids = new Set<string>();
   const part = (kind: string, x: { id: string; name: Localized; description?: Localized | undefined }) => {
     const where = `${def.id}/${x.id}`;

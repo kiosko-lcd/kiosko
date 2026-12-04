@@ -355,7 +355,7 @@ export function pluginPage(p: StorePlugin, detail: Pick<StorePluginFile, 'riskyO
     : '';
   const widgets = p.widgets.length
     ? `<section class="ks-section"><h2>${w(k, 'store-widgets')} <small>${p.widgets.length}</small></h2><ul class="ks-widget-list">${p.widgets
-        .map((x) => `<li>${x.shots ? `<span class="ks-thumb">${img(x, '', ' loading="lazy"')}</span>` : `<span class="ks-thumb none">${icon(x.icon ?? pluginIcon(p), 22)}</span>`}<div><b>${esc(textIn(x.name, lang))}</b><p class="ks-dim">${esc(textIn(x.description, lang))}</p><p class="ks-specs"><span class="ks-spec"><span>${w(k, 'store-min')}</span> <span class="ks-mono">${size(x.min)}</span></span><span class="ks-spec"><span>${w(k, 'store-preferred')}</span> <span class="ks-mono">${size(x.preferred)}</span></span><span class="ks-classes" title="${w(k, 'store-fits-on')}">${(x.fits ?? []).map((c) => classIcon(c, k)).join('')}</span>${x.presets?.length ? `<span class="ks-dim ks-presets">${esc(list(x.presets.slice(0, 2).map(presetName), lang))}${x.presets.length > 2 ? ` +${x.presets.length - 2}` : ''}</span>` : ''}</p>${slots.widget?.(x) ?? ''}</div></li>`)
+        .map((x) => `<li>${x.shots ? `<span class="ks-thumb">${img(x, '', ' loading="lazy"')}</span>` : `<span class="ks-thumb none">${icon(x.icon ?? pluginIcon(p), 22)}</span>`}<div><b>${esc(textIn(x.name, lang))}</b><p class="ks-dim">${esc(textIn(x.description, lang))}</p><p class="ks-specs"><span class="ks-spec"><span>${w(k, 'store-min')}</span> <span class="ks-mono">${size(x.min)}</span></span><span class="ks-spec"><span>${w(k, 'store-preferred')}</span> <span class="ks-mono">${size(x.preferred)}</span></span>${x.resources?.memoryMb !== undefined ? `<span class="ks-spec" title="${w(k, 'store-resources-hint')}"><span>${w(k, 'store-memory-short')}</span> <span class="ks-mono">${esc(number(x.resources.memoryMb, lang))} MB</span></span>` : ''}<span class="ks-classes" title="${w(k, 'store-fits-on')}">${(x.fits ?? []).map((c) => classIcon(c, k)).join('')}</span>${x.presets?.length ? `<span class="ks-dim ks-presets">${esc(list(x.presets.slice(0, 2).map(presetName), lang))}${x.presets.length > 2 ? ` +${x.presets.length - 2}` : ''}</span>` : ''}</p>${slots.widget?.(x) ?? ''}</div></li>`)
         .join('')}</ul></section>`
     : '';
   const interludes = p.interludes.length ? `<section class="ks-section"><h2>${w(k, 'store-interludes')} <small>${p.interludes.length}</small></h2><ul class="ks-widget-list">${p.interludes.map((i) => `<li>${(i.poster ?? (p.interludes.length === 1 && p.cover)) ? `<span class="ks-thumb"><img src="${esc(k.root + (i.poster ?? p.cover))}" alt="" loading="lazy" decoding="async" /></span>` : `<span class="ks-thumb none">${icon(i.icon ?? 'clapperboard', 22)}</span>`}<div><b>${esc(textIn(i.name, lang))}</b><p class="ks-dim">${esc(textIn(i.description, lang))}</p></div></li>`).join('')}</ul></section>` : '';
@@ -367,6 +367,10 @@ export function pluginPage(p: StorePlugin, detail: Pick<StorePluginFile, 'riskyO
   const pluginName = (id: string) => textIn(k.index.plugins.find((x) => x.id === id)?.name, lang) || id;
   const pluginLink = (id: string) => (k.index.plugins.some((x) => x.id === id && !x.hidden) ? `<a href="${esc(k.page(id))}">${esc(pluginName(id))}</a>` : esc(id));
   const comma = fullWidth(lang) ? '、' : ', ';
+  // What it says it costs to run (its `resources`): memory, processor, and its note.
+  const res = p.resources;
+  const costs = res ? [res.memoryMb !== undefined ? say(k, 'store-memory').replace('{mb}', number(res.memoryMb, lang)) : '', res.cpu ? say(k, `store-cpu-${res.cpu}`) : ''].filter(Boolean) : [];
+  const resources = res && (costs.length || res.note) ? `<span title="${w(k, 'store-resources-hint')}">${esc(list(costs, lang))}</span>${res.note ? `${costs.length ? '<br />' : ''}<span class="ks-dim">${esc(textIn(res.note, lang))}</span>` : ''}` : '';
   const facts = [
     [w(k, 'store-needs'), p.requires.length ? p.requires.map(pluginLink).join(comma) : w(k, 'store-requires-none')],
     p.optional.length ? [w(k, 'store-uses'), p.optional.map(pluginLink).join(comma)] : null,
@@ -374,6 +378,7 @@ export function pluginPage(p: StorePlugin, detail: Pick<StorePluginFile, 'riskyO
     latest?.sdk ? [w(k, 'store-api'), `<code>${esc(latest.sdk)}</code>`] : null,
     [w(k, 'store-language'), esc(list(p.languages.map((x) => languageName(x, lang)), lang))],
     [w(k, 'store-license'), esc(p.license || '—')],
+    resources ? [w(k, 'store-resources'), resources] : null,
     p.publisher?.name ? [w(k, 'store-author'), esc(p.publisher.name)] : null,
   ].filter((x): x is string[] => !!x);
   const versions = p.releases.slice(0, 8).map((r) => `<li><span class="ks-mono">${esc(r.version)}</span> <span class="ks-dim">${esc(date(r.date, lang))}</span>${r.deprecated ? ` <span class="ks-badge" title="${esc(r.deprecated)}">${w(k, 'store-deprecated')}</span>` : ''}${r.withdrawn ? ` <span class="ks-badge unreviewed">${w(k, 'store-withdrawn')}</span>` : ''}${r.addedPermissions ? ` <span class="ks-badge">${w(k, 'store-more-permissions')}</span>` : ''}</li>`).join('');

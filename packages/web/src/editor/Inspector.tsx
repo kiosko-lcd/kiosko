@@ -10,6 +10,7 @@ import { app, config, draftPage, draftTile, edit, page, screen, selectedTile, se
 import { ProfilePicker, keyFor, profileSourceOf } from './Profiles.tsx';
 import { deleteTile, duplicateTile } from './Stage.tsx';
 import { ContextRules } from './ContextRules.tsx';
+import { warnIfTight } from '../resources.tsx';
 
 export function Inspector() {
   const t = tile.value;
@@ -181,6 +182,7 @@ function TileInspector({ t }: { t: Tile }) {
         </div>
         {adding ? (
           <WidgetPicker onPick={(type) => {
+            warnIfTight(type);
             const wi = widgets.value.get(type);
             setTile((tt) => tt.widgets.push({ id: `w-${Math.random().toString(36).slice(2, 9)}`, type, options: {}, ...(wi?.chrome === 'bare' ? {} : { title: wi?.name }) }));
             setAdding(false);

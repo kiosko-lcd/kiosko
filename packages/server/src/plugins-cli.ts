@@ -7,18 +7,21 @@
  *   kiosko plugins link <dir>…     use a local checkout (development, unpublished plugins)
  *   kiosko plugins remove <id|pkg>…
  *   kiosko plugins check [dir]     conventions, the audit, and every widget painted at several sizes, themes and languages (--strict: warnings fail too)
+ *   kiosko plugins check --resources [dir]
+ *                                  what it costs to run, measured: memory and paint time per widget and in all (--json, --seconds N, --runs N)
  *   kiosko plugins audit <dir|pkg> what its code can do that its permissions don't say, read without running it (--all, --json)
  *   kiosko plugins manifest [dir]  write kiosko-manifest.json (what a store reads)
  *   kiosko plugins dev [dir]       link it and reload it in the running Kiosko on every build
  *   kiosko plugins new <id> [dir]  start a plugin: package.json, a widget, a source, tests, build
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { auditPlugin, auditTarball, declaredLanguages, formatAudit, incompatibility, installSdkResolver, lintPlugin, loadConfig, packageMeta, paths, pluginManifest, type AuditReport, type Registry } from '@kiosko/core';
+import { MALLOC_ENV } from './malloc-boot.ts';
+import { auditPlugin, auditTarball, compareDeclared, cpuOf, stillGrowing, declaredLanguages, formatAudit, incompatibility, installSdkResolver, lintPlugin, loadConfig, MEASURE_SECONDS, measureHere, packageMeta, paths, pluginManifest, suggestMb, type AuditReport, type PaintCost, type Registry } from '@kiosko/core';
 import { SDK_VERSION, capabilitiesIn, localize, type PluginDefinition } from '@kiosko/sdk';
 import { currentSandbox, listSandboxes } from '@kiosko/core/sandbox';
 import { restartHint } from './service.ts';
@@ -61,7 +64,7 @@ export async function loadPluginDir(dir: string, o: { src?: boolean } = {}): Pro
 
 const flagOf = (argv: string[], name: string) => argv.includes(name);
 const optOf = (argv: string[], name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
-const positional = (argv: string[]) => argv.filter((a, i) => !a.startsWith('--') && !['--out', '--port'].includes(argv[i - 1] ?? ''));
+const positional = (argv: string[]) => argv.filter((a, i) => !a.startsWith('--') && !['--out', '--port', '--seconds', '--runs'].includes(argv[i - 1] ?? ''));
 
 /** "midnight es, paper es, midnight de" → "in es, de (2 themes)": which languages, at a glance. */
 function lookList(looks: string[]): string {
@@ -113,6 +116,97 @@ async function check(dir: string, argv: string[]): Promise<{ errors: number; war
   for (const i of [...errors, ...issues.filter((i) => i.level === 'warn')]) console.log(`${i.level === 'error' ? '✗' : '!'} ${i.where}: ${i.message}`);
   console.log(issues.length ? `\n${errors.length} errors, ${issues.length - errors.length} warnings` : '✓ no problems found');
   return { errors: errors.length, warnings: issues.length - errors.length };
+}
+
+/** One measurement in a process of its own (see core's plugin-resources.ts), with malloc as `kiosko start` has it. */
+function measureApart(root: string, widget: string | null, o: { seconds: number; src: boolean }): Promise<PaintCost> {
+  const args = [...process.execArgv.filter((a) => !a.startsWith('--inspect')), process.argv[1]!, 'plugins', '__measure', root, widget ?? '*', '--seconds', String(o.seconds), ...(o.src ? ['--src'] : [])];
+  const own = ['MALLOC_ARENA_MAX', 'MALLOC_MMAP_THRESHOLD_', 'GLIBC_TUNABLES', 'KIOSKO_MALLOC'].some((k) => process.env[k]);
+  const env = { ...process.env, ...(process.platform === 'linux' && !own ? { ...MALLOC_ENV, KIOSKO_MALLOC: 'tuned' } : {}), KIOSKO_QUIET: '1' };
+  return new Promise((resolveCost, reject) => {
+    const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')));
+    child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      const line = out.trim().split('\n').reverse().find((l) => l.startsWith('{"cost"'));
+      if (line) resolveCost((JSON.parse(line) as { cost: PaintCost }).cost);
+      else reject(new Error(`${widget ?? 'all'}: the measuring process ended (${code}) without a figure${err.trim() ? `: ${err.trim().split('\n').slice(-3).join(' ')}` : ''}`));
+    });
+  });
+}
+
+/** `runs` measurements, one after another, each in a fresh process: the one with the median memory, and every run's figure. */
+async function measureMedian(root: string, widget: string | null, o: { seconds: number; src: boolean; runs: number }): Promise<PaintCost & { runsMb: number[] }> {
+  const all: PaintCost[] = [];
+  for (let i = 0; i < o.runs; i++) all.push(await measureApart(root, widget, o));
+  const sorted = [...all].sort((a, b) => a.memoryMb - b.memoryMb);
+  return { ...sorted[Math.floor((sorted.length - 1) / 2)]!, runsMb: all.map((c) => c.memoryMb) };
+}
+
+/**
+ * `kiosko plugins check --resources`: what a plugin costs to run, measured
+ * with its sample data (core's plugin-resources.ts), each widget alone and
+ * all of them together, against what it declares (`resources`).
+ */
+async function resources(dir: string, argv: string[]): Promise<{ errors: number; warnings: number }> {
+  const root = resolve(dir);
+  const src = flagOf(argv, '--src');
+  const json = flagOf(argv, '--json');
+  const seconds = Math.max(5, Math.min(24 * 3600, Number(optOf(argv, '--seconds') ?? MEASURE_SECONDS) || MEASURE_SECONDS));
+  // Resident memory moves by a few MB from one run to the next (V8's spaces, the allocator): the median of three.
+  const runs = Math.max(1, Math.min(9, Number(optOf(argv, '--runs') ?? 3) || 3));
+  const { def } = await loadPluginDir(root, { src });
+  const say = (line: string) => !json && console.log(line);
+  say(`${def.id} v${def.version}: what it costs to run, painted with its sample data for ${seconds} simulated seconds (median of ${runs} runs)`);
+  const widgets: (PaintCost & { declaredMb: number | null; runsMb: number[] })[] = [];
+  const notes: { level: 'error' | 'warn' | 'info'; where: string; message: string }[] = [];
+  for (const w of def.widgets ?? []) {
+    try {
+      const c = await measureMedian(root, w.id, { seconds, src, runs });
+      widgets.push({ ...c, declaredMb: w.resources?.memoryMb ?? null });
+      if (c.error) notes.push({ level: 'error', where: c.type, message: `threw while painting: ${c.error}` });
+      if (w.resources?.memoryMb !== undefined) {
+        const d = compareDeclared(w.resources.memoryMb, c.memoryMb);
+        if (d && d.level === 'warn') notes.push({ ...d, where: c.type });
+      }
+    } catch (err) {
+      notes.push({ level: 'error', where: `${def.id}/${w.id}`, message: (err as Error).message });
+    }
+  }
+  let all: (PaintCost & { runsMb: number[] }) | null = null;
+  if ((def.widgets ?? []).length) {
+    try {
+      all = await measureMedian(root, null, { seconds, src, runs });
+    } catch (err) {
+      notes.push({ level: 'error', where: def.id, message: (err as Error).message });
+    }
+  }
+  const declared = def.resources ?? null;
+  const cpu = all ? cpuOf(all, seconds) : null;
+  if (all) {
+    const d = compareDeclared(declared?.memoryMb, all.memoryMb);
+    if (d) notes.push({ ...d, where: def.id });
+    if (stillGrowing(all)) notes.push({ level: 'warn', where: def.id, message: `still growing in the second half (+${all.growthMb} MB): its caches may not be full yet, so measure longer (--seconds ${Math.min(24 * 3600, seconds * 4)})` });
+    if (cpu && declared?.cpu && declared.cpu !== cpu.cpu) notes.push({ level: 'info', where: def.id, message: `declares cpu "${declared.cpu}"; painting kept a core ${(cpu.busy * 100).toFixed(1)} % busy ("${cpu.cpu}"), not counting its fetches` });
+  }
+  if (json) {
+    console.log(JSON.stringify({ id: def.id, version: def.version, seconds, runs, declared, widgets, plugin: all, busy: cpu?.busy ?? null, suggested: all ? { memoryMb: suggestMb(all.memoryMb), cpu: cpu!.cpu } : null, notes }, null, 2));
+  } else {
+    const rows = [...widgets.map((c) => ({ c, name: c.type, declared: c.declaredMb })), ...(all ? [{ c: all, name: `${def.id} (all together)`, declared: declared?.memoryMb ?? null }] : [])];
+    const pad = Math.max(...rows.map((r) => r.name.length), 6) + 2;
+    say(`\n${'widget'.padEnd(pad)}${'memory'.padStart(9)}${'import'.padStart(9)}${'peak'.padStart(9)}${'2nd half'.padStart(10)}${'declared'.padStart(10)}${'paints'.padStart(8)}${'first'.padStart(10)}${'median'.padStart(10)}${'p95'.padStart(10)}`);
+    for (const { c, name, declared: d } of rows) {
+      const ms = (n: number) => `${n.toFixed(n < 10 ? 1 : 0)} ms`;
+      say(`${name.padEnd(pad)}${`${c.memoryMb} MB`.padStart(9)}${`${c.loadMb} MB`.padStart(9)}${`${c.peakMb} MB`.padStart(9)}${`${c.growthMb >= 0 ? '+' : ''}${c.growthMb} MB`.padStart(10)}${(d === null ? '—' : `${d} MB`).padStart(10)}${String(c.paints).padStart(8)}${ms(c.firstMs).padStart(10)}${ms(c.p50Ms).padStart(10)}${ms(c.p95Ms).padStart(10)}`);
+    }
+    if (all && cpu) say(`\nAll together: ${all.memoryMb} MB once settled (${all.loadMb} of them its import), painting kept a core ${(cpu.busy * 100).toFixed(1)} % busy. To declare: resources: { memoryMb: ${suggestMb(all.memoryMb)}, cpu: '${cpu.cpu}' }`);
+    for (const n of notes) say(`${n.level === 'error' ? '✗' : n.level === 'warn' ? '!' : '·'} ${n.where}: ${n.message}`);
+    say('With its sample data: what it fetches in real use (photos, long lists) can hold more. Round up, and say so in resources.note.');
+  }
+  return { errors: notes.filter((n) => n.level === 'error').length, warnings: notes.filter((n) => n.level === 'warn').length };
 }
 
 /** `kiosko plugins manifest`: the store's record, next to package.json. */
@@ -389,13 +483,21 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
   let names = rest;
   switch (sub) {
     case 'check': {
-      const { errors, warnings } = await check(positional(names)[0] ?? '.', names);
+      const { errors, warnings } = await (flagOf(names, '--resources') ? resources : check)(positional(names)[0] ?? '.', names);
       // --strict: warnings fail too (CI, or a translation that must be complete).
       if (errors || (flagOf(names, '--strict') && warnings)) process.exitCode = 1;
       return;
     }
     case 'manifest':
       return manifest(positional(names)[0] ?? '.', names);
+    case '__measure': {
+      // One measurement, for `check --resources`, in this fresh process: its figures as a line of JSON.
+      const [dir = '.', widget = '*'] = positional(names);
+      const seconds = Number(optOf(names, '--seconds') ?? MEASURE_SECONDS) || MEASURE_SECONDS;
+      const cost = await measureHere(async () => (await loadPluginDir(dir, { src: flagOf(names, '--src') })).def, widget === '*' ? null : [widget], { seconds });
+      console.log(JSON.stringify({ cost }));
+      return;
+    }
     case 'audit':
       return audit(positional(names)[0], names);
     case 'dev':
@@ -484,6 +586,6 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
       return;
     }
     default:
-      console.log('usage: kiosko plugins [list|add <id|pkg>…|link <folder>…|remove <id>…|check [folder]|audit <folder|pkg>|manifest [folder]|dev [folder]|new <id> [folder]]');
+      console.log('usage: kiosko plugins [list|add <id|pkg>…|link <folder>…|remove <id>…|check [--resources] [folder]|audit <folder|pkg>|manifest [folder]|dev [folder]|new <id> [folder]]');
   }
 }

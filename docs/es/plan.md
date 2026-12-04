@@ -927,7 +927,37 @@ Lo que cambia en el camino:
       de JavaScript cada uno: los plugins se cargan otra vez). Arreglar
       `cats/room` quitaría esos baches concretos, pero no el rasterizado en
       el principal ni el siguiente widget lento.
-26. **Lo que cuesta cada plugin, dicho antes de usarlo.** Medido el
+26. **Lo que cuesta cada plugin, dicho antes de usarlo.** *Hecho*
+    (2026-12-03): `resources: { memoryMb, cpu, note }` por plugin y por
+    widget en el SDK, el manifiesto y el índice de la tienda, comprobado
+    por `kiosko plugins check` (cifra positiva, `cpu` conocido, nota en sus
+    idiomas; avisa si un widget declara más que su plugin). Se ve en la
+    ficha del plugin (siempre), en la página de la tienda («Lo que cuesta»,
+    y la memoria de cada widget), y al añadir un widget solo si la memoria
+    libre es menos de 4 veces lo declarado (en macOS, la mitad de la total),
+    en los cinco idiomas. `kiosko plugins check --resources [carpeta]` lo
+    mide: cada widget y todos juntos en un proceso aparte con el malloc de
+    `kiosko start`, media hora simulada con sus animaciones, mediana de
+    tres, y dice qué declarar, si lo declarado se queda corto y si sigue
+    creciendo en la segunda mitad. El tope de un plugin aislado sigue a lo
+    declarado (256 MB + 2 × `memoryMb`, como mucho 2 GB o un cuarto de la
+    RAM) y `loadImageScaled` funciona en su proceso (sin hilos, recogiendo
+    la foto grande en el acto): el marco de fotos con doce fotos de
+    12 MP, que se reiniciaba con los 256 MB fijos, se queda en ~200 MB con
+    un tope de 376. Medidos los 41 oficiales con widgets (media hora
+    simulada, mediana de tres, datos de ejemplo; doom, fractals y video solo
+    traen interludios): 31 se quedan en 40 MB o menos; los que más, share
+    157 MB, cats 150, world 142, homeassistant 108, disks 96, photos y
+    mirror 82, finance 66. Declaran de menos 13 (share 10 MB para 157;
+    disks, clocks, finance, world, chess, network, ntfy, switchbot,
+    electricity, batteries y runners, entre 1,7 y 5 veces; photos 60 para
+    82): toca subirlo en sus repos. captions declara 400 MB por su modelo de
+    voz, que pintando no se ve. Ocho aún crecen en el último cuarto de hora
+    lo bastante para el aviso (world +34 MB, photos +18, calendar +10…) y
+    otros algo menos (share +21, mirror +16, cats +14); cinco minutos se
+    quedaban cortos (cats 86 MB, disks 30). Pintar cuesta 0,1–4,5 ms de
+    mediana; share, el más lento, 6,6 ms (p95 12,7). Guía en
+    docs/plugins.md. Lo que sigue era el plan. Medido el
     2026-11-20: la habitación de los gatos se queda estable en 330–430 MB
     de proceso durante 25 horas simuladas (~3 800 fotogramas), unos
     200–250 MB más que Kiosko sin pintar (sus cachés de gatos dibujados,

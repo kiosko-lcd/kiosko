@@ -74,6 +74,24 @@ test('entryFrom: an official plugin with its manifest', () => {
   assert.deepEqual(validateJson(schema, buildIndex([p], { generatedAt: '2026-11-21T03:17:00Z' })), []);
 });
 
+test('entryFrom: what it costs to run, the plugin\'s and a widget\'s own; nonsense left out', () => {
+  const base = manifest('photos', '0.1.0');
+  const m = {
+    ...base,
+    resources: { memoryMb: 60.4, cpu: 'low', note: { en: 'Photos are kept at the size they are shown at', es: 'Las fotos se guardan al tamaño al que se ven' } },
+    widgets: [{ ...base.widgets[0]!, resources: { memoryMb: 80 } }, { ...base.widgets[1]!, resources: { memoryMb: -3, cpu: 'lots' } }],
+  } as never;
+  const p = entryFrom({ packument: packument('kiosko-plugin-photos', ['0.1.0']), manifest: m })!.plugin;
+  assert.deepEqual(p.resources, { memoryMb: 60, cpu: 'low', note: { en: 'Photos are kept at the size they are shown at', es: 'Las fotos se guardan al tamaño al que se ven' } });
+  assert.deepEqual(p.widgets[0]!.resources, { memoryMb: 80 });
+  assert.equal(p.widgets[1]!.resources, undefined, 'nothing well-formed: nothing kept');
+  assert.deepEqual(validateJson(schema, buildIndex([p], { generatedAt: '2026-12-03T03:17:00Z' })), []);
+  // As the manifest's schema says: the figures and the note, nothing else.
+  assert.deepEqual(validateJson(manifestSchema, { ...base, resources: { memoryMb: 60, cpu: 'low' }, widgets: [{ ...base.widgets[0]!, resources: { memoryMb: 80 } }] }), []);
+  assert.ok(validateJson(manifestSchema, { ...base, resources: { memoryMb: 60, disk: 3 } }).length > 0, 'an unknown figure');
+  assert.ok(validateJson(manifestSchema, { ...base, resources: { cpu: 'lots' } }).length > 0, 'cpu: low, medium or high');
+});
+
 test('entryFrom: no manifest → what package.json says, and why', () => {
   const p = entryFrom({ packument: packument('kiosko-plugin-cosa', ['0.0.3'], { pkg: { os: ['darwin'], description: 'A thing' } }), manifest: null })!.plugin;
   assert.equal(p.tier, 'found');

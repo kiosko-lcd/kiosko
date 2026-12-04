@@ -21,8 +21,34 @@ export default {
     {
       id: 'tile',
       name: 'Tile',
-      async fetch({ options, now, size }) {
+      async fetch({ options, now, size, canvas }) {
         if (options.crash) process.exit(3);
+        if (options.scaled) {
+          // A 12-megapixel photo, shown at 300×200, six times: what loadImageScaled keeps, here, where worker
+          // threads are refused, and how much more the process holds meanwhile (each full-size one collected).
+          const big = canvas.createCanvas(4000, 3000);
+          const bg = big.getContext('2d');
+          for (let k = 0; k < 200; k++) {
+            bg.fillStyle = `hsl(${(k * 37) % 360} 50% 50%)`;
+            bg.fillRect((k * 997) % 4000, (k * 613) % 3000, 300, 250);
+          }
+          const jpeg = await big.encode('jpeg', 85);
+          const start = process.memoryUsage.rss();
+          let most = 0;
+          let img;
+          for (let i = 0; i < 6; i++) {
+            img = await canvas.loadImageScaled(jpeg, { width: 300, height: 200 });
+            most = Math.max(most, process.memoryUsage.rss() - start);
+          }
+          let worker = 'ok';
+          try {
+            const { Worker } = await import('node:worker_threads');
+            new Worker('0', { eval: true }).terminate();
+          } catch (err) {
+            worker = err.code ?? String(err);
+          }
+          return { scaled: [img.width, img.height], worker, mostMb: Math.round(most / 1048576) };
+        }
         if (options.hog) {
           const keep = [];
           for (;;) keep.push(Buffer.alloc(16 * 1024 * 1024, 1));

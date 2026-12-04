@@ -112,6 +112,48 @@ The licence is read as an SPDX expression (`MIT`, `GPL-3.0-or-later`,
 `packages/core/schema/manifest.json`, published at
 https://kioskolcd.dev/store/v1/schema/manifest.json.
 
+### What it costs to run (`resources`)
+
+A plugin says what it costs before anyone adds it: the memory it adds to
+Kiosko while it paints (`memoryMb`, its code, its data and what its widgets
+keep, not Kiosko itself), how busy it keeps the processor (`cpu`: `low`,
+`medium` or `high`) and, if it helps, a `note` in its languages. A widget
+that costs much more than the rest of its plugin says its own; the plugin's
+figure is for all of it, so it is never lower than a widget's.
+
+```ts
+definePlugin({
+  // …
+  resources: { memoryMb: 60, cpu: 'low', note: { en: 'Photos are kept at the size they are shown at', es: '…' } },
+  widgets: [{ id: 'live', /* … */ resources: { memoryMb: 55, cpu: 'medium' } }],
+});
+```
+
+Measure, don't guess: `kiosko plugins check --resources [folder]` paints
+each widget with its sample data once a second for half an hour of
+simulated time (its animations too, as it asks for them; a few minutes of
+real time), each in a process of its own with malloc as `kiosko start`
+sets it, and says what it holds once settled, its peak, its import, what
+it still grew in the second half, and how long its paints take (first,
+median, 95th percentile); then all of them together, which is the
+plugin's figure. Each is the median of three runs (`--runs`), `--seconds`
+changes the half hour (five minutes is too short for a widget that keeps a
+history or a cache: it is still filling it) and `--json` prints it for a
+script. It ends with a line to declare (the figure plus a quarter,
+rounded up to 5 MB) and says when what is declared is too low, and when a
+widget still grows in the second half (a cache with no bound: give it one,
+or measure longer). Its sample data is not the user's: a widget that shows
+what it fetches (a photo library, a long feed) can hold more with real
+data; round up, and say why in `note`.
+
+Kiosko shows it on the plugin's card (Plugins page) and the store's page,
+and, when a widget is added in the editor, warns only if the machine has
+less than four times its figure free (on macOS, which doesn't tell what is
+free, half of all its memory stands for it), with the figure and what to
+do; on a machine with plenty it says nothing. An isolated plugin's memory
+cap follows it (see *Isolation*). `kiosko plugins check` rejects a figure
+that isn't one, a `cpu` it doesn't know and a note missing a language.
+
 ## A widget
 
 ```js
@@ -1095,8 +1137,28 @@ the main thread relays. Not offered while isolated: widget `animation`s
 Its process is started again when it stops on its own (after 1 s, then 2, 4…
 up to a minute between tries), and stopped when the plugin is removed,
 reloaded or switched to Kiosko's process, or when Kiosko ends, however it
-ends: it ends with its IPC channel. Its memory is capped at 256 MB (V8's
-heap at three quarters of it, the whole process checked every 2 s).
+ends: it ends with its IPC channel. Its memory is capped (V8's heap at
+three quarters of the cap, the whole process checked every 2 s): at 256 MB
+when it declares nothing, else at 256 MB plus twice the memory it declares
+(`resources.memoryMb`, read from its kiosko-manifest.json before its code
+runs, and raised if its definition declares more), never over 2 GB or a
+quarter of the machine's memory. 256 MB is what the process may hold with
+nothing of its own (Node, the canvas library and the fonts, with room to
+spare); twice, because the declared figure is what it holds once settled,
+and a photo being decoded or a page of data being parsed costs more for a
+moment. The Plugins page shows the cap next to what it uses.
+
+`canvas.loadImageScaled` works there too: Node's permission model refuses
+worker threads, so the image is decoded and shrunk in the process' own
+thread (its paint waits, Kiosko's doesn't), only the small one is kept, and
+the full one is collected right away rather than whenever V8 gets to it (a
+12-megapixel photo is about 48 MB the canvas library holds outside V8's
+heap, which V8 doesn't count). With the photos plugin (it declares 60 MB,
+so a 376 MB cap) and twelve 12-megapixel photos on a 1920×462 panel, its
+process peaked at about 250 MB and settled at about 200 with malloc as
+`kiosko start` sets it (about 340 and 300 with the system's); without that
+collection it reached the cap and was stopped, and with the old fixed
+256 MB cap it was stopped even with it.
 
 What it costs, measured on Linux with the probe plugin and `clocks/nixie`
 (medians of 40): a process of about 140 MB resident, of which about 38 MB
@@ -1158,6 +1220,8 @@ assert.deepEqual(checkPlugin(plugin), []);                     // every widget, 
 conventions of this guide (option names and units, threshold pairs, risks,
 languages missing from texts, demos, sizes, what it uses from other plugins)
 and exits with an error when something throws. It also runs the audit.
+`kiosko plugins check --resources [folder]` measures what it costs to run
+instead (see *What it costs to run*).
 `createBaseContext({ now, locale })` builds the host-independent part of a
 context for other unit tests.
 

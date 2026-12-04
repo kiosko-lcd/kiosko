@@ -21,6 +21,7 @@ export * from './registry.ts';
 export * from './plugin-meta.ts';
 export * from './plugin-lint.ts';
 export * from './plugin-audit.ts';
+export * from './plugin-resources.ts';
 export * from './licenses.ts';
 export * from './plugin-updates.ts';
 export * from './kiosko-release.ts';

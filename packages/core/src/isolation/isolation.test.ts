@@ -13,7 +13,7 @@ import { isInside } from '../sandbox.ts';
 import { Registry } from '../registry.ts';
 import { Runtime } from '../runtime.ts';
 import { IsolatedPlugin, MEMORY_WATCH_MS, defaultProcessEntry, environmentFor, residentBytes } from './host.ts';
-import { createIsolator, userPathsOf } from './index.ts';
+import { createIsolator, isolationMemoryMb, userPathsOf } from './index.ts';
 import { portCaller, stubPlugin } from './stub.ts';
 import { isolationSupport, kioskoCodeDirs, permissionArgs, type IsolationSupport } from './support.ts';
 
@@ -304,6 +304,70 @@ test('the memory cap: a plugin that eats memory is stopped and started again', {
     // Stopped by its cap, not by the system running out of memory.
     assert.ok(logs.some((l) => /^stopped: it used \d+ MB, over its cap of 512 MB$/.test(l)), logs.join('\n'));
     await until(() => h.status().state === 'running' && h.status().pid !== first, 15_000, 'started again');
+  } finally {
+    h.close();
+  }
+});
+
+test('isolationMemoryMb: the default and twice what it declares, at most 2 GB or a quarter of the machine', () => {
+  const GB = 1024 ** 3;
+  assert.equal(isolationMemoryMb(undefined, 16 * GB), 256, 'nothing declared: the default');
+  assert.equal(isolationMemoryMb(0, 16 * GB), 256);
+  assert.equal(isolationMemoryMb(Number.NaN, 16 * GB), 256);
+  assert.equal(isolationMemoryMb(10, 16 * GB), 276);
+  assert.equal(isolationMemoryMb(60, 16 * GB), 376, '256 + 2 × 60 (photos: 227 MB settled, 343 at its peaks, measured)');
+  assert.equal(isolationMemoryMb(400, 16 * GB), 1056);
+  assert.equal(isolationMemoryMb(5000, 16 * GB), 2048, 'never over 2 GB');
+  assert.equal(isolationMemoryMb(400, 2 * GB), 512, 'nor over a quarter of a small machine');
+  assert.equal(isolationMemoryMb(400, 0.5 * GB), 256, 'but always the default');
+});
+
+test('the memory cap follows what the plugin declares: its manifest before it starts, its definition once it has', { skip: skipUnless }, async () => {
+  // Its real path: on macOS the temporary folder is behind a symlink (/var → /private/var), which the isolated process' permissions resolve.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kiosko-iso-cap-')));
+  const reg = new Registry();
+  try {
+    const plugin = (id: string, manifestMb: number | null, definitionMb: number | null) => {
+      const folder = join(dir, id);
+      mkdirSync(folder);
+      writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: `kiosko-plugin-${id}`, version: '1.0.0', type: 'module', kiosko: { plugin: './index.js', id } }));
+      if (manifestMb !== null) writeFileSync(join(folder, 'kiosko-manifest.json'), JSON.stringify({ id, resources: { memoryMb: manifestMb } }));
+      const resources = definitionMb === null ? '' : `resources: { memoryMb: ${definitionMb} },`;
+      writeFileSync(join(folder, 'index.js'), `export default { id: '${id}', name: '${id}', version: '1.0.0', ${resources} widgets: [{ id: 'w', name: 'W', render() {} }] };`);
+      return folder;
+    };
+    const logs: string[] = [];
+    reg.isolator = createIsolator({ wants: () => true, config: () => normalize({}), support, env: { ...process.env, HOME: home }, home, dirsOf: (id) => ({ data: join(dir, 'data', id), cache: null }), log: (_, m) => logs.push(m) });
+    await reg.loadOne(plugin('plain', null, null));
+    await reg.loadOne(plugin('photos', 60, 60));
+    await reg.loadOne(plugin('grows', 20, 300));
+    const cap = (id: string) => {
+      const h = reg.isolatedHost(id);
+      assert.ok(h, `${id} not isolated: ${JSON.stringify([...reg.problems, ...logs])}`);
+      return h.status().capMb;
+    };
+    assert.equal(cap('plain'), 256, 'nothing declared');
+    assert.equal(cap('photos'), isolationMemoryMb(60));
+    // Its manifest said 20, its definition says 300: the higher one, from now on.
+    assert.equal(cap('grows'), isolationMemoryMb(300));
+    assert.ok(logs.some((l) => l.includes(`memory cap ${isolationMemoryMb(60)} MB`)), logs.join('\n'));
+  } finally {
+    reg.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('canvas.loadImageScaled in the isolated process: shrunk in its own thread, the full size collected, worker threads still refused', { skip: skipUnless }, async () => {
+  // Room for the 4000×3000 picture it paints itself to have a photo (the default cap is 256 MB).
+  const h = host({ memoryMb: 512 });
+  try {
+    await h.start();
+    const r = await h.call('fetch', { type: 'tile', options: { scaled: true }, sources: {}, timeoutMs: 15_000, now: Date.now() }, { timeoutMs: 20_000 });
+    const v = r.value as { scaled: number[]; worker: string; mostMb: number };
+    // Covering 300×200: a 4:3 photo comes 300×225.
+    assert.deepEqual([v.scaled, v.worker], [[300, 225], 'ERR_ACCESS_DENIED']);
+    // Each 48 MB full-size picture collected once shrunk: left to V8, two or three are held at once (100 MB and more).
+    assert.ok(v.mostMb < 60, `the process grew by ${v.mostMb} MB`);
   } finally {
     h.close();
   }

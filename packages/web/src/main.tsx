@@ -154,7 +154,7 @@ function App() {
       {wizardOpen.value && <Wizard />}
       {toast.value && (
         <div class={`toast ${toast.value.kind}`} role="status">
-          <Icon name={toast.value.kind === 'error' ? 'circle-alert' : toast.value.kind === 'ok' ? 'circle-check' : 'info'} size={16} /> {toast.value.text}
+          <Icon name={toast.value.kind === 'error' ? 'circle-alert' : toast.value.kind === 'ok' ? 'circle-check' : toast.value.kind === 'warn' ? 'triangle-alert' : 'info'} size={16} /> {toast.value.text}
         </div>
       )}
     </div>
