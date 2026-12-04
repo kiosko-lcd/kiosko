@@ -664,6 +664,17 @@ html:lang(zh) :is(.lib-hint, .field-help) { font-size: 12.5px; line-height: 1.5;
 .tabs.pills .tab.on { background: var(--elev); color: var(--text); border-color: var(--accent); }
 .tabs.pills .tab:focus-visible { outline-offset: 2px; border-radius: 999px; }
 
+/* ---------- Settings (views/Settings.tsx): six sections in tabs, as the Screens view has them ---------- */
+/* The strip stays in sight while a section scrolls; on a phone it scrolls sideways instead of wrapping. */
+.settings-view > .tabs { position: sticky; top: 0; z-index: 3; margin: 0 0 16px; background: var(--bg); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.settings-view > .tabs::-webkit-scrollbar { display: none; }
+.settings-card .tab-groups { padding-top: 2px; }
+.settings-card .tab-groups.one { columns: 1; }
+.settings-card h4.field-label { margin-top: 14px; }
+.sources-filter { color: var(--text-2); margin: 8px 0 12px; }
+.sources-filter > .input { flex: 0 1 420px; }
+.sources-none:not(:empty) { margin: 10px 0 0; }
+
 /* Help folded to a line; "?" unfolds it. */
 .help { display: flex; align-items: flex-start; gap: 6px; margin: 4px 0 6px; }
 .help-text { flex: 1; min-width: 0; }

@@ -17,6 +17,7 @@ import { effect } from '@preact/signals';
 import { newPage, newWidget, type Tile } from '@kiosko/core/model';
 import { TOUR_CHANNEL, type TourMessage, type TourOrder } from '../../demo/protocol.ts';
 import { addTileAt } from '../editor/Stage.tsx';
+import { openSettings } from '../views/Settings.tsx';
 import { LANGUAGES, languageById } from '@kiosko/sdk/languages';
 import { UI_LANGUAGES, tr } from '../i18n.ts';
 import { config, draftPage, draftScreen, draftTile, edit, go, page, pageId, screen, screenId, selectedTile, selectedWidget, uiTheme, widgets } from '../store.ts';
@@ -227,7 +228,7 @@ export function startTour(): void {
     await wait(1800);
 
     // And the whole look, in one click.
-    await press('.rail-btn[data-view="settings"]', () => go('settings'));
+    await press('.rail-btn[data-view="settings"]', () => openSettings('panels'));
     await press('.theme-swatch[data-theme-id="aurora"]', () => edit((d) => (d.theme = 'aurora')), 1500);
     await press('.rail-btn[data-view="editor"]', () => go('editor'));
     selectedTile.value = null;

@@ -150,8 +150,8 @@ mark when Kiosko starts (Settings can turn it off) and, until the setup is
 done, a card saying how to open the editor. The editor then opens on a
 **setup wizard** (language, your panels, what to show with live previews, place
 and theme) that starts from those screens; skip it and set things up yourself,
-or run it again from **Settings → Setup**. By hand, go to **Screens → Add
-screen**, pick your panel model and its connection:
+or run it again from **Settings → General → Setup**. By hand, go to **Screens →
+Add screen**, pick your panel model and its connection:
 
 | Connection | When |
 |---|---|

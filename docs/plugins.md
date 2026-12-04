@@ -235,7 +235,7 @@ editor) · `ctx.working` (work hours) · `ctx.view` (the view a tap chose, see
 `workday`, `location` and `view`.
 
 **Times and ages.** `ctx.fmt` writes them the same way in every widget, in
-the user's language and with the clock of Settings → Time format:
+the user's language and with the clock of Settings → Panels → Time format:
 
 ```js
 ctx.fmt.time(meeting.start)                 // "09:05" or "9:05 AM" ("9:05 a. m.")
@@ -273,8 +273,8 @@ Rules of thumb that come from running these panels 24/7:
 - **A rise or a fall is `up` or `down`**, never `ok`/`alert`: a price, a
   score or a count against yesterday is a variation, not good or bad news.
   Kiosko swaps them where rises are red (China, Taiwan, Japan, Korea; the
-  user's **Settings → Rises in**), so paint `up` for a rise and let it be.
-  Never colour alone: an arrow or a sign next to the number says it too, on
+  user's **Settings → Panels → Rises in**), so paint `up` for a rise and let it
+  be. Never colour alone: an arrow or a sign next to the number says it too, on
   an e-ink screen (where both are the ink) and for colour-blind readers.
   `up`/`down` came with Kiosko 0.2.24 (capability `trend-colors`); for older
   ones, `ctx.theme.colors.up ?? <your own green>`.
@@ -541,9 +541,9 @@ these when you add or rename one.
   - Durations used as thresholds follow the duration rule (`warnMs`, `alertMs`).
 - **Rises and falls** are `colors.up` and `colors.down` with an arrow or a
   sign, never `ok`/`alert` (see *The render context*). Which colour a rise is
-  belongs to the user (**Settings → Rises in**, the config's `risesIn`), not
-  to a plugin: no option of your own for it on Kiosko 0.2.24 and later
-  (`hasCapability('trend-colors')`).
+  belongs to the user (**Settings → Panels → Rises in**, the config's
+  `risesIn`), not to a plugin: no option of your own for it on Kiosko 0.2.24 and
+  later (`hasCapability('trend-colors')`).
 - **Durations** are milliseconds with `t.duration()` and a name ending in
   `Ms` (`rotateMs`, `staleMs`, `holdMs`, `historyMs`, `maxAgeMs`). The editor
   shows them in s, min or h, so there is no reason for `…Min`, `…Minutes` or
@@ -1059,9 +1059,9 @@ screen takes is the one Kiosko trusts for its own.
 
 ## Screens in threads of their own
 
-Kiosko may paint each screen in a thread of its own (Settings → *Paint each
-screen in its own thread*: automatic with two or more screens on and a core
-to spare for each, always or never; each screen can say otherwise in
+Kiosko may paint each screen in a thread of its own (Settings → Advanced →
+*Paint each screen in its own thread*: automatic with two or more screens on and
+a core to spare for each, always or never; each screen can say otherwise in
 Screens), so a slow widget on one screen doesn't slow the others. What runs
 where:
 

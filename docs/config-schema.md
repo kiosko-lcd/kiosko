@@ -49,7 +49,7 @@ Settings every widget or source shares, whatever its plugin:
 | top level | `timeFormat` | `"auto"` (the language's habit), `"24h"` or `"12h"`: how every widget writes clock times |
 | top level | `risesIn` | `"auto"` (red in Chinese, Japanese and Korean, green elsewhere), `"green"` or `"red"`: the colour of a rise in widgets that show variations (`theme.colors.up`); a fall gets the other. Errors and warnings keep their colours |
 | top level | `threads` | `"auto"` (default), `"always"` or `"never"`: paint each screen in a thread of its own (auto: with two or more screens on and a core to spare for each; never: all on the main thread, as before) |
-| top level | `setup` | `"pending"` as the first run writes it (the panels say how to open the editor), then `"done"` or `"skipped"`: the editor's first-run setup has been gone through (or skipped) and is not offered on its own again; Settings → Setup runs it any time. Missing: offered while the config is still the first run's |
+| top level | `setup` | `"pending"` as the first run writes it (the panels say how to open the editor), then `"done"` or `"skipped"`: the editor's first-run setup has been gone through (or skipped) and is not offered on its own again; Settings → General → Setup runs it any time. Missing: offered while the config is still the first run's |
 | top level | `theme` | the panels' colour theme: `midnight` (default), `graphite`, `aurora`, `phosphor`, `paper` or `ink` |
 | top level | `themeSchedule` | the theme by time of day: `[{ "at": "sunrise", "theme": "paper" }, { "at": "sunset+30", "theme": "midnight" }]` (see [The theme by time of day](#the-theme-by-time-of-day)) |
 | a screen | `theme`, `themeSchedule` | this screen's own theme, or theme by time of day; they go before the top-level ones |
@@ -90,10 +90,10 @@ still holds. The order of the list doesn't matter, only the times.
 
 `at` is a local time, `"HH:MM"` (24 h), or `"sunrise"` or `"sunset"`, with
 an optional offset in minutes up to 720 (`"sunset+30"`, `"sunrise-15"`).
-Sunrise and sunset are worked out for the `location` in Settings, day by
-day. With no location, sunrise is taken as 07:00 and sunset as 20:00 (the
-editor and `kiosko config validate` say so); the same happens on a day when
-the sun doesn't rise or set, near the poles. A point with an `at` or a
+Sunrise and sunset are worked out for the `location` in Settings → Location and
+hours, day by day. With no location, sunrise is taken as 07:00 and sunset as
+20:00 (the editor and `kiosko config validate` say so); the same happens on a
+day when the sun doesn't rise or set, near the poles. A point with an `at` or a
 theme Kiosko doesn't know is an error for `validate` and is skipped on the
 panels; a schedule with no valid point, or an empty one, is as if there
 were none.
@@ -114,8 +114,8 @@ interludes, isolated plugins and the editor's previews and thumbnails. Each
 schedule is worked out once per switch point, not on every frame.
 
 In the editor, both are under **Change with the time of day**: in
-**Settings**, below the panel themes, and on each screen, below its theme.
-They show the theme now and the next change.
+**Settings → Panels**, below the panel themes, and on each screen, below its
+theme. They show the theme now and the next change.
 
 `kiosko config schema` prints the same schema with the plugins installed on
 your machine, third-party ones included. If you use plugins of your own,

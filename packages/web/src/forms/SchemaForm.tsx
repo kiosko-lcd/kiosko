@@ -86,7 +86,7 @@ export function SchemaForm({ schema, value, onChange, idPrefix = 'f' }: { schema
 function Label({ id, schema, name }: { id: string; schema: JsonSchema; name: string }) {
   const ui = schema['x-ui'] ?? {};
   return (
-    <label class="field-label" for={id}>
+    <label class="field-label" id={`${id}-label`} for={id}>
       {loc(ui.label) || humanize(name)}
     </label>
   );
@@ -130,9 +130,11 @@ function Control({ id, name, schema, value, onChange }: { id: string; name: stri
     const labels = ui.labels ?? {};
     if (schema.enum.length <= 4) {
       return (
-        <div class="segmented" role="radiogroup" id={id}>
+        // Buttons that say whether they are pressed, in a group named by the field's label (a
+        // `radiogroup` would owe arrow keys and one Tab stop; the editor's other choices are these).
+        <div class="segmented" role="group" id={id} aria-labelledby={`${id}-label`}>
           {schema.enum.map((v) => (
-            <button type="button" role="radio" aria-checked={value === v} class={value === v ? 'on' : ''} onClick={() => onChange(v)}>
+            <button type="button" aria-pressed={value === v} class={value === v ? 'on' : ''} onClick={() => onChange(v)}>
               {loc(labels[v]) || humanize(v)}
             </button>
           ))}

@@ -62,7 +62,7 @@ höchstens 500 Werte.
 **Farben nach Wert** ist eine Liste von Regeln; die erste, die zutrifft, gibt
 dem Wert seine Farbe (Grün, Blau, Bernstein, Rot, die Akzentfarbe des Themas
 oder Gedämpft; oder **Anstieg** und **Rückgang** für eine Veränderung, grün
-und rot oder umgekehrt, wie **Einstellungen → Anstiege in** sagt):
+und rot oder umgekehrt, wie **Einstellungen → Panels → Anstiege in** sagt):
 
 | Regel | Trifft zu, wenn der Wert … ist |
 |---|---|
@@ -122,11 +122,11 @@ eine Konfiguration von jemand anderem übernimmt).
 
 ### Einrichten
 
-Gib unter **Einstellungen → Push** einen Namen ein (Kleinbuchstaben, Ziffern,
-`-` und `_`, z. B. `backup`) und klick auf **Hinzufügen**. Kiosko erzeugt
-dafür ein zufälliges Token und zeigt URL, Token und ein `curl` zum
-Ausprobieren. Dann füg einer Seite ein **Push**-Widget hinzu und wähle diesen
-Namen.
+Gib unter **Einstellungen → Integrationen → Push** einen Namen ein
+(Kleinbuchstaben, Ziffern, `-` und `_`, z. B. `backup`) und klick auf
+**Hinzufügen**. Kiosko erzeugt dafür ein zufälliges Token und zeigt URL, Token
+und ein `curl` zum Ausprobieren. Dann füg einer Seite ein **Push**-Widget hinzu
+und wähle diesen Namen.
 
 ```sh
 curl -X POST -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
@@ -221,7 +221,7 @@ aufzurufen (das [Wartezimmer-Plugin](https://github.com/kiosko-lcd/kiosko-plugin
 ohne ein Skript zu schreiben: auf diesem Computer unter
 `http://127.0.0.1:7420/call/` und, mit **Pushes aus dem Netzwerk**, von
 jedem Computer unter `https://<kiosko>:7429/call/`. **Einstellungen →
-Push** und die Karte der Netzwerk-Bildschirme verlinken sie.
+Integrationen → Push** und die Karte der Netzwerk-Bildschirme verlinken sie.
 
 - **Einrichtung**, einmal: der Push-Name (standardmäßig `waiting-room`),
   sein Token, die Warteschlange, wenn die Anzeige mehrere zeigt, der
@@ -260,7 +260,7 @@ Am Ende des Backup-Skripts:
 
 ```sh
 #!/bin/sh
-TOKEN=…   # Einstellungen → Push → backup
+TOKEN=…   # Einstellungen → Integrationen → Push → backup
 if restic backup /home; then
   body='{"title": "Backup", "value": "OK", "text": "'"$(date +%H:%M)"'", "level": "ok", "ttlMs": 129600000}'
 else

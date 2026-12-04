@@ -362,10 +362,27 @@ async function fullCheck(browser) {
   });
   check('the editor shows the kept layout', railEl && Math.abs(parseFloat(railEl) - ((4 * 80 - 10) / 1920) * 100) < 1, `rail width ${railEl}`);
 
-  // Panel theme, editor light mode.
+  // Panel theme (Settings opens on Panels), then editor light mode (in General). Settings' sections
+  // are tabs: one stop, End goes to the last, and the address follows (no Integrations in the demo).
   await page.locator('.rail-btn').nth(3).click();
   await page.waitForSelector('.theme-swatch');
   await page.locator('.theme-swatch').nth(1).click();
+  const sectionTabs = () => page.evaluate(() => ({
+    tabs: [...document.querySelectorAll('[role="tab"][id^="settings-tab-"]')].map((t) => `${t.id.replace('settings-tab-', '')}${t.getAttribute('aria-selected') === 'true' ? '*' : ''}`).join(' '),
+    hash: location.hash,
+    focus: document.activeElement?.id ?? '',
+  }));
+  const onEntry = await sectionTabs();
+  await page.locator('#settings-tab-panels').focus();
+  await page.keyboard.press('End');
+  const atEnd = await sectionTabs();
+  await page.locator('#settings-tab-general').click();
+  const atGeneral = await sectionTabs();
+  check(
+    "Settings' sections are tabs, and the address follows",
+    onEntry.tabs === 'panels* place sources general advanced' && atEnd.hash === '#/settings/advanced' && atEnd.focus === 'settings-tab-advanced' && atGeneral.hash === '#/settings/general' && atGeneral.tabs.includes('general*'),
+    `${onEntry.tabs}; End → ${atEnd.hash} (${atEnd.focus}); General → ${atGeneral.hash}`,
+  );
   await page.locator('.segmented button', { hasText: 'Light' }).click();
   check('editor light mode', (await page.evaluate(() => document.documentElement.dataset.theme)) === 'light');
   await shot(page, 'demo-settings-light.jpg');
@@ -508,6 +525,8 @@ async function smoke(browser, name) {
   const thumbs = await page.$$eval('.page-card img', (l) => l.filter((i) => i.complete && i.naturalWidth > 0).length);
   await shot(page, `demo-${name}.jpg`);
   await page.locator('.rail-btn').nth(3).click();
+  // The version and platform are in Settings → Advanced.
+  await page.locator('#settings-tab-advanced').click().catch(() => undefined);
   const platform = await page.locator('.card .muted.small', { hasText: 'Kiosko' }).last().innerText().catch(() => '');
   check(`${name}: preview and page thumbnails paint`, painted(s) && thumbs === 3, `colours ${s?.colours}, ${thumbs} thumbnails; ${platform}`);
   check(`${name}: no console errors`, errors.length === 0, errors.slice(0, 5).join(' | '));

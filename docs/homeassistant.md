@@ -37,9 +37,9 @@ While Kiosko is not running they show as unavailable.
 2. A user for Kiosko: with the Mosquitto add-on any Home Assistant user can
    log in to the broker; a dedicated one (*Settings → People → Users*, not an
    administrator) is better.
-3. In Kiosko: *Settings → Home Assistant*, switch it on, and give the broker
-   (`mqtt://homeassistant.local:1883`, or `mqtts://…:8883` for TLS), the user
-   and the password. The card says *connected* when it is.
+3. In Kiosko: *Settings → Integrations → Home Assistant*, switch it on, and give
+   the broker (`mqtt://homeassistant.local:1883`, or `mqtts://…:8883` for TLS),
+   the user and the password. The card says *connected* when it is.
 
 The screens appear in Home Assistant at once, under *Settings → Devices &
 services → MQTT*, named "Kiosko" and the screen's name. Renaming a screen or

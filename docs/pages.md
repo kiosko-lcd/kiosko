@@ -9,7 +9,7 @@ This guide covers which one is on the panel at each moment.
   (`durationMs`, 10 minutes by default), against the wall clock: two Kiosko
   machines with the same pages show the same one.
 - **When.** A page can show *always*, only *in work hours* or only *outside
-  them* (`when`, see the work schedule in Settings).
+  them* (`when`, see the work hours in Settings → Location and hours).
 - **Pinned.** The pin on a page's card keeps that page on (`pinnedPage`; Home
   Assistant and the API can pin one too).
 - **Interludes** play every so often over whatever page is on, and **alerts**
