@@ -9,6 +9,7 @@ import { DEFAULT_NETWORK_SCREENS, type DeviceConfig, type NetworkScreens, type N
 import { api, type BrowserLink, type BrowserState, type BrowserTls } from '../api.ts';
 import { Toggle } from '../forms/SchemaForm.tsx';
 import { Help } from '../forms/Help.tsx';
+import { radioGroup } from '../forms/radio.ts';
 import { Icon } from '../icons.tsx';
 import { browserGuideUrl, clock, dateTime, errorText, listOf, t, tr } from '../i18n.ts';
 import { en, type Key } from '../lang/index.ts';
@@ -333,8 +334,14 @@ export function BrowserPairBox({ screenId, onDone, onCancel }: { screenId?: stri
   const enabled = config.value?.networkScreens?.enabled === true;
   const waiting = st?.waiting ?? [];
   const chosen = waiting.find((w) => w.uid === pick) ?? (waiting.length === 1 ? waiting[0] : undefined);
+  const radios = radioGroup(waiting.map((w) => chosen?.uid === w.uid));
+  /** The last pick was a click (not the arrow keys, which go on along the list). */
+  const clicked = useRef(false);
+  // A browser chosen (the only one waiting, or a click on one): on to its code. Not while the arrow
+  // keys go along the list choosing: the focus stays with them.
   useEffect(() => {
-    if (chosen) input.current?.focus();
+    if (chosen && (clicked.current || !document.activeElement?.closest('.browser-waiting'))) input.current?.focus();
+    clicked.current = false;
   }, [chosen?.uid]);
   const finish = async () => {
     if (!chosen) return;
@@ -381,9 +388,13 @@ export function BrowserPairBox({ screenId, onDone, onCancel }: { screenId?: stri
           ) : (
             <>
               <p class="muted small">{tr('browser.pairHint')}</p>
-              <div class="browser-waiting" role="radiogroup" aria-label={tr('browser.waiting')}>
-                {waiting.map((w) => (
-                  <button role="radio" aria-checked={chosen?.uid === w.uid} class={`menu-item ${chosen?.uid === w.uid ? 'on' : ''}`} onClick={() => setPick(w.uid)}>
+              <div class="browser-waiting" role="radiogroup" aria-label={tr('browser.waiting')} onKeyDown={radios.onKeyDown}>
+                {waiting.map((w, i) => (
+                  <button role="radio" aria-checked={chosen?.uid === w.uid} tabIndex={radios.tabIndex(i)} class={`menu-item ${chosen?.uid === w.uid ? 'on' : ''}`} onClick={(e) => {
+                    // A click has a count (`detail`); the arrow keys' click (forms/radio.ts) and Space have none.
+                    clicked.current = e.detail > 0;
+                    setPick(w.uid);
+                  }}>
                     <Icon name={w.h > w.w ? 'smartphone' : 'tablet'} size={18} />
                     <span class="bw-text">
                       <span>

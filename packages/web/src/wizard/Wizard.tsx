@@ -13,6 +13,7 @@ import { installableRelease, marketFor, type StorePlugin } from '@kiosko/core/st
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
 import { Tabs } from '../forms/Tabs.tsx';
+import { radioGroup } from '../forms/radio.ts';
 import { UI_LANGUAGES, aside, errorText, remoteGuideUrl, t, tr, uiLanguage, usbGuideUrl } from '../i18n.ts';
 import { app, commit, config, edit, go, lastFrame, notify, pageId, screenId, toast, widgets } from '../store.ts';
 import { InstallDialog, loadStore, store, where } from '../views/Store.tsx';
@@ -272,6 +273,8 @@ function Welcome() {
   // Not an edit of the person's work: the setup is still to do after it.
   const choose = (v: string) => commit((d) => (d.locale = v === 'auto' ? 'auto' : v));
   const current = auto ? 'auto' : editorLang;
+  const options = [['auto', aside(name(editorLang), tr('settings.auto'))] as const, ...UI_LANGUAGES.map((l) => [l.id, l.name] as const)];
+  const radios = radioGroup(options.map(([v]) => current === v));
   return (
     <>
       <p class="wiz-lead">{tr('wiz.what')}</p>
@@ -282,9 +285,9 @@ function Welcome() {
       </ul>
       <fieldset class="wiz-field">
         <legend>{tr('wiz.language')}</legend>
-        <div class="wiz-choices" role="radiogroup" aria-label={tr('wiz.language')}>
-          {[['auto', aside(name(editorLang), tr('settings.auto'))] as const, ...UI_LANGUAGES.map((l) => [l.id, l.name] as const)].map(([v, l]) => (
-            <button class={`wiz-choice ${current === v ? 'on' : ''}`} role="radio" aria-checked={current === v} lang={v === 'auto' ? undefined : v} onClick={() => choose(v)}>
+        <div class="wiz-choices" role="radiogroup" aria-label={tr('wiz.language')} onKeyDown={radios.onKeyDown}>
+          {options.map(([v, l], i) => (
+            <button class={`wiz-choice ${current === v ? 'on' : ''}`} role="radio" aria-checked={current === v} tabIndex={radios.tabIndex(i)} lang={v === 'auto' ? undefined : v} onClick={() => choose(v)}>
               {l}
             </button>
           ))}
@@ -435,28 +438,31 @@ function Panels() {
         <section class="wiz-chosen" aria-label={tr('wiz.yourPanels')}>
           <h3>{tr('wiz.yourPanels')}</h3>
           {s.panels.length > 1 && <p class="muted small">{tr('wiz.manyHint')}</p>}
-          {s.panels.map((p, n) => (
-            <div class="wiz-panel-row">
-              <PanelGlyph w={pictureOf(p).width} h={pictureOf(p).height} />
-              <label class="wiz-name">
-                <span class="field-label">{t('wiz.nameOf', { n: n + 1 })}</span>
-                <input class="input" value={p.name} onInput={(e) => update(p.id, (x) => ({ ...x, name: (e.target as HTMLInputElement).value }))} />
-              </label>
-              <div class="segmented" role="radiogroup" aria-label={tr('screens.orientation')}>
-                {([false, true] as const).map((portrait) => (
-                  <button role="radio" aria-checked={p.portrait === portrait} class={p.portrait === portrait ? 'on' : ''} onClick={() => update(p.id, (x) => ({ ...x, portrait }))}>
-                    <Icon name={portrait ? 'rectangle-vertical' : 'rectangle-horizontal'} size={14} /> {tr(portrait ? 'screens.portrait' : 'screens.landscape')}
-                  </button>
-                ))}
+          {s.panels.map((p, n) => {
+            const turns = radioGroup([!p.portrait, p.portrait]);
+            return (
+              <div class="wiz-panel-row">
+                <PanelGlyph w={pictureOf(p).width} h={pictureOf(p).height} />
+                <label class="wiz-name">
+                  <span class="field-label">{t('wiz.nameOf', { n: n + 1 })}</span>
+                  <input class="input" value={p.name} onInput={(e) => update(p.id, (x) => ({ ...x, name: (e.target as HTMLInputElement).value }))} />
+                </label>
+                <div class="segmented" role="radiogroup" aria-label={tr('screens.orientation')} onKeyDown={turns.onKeyDown}>
+                  {([false, true] as const).map((portrait, i) => (
+                    <button role="radio" aria-checked={p.portrait === portrait} tabIndex={turns.tabIndex(i)} class={p.portrait === portrait ? 'on' : ''} onClick={() => update(p.id, (x) => ({ ...x, portrait }))}>
+                      <Icon name={portrait ? 'rectangle-vertical' : 'rectangle-horizontal'} size={14} /> {tr(portrait ? 'screens.portrait' : 'screens.landscape')}
+                    </button>
+                  ))}
+                </div>
+                <small class="muted wiz-size">
+                  {pictureOf(p).width}×{pictureOf(p).height} · {p.from === 'usb' || p.from === 'trcc' || p.from === 'remote' ? tr('wiz.connected') : tr('wiz.virtual')}
+                </small>
+                <button class="icon-btn" title={tr('wiz.remove')} aria-label={`${tr('wiz.remove')}: ${p.name}`} onClick={() => remove(p.id)}>
+                  <Icon name="x" size={15} />
+                </button>
               </div>
-              <small class="muted wiz-size">
-                {pictureOf(p).width}×{pictureOf(p).height} · {p.from === 'usb' || p.from === 'trcc' || p.from === 'remote' ? tr('wiz.connected') : tr('wiz.virtual')}
-              </small>
-              <button class="icon-btn" title={tr('wiz.remove')} aria-label={`${tr('wiz.remove')}: ${p.name}`} onClick={() => remove(p.id)}>
-                <Icon name="x" size={15} />
-              </button>
-            </div>
-          ))}
+            );
+          })}
         </section>
       )}
       <details class="wiz-help" open={!!none || errors.length > 0}>
@@ -541,12 +547,14 @@ function Show() {
   // One panel's starting pages to pick from.
   const templates = (p: PanelChoice) => {
     const options: Template[] = [...(p.template === CURRENT || p.screen ? [{ id: CURRENT, icon: 'monitor-check', needs: [], wide: [] } as Template] : []), ...ctx.templates];
+    const isOn = (tp: Template) => p.template === tp.id || (tp.id === STARTER && !options.some((o) => o.id === p.template));
+    const radios = radioGroup(options.map(isOn));
     return (
-      <div class={`wiz-templates ${pictureOf(p).height > pictureOf(p).width ? 'tall' : ''}`} role="radiogroup" aria-label={t('wiz.showFor', { name: p.name })}>
-        {options.map((tp) => {
-          const on = p.template === tp.id || (tp.id === STARTER && !options.some((o) => o.id === p.template));
+      <div class={`wiz-templates ${pictureOf(p).height > pictureOf(p).width ? 'tall' : ''}`} role="radiogroup" aria-label={t('wiz.showFor', { name: p.name })} onKeyDown={radios.onKeyDown}>
+        {options.map((tp, i) => {
+          const on = isOn(tp);
           return (
-            <button role="radio" aria-checked={on} class={`wiz-template ${on ? 'on' : ''}`} onClick={() => set((x) => ({ ...x, panels: x.panels.map((y) => (y.id === p.id ? { ...y, template: tp.id } : y)) }))}>
+            <button role="radio" aria-checked={on} tabIndex={radios.tabIndex(i)} class={`wiz-template ${on ? 'on' : ''}`} onClick={() => set((x) => ({ ...x, panels: x.panels.map((y) => (y.id === p.id ? { ...y, template: tp.id } : y)) }))}>
               <Preview panel={p} template={tp.id} ctx={ctx} />
               <span class="wiz-template-name">
                 <Icon name={tp.icon} size={15} /> {templateName(tp)}
@@ -670,6 +678,7 @@ function Touches() {
   };
   const service = a.kioskoUpdate?.install.service;
   const newer = a.updates?.kiosko;
+  const themes = radioGroup(a.themes.map((th) => (s.theme ?? cfg.theme) === th.id));
   return (
     <>
       <p class="wiz-lead">{tr('wiz.touchesLead')}</p>
@@ -722,11 +731,11 @@ function Touches() {
         <h3>
           <Icon name="palette" size={16} /> {tr('settings.panelTheme')}
         </h3>
-        <div class="theme-grid" role="radiogroup" aria-label={tr('settings.panelTheme')}>
-          {a.themes.map((th) => {
+        <div class="theme-grid" role="radiogroup" aria-label={tr('settings.panelTheme')} onKeyDown={themes.onKeyDown}>
+          {a.themes.map((th, i) => {
             const on = (s.theme ?? cfg.theme) === th.id;
             return (
-              <button role="radio" aria-checked={on} class={`theme-swatch ${on ? 'on' : ''}`} onClick={() => set((x) => ({ ...x, theme: th.id }))} style={{ background: th.colors.bg, color: th.colors.ink, borderRadius: `${Math.min(14, th.radius)}px` }}>
+              <button role="radio" aria-checked={on} tabIndex={themes.tabIndex(i)} class={`theme-swatch ${on ? 'on' : ''}`} onClick={() => set((x) => ({ ...x, theme: th.id }))} style={{ background: th.colors.bg, color: th.colors.ink, borderRadius: `${Math.min(14, th.radius)}px` }}>
                 <span class="sw-card" style={{ background: th.colors.surface, borderColor: th.colors.surfaceEdge, borderRadius: `${Math.min(10, th.radius / 1.5)}px` }}>
                   <span class="sw-line" style={{ background: th.colors.ink }} />
                   <span class="sw-line short" style={{ background: th.colors.inkDim }} />
