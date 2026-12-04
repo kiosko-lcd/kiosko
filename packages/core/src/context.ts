@@ -249,6 +249,30 @@ export function choosePage(screen: Pick<Screen, 'pages'>, now: number, working: 
   return pickPage(rotation.some((p) => p.enabled !== false) ? rotation : eligible, now);
 }
 
+/**
+ * The pages of a screen that can come on its panel, for the data they need
+ * (`Runtime.refreshWanted`): none on a disabled screen. A pinned page wins
+ * over the rotation and the context pages (`choosePage`), so with one that
+ * shows whatever the time (enabled, `when` always) only it can, unless the
+ * screen takes taps (`touch`): a tap goes to the pages of the rotation
+ * before the pin (screen-runner's `tapPages`). Otherwise every enabled page:
+ * those of the rotation, the context pages (a rule brings them up at any
+ * moment), those a tap goes through. Disabled pages never come on (`pickPage`
+ * leaves them out). Pages whose `when` doesn't fit now are kept: work hours
+ * begin at any minute. `current`, the page on the panel now (a tap from the
+ * editor's picture may have brought it), is always one.
+ */
+export function reachablePages(screen: Pick<Screen, 'enabled' | 'pages'>, o: { pinned: string | null; touch: boolean; current?: string | null }): Set<string> {
+  const out = new Set<string>();
+  if (!screen.enabled) return out;
+  const on = screen.pages.filter((p) => p.enabled !== false);
+  const always = (p: Page) => whenMatches(p.when, true) && whenMatches(p.when, false);
+  const pinned = o.touch || !o.pinned ? undefined : on.find((p) => p.id === o.pinned && always(p));
+  for (const p of pinned ? [pinned] : on) out.add(p.id);
+  if (o.current) out.add(o.current);
+  return out;
+}
+
 // ---------------------------------------------------------------- over time
 
 interface Held {
