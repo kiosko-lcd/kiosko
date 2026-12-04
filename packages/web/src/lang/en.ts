@@ -224,6 +224,36 @@ export const en = {
   'screens.frames.one': '{n} frame sent',
   'screens.frames.other': '{n} frames sent',
   'screens.export': 'Export layout',
+  'common.unit': 'unit',
+  'common.moreHelp': 'More help',
+  'screens.tabConnection': 'Connection',
+  'screens.tabPicture': 'Picture',
+  'screens.tabAlerts': 'Alerts',
+  'screens.settingsOf': 'Settings of {name}',
+  'screens.groupLink': 'How the picture gets there',
+  'screens.groupSize': 'Size and orientation',
+  'screens.groupLook': 'Look',
+  'screens.groupReading': 'Reading',
+  'screens.groupCare': 'Panel care',
+  'screens.groupBacklight': 'Backlight',
+  'screens.groupSound': 'Sound',
+  'screens.groupFrames': 'Frames',
+  'screens.groupLive': 'Live status',
+  'screens.sumFrom': 'From {level}',
+  'screens.sumQuiet': 'quiet {from}–{to}',
+  'screens.sumSchedule': 'changes with the time of day',
+  'screens.sumPaired': 'paired',
+  'screens.sumNotPaired': 'not paired',
+  'screens.interludesOn.one': '{n} on',
+  'screens.interludesOn.other': '{n} on',
+  'screens.noInterludes': 'None',
+  'screens.noPicture': 'No picture yet',
+  'screens.disabled': 'Disabled',
+  'screens.attention': 'Needs a look',
+  'screens.changePairing': 'Change how “{screen}” connects? It forgets {device}, its pairing and its own settings: to use it again, it has to be paired again.',
+  'screens.changePresence': 'Change how “{screen}” connects? It forgets its frame folder and how it knows its panel is plugged in.',
+  'screens.deleteConfirm.one': 'Delete “{name}” and its page?',
+  'screens.deleteConfirm.other': 'Delete “{name}” and its {n} pages?',
   'plugins.title': 'Plugins',
   'plugins.subtitle': 'Everything on the panel comes from a plugin. Built-in ones ship with Kiosko.',
   'plugins.install': 'Install from npm',
@@ -1015,6 +1045,6 @@ export const en = {
 export type Key = keyof typeof en;
 
 /** Texts with a count: en.ts has their `.one` and `.other`; a language may add the forms its rules have. */
-export type PluralKey = 'screens.frames' | 'plugins.widgets' | 'plugins.sources' | 'plugins.interludes' | 'profiles.usedBy' | 'profiles.count';
+export type PluralKey = 'screens.frames' | 'screens.interludesOn' | 'screens.deleteConfirm' | 'plugins.widgets' | 'plugins.sources' | 'plugins.interludes' | 'profiles.usedBy' | 'profiles.count';
 /** A dictionary: every key, plus any of `.zero` `.two` `.few` `.many` its plural rules use (Polish, Arabic…). */
 export type Dictionary = Record<Key, string> & Partial<Record<`${PluralKey}.${'zero' | 'two' | 'few' | 'many'}`, string>>;

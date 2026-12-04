@@ -105,7 +105,7 @@ Der Code gilt für einen Versuch und 2 Minuten.
 
 ## Ausrichtung
 
-Auf der Karte des Bildschirms in Kiosko: *Querformat* oder *Hochformat*, und
+In Kiosko, im Reiter **Verbindung** des Bildschirms: *Querformat* oder *Hochformat*, und
 *Um 180° drehen*. Kiosko schickt die Seite so, wie du sie im Editor
 siehst, und der Bildschirm dreht sie selbst, ohne Aufwand. Steht sie auf dem
 Kopf, drücke *Um 180° drehen*. Es gilt Kioskos Einstellung: der Bildschirm bekommt
@@ -113,13 +113,13 @@ sie bei jeder Verbindung.
 
 ## Helligkeit und Temperatur
 
-Ab Bildschirm-Firmware 0.1.2 hat die Karte des Bildschirms einen Regler für
-die **Helligkeit** (0–100 %). Der Bildschirm behält sie, auch ohne Kiosko.
+Ab Bildschirm-Firmware 0.1.2 hat der Reiter **Bild** des Bildschirms einen
+Regler für die **Helligkeit** (0–100 %). Der Bildschirm behält sie, auch ohne Kiosko.
 Nicht gesetzt, nimmt er seine eigene: 70 % oder die auf seiner
 Einrichtungsseite gewählte. Weniger Helligkeit heißt weniger Wärme.
 
-**Nachtmodus** (Bildschirm-Firmware 0.1.4 oder neuer): auf der Karte
-einschalten, die Uhrzeiten wählen (etwa 22:30 bis 07:00) und die Helligkeit
+**Nachtmodus** (Bildschirm-Firmware 0.1.4 oder neuer): unter demselben
+Regler einschalten, die Uhrzeiten wählen (etwa 22:30 bis 07:00) und die Helligkeit
 nachts, bis *Licht aus*. Wenn die Nacht endet, kehrt der Bildschirm zu seiner
 Helligkeit zurück. Alarme, die den Bildschirm übernehmen, leuchten trotzdem
 hell. Und immer wenn Kiosko den Bildschirm schwarz zeigt (aus Home Assistant
@@ -127,12 +127,13 @@ ausgeschaltet, oder schlafend, weil auf der Seite nichts zu zeigen ist), geht
 auch seine Beleuchtung aus. Nichts davon wird auf dem Bildschirm gespeichert:
 Verschwindet Kiosko, leuchtet der Bildschirm wieder.
 
-Die Statuszeile der Karte zeigt auch die **Temperatur des Chips**. Sie liegt
+Die Statuszeile im Reiter **Verbindung** zeigt auch die **Temperatur des Chips**. Sie liegt
 über der Raumtemperatur: etwa 35–45 °C sind für diesen Chip normal.
 
 ## Mehrere Bildschirme
 
-Koppel jeden einzeln. Jeder bekommt eigene Karte, Seiten und Ausrichtung. Gib
+Koppel jeden einzeln. Jeder bekommt einen eigenen Eintrag unter **Bildschirme**, eigene
+Seiten und Ausrichtung. Gib
 ihnen auf ihrer Einrichtungsseite Namen (*kueche*, *schreibtisch*), damit du
 sie unterscheiden kannst. Kiosko erkennt jeden an seiner eindeutigen ID, also
 macht ein neuer Name nichts kaputt. Ihre Hostnamen sind `kiosko-<Name>.local`.
@@ -150,12 +151,12 @@ Der Bildschirm zählt die Sekunden mit, während du die Taste hältst.
 ## Firmware aktualisieren
 
 Bringt dieses Kiosko eine neuere Firmware mit, als der Bildschirm hat, sagt
-es seine Karte und bietet **Firmware auf X aktualisieren** an. Erst bei
+es seine Übersicht (über den Reitern) und bietet **Firmware auf X aktualisieren** an. Erst bei
 diesem Klick lädt Kiosko die Firmware aus seinem eigenen Release auf GitHub,
 prüft ihre SHA-256 und sendet sie. Ohne Internet (oder ohne GitHub) lade die
 Datei von der Release-Seite und nimm *Firmware aktualisieren…*.
 
-Von Hand: *Firmware aktualisieren…* auf der Karte des Bildschirms, dann die App-`.bin`
+Von Hand: *Firmware aktualisieren…* im Reiter **Verbindung** des Bildschirms, dann die App-`.bin`
 wählen (nicht die `-full`). Oder auf der Kommandozeile:
 
 ```sh
@@ -168,7 +169,7 @@ Bildschirm von selbst zur vorigen zurück.
 
 ## Zurücksetzen und entkoppeln
 
-- **In Kiosko:** *Entkoppeln* auf der Karte, oder
+- **In Kiosko:** *Entkoppeln* im Reiter **Verbindung**, oder
   `kiosko remote unpair <Bildschirm>`. Der Bildschirm vergisst dieses Kiosko
   und lässt sich neu koppeln.
 - **Am Bildschirm:** BOOT 5 s halten (nur die Kopplung) oder 10 s (Kopplung
@@ -184,8 +185,8 @@ Bildschirm von selbst zur vorigen zurück.
     Multicast (mDNS). Gästenetze, getrennte VLANs und manche Mesh-Systeme
     blockieren das.
   - `kiosko doctor` zeigt, was Kiosko hört.
-  - Ausweg: die Adresse des Bildschirms auf seiner Karte eintragen
-    (*Adresse*), oder per Adresse koppeln: `kiosko remote pair 192.168.1.50`.
+  - Ausweg: die Adresse des Bildschirms in seinem Reiter
+    **Verbindung** eintragen (*Adresse*), oder per Adresse koppeln: `kiosko remote pair 192.168.1.50`.
 - **„Das ist nicht der Code auf dem Bildschirm“.** Jeder Code gilt einmal.
   Neu beginnen: der Bildschirm zeigt einen neuen.
 - **„Zu viele falsche Codes“.** Nach jedem falschen Code wartet der
@@ -194,7 +195,7 @@ Bildschirm von selbst zur vorigen zurück.
 - **„Schon mit einem anderen Kiosko gekoppelt“.** BOOT einmal am Bildschirm
   drücken, dann innerhalb von 2 Minuten koppeln.
 - **„Lehnt den Schlüssel dieses Kiosko ab“.** Der Bildschirm wurde
-  zurückgesetzt oder anderswo gekoppelt. *Neu koppeln* auf seiner Karte.
+  zurückgesetzt oder anderswo gekoppelt. *Neu koppeln* in seinem Reiter **Verbindung**.
 - **Offline.** Der Bildschirm ist abgesteckt oder nicht im WLAN. Kiosko
   verbindet sich wieder, sobald er zurück ist, und füllt das Protokoll
   solange nicht. Solange er fehlt, wird für ihn nichts gezeichnet (*Panel

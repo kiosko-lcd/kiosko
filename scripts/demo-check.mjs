@@ -415,11 +415,26 @@ async function fullCheck(browser) {
   check('installing is disabled with a reason', (await page.locator('.plugin-grid ~ .grid-2 input[disabled]').count()) === 1 && (await page.locator('.demo-note').count()) >= 1);
   await shot(page, 'demo-plugins-es.jpg');
 
-  // Screens and Activity.
+  // Screens (the list, each row with its panel's picture, and the chosen screen in tabs) and Activity.
   await page.locator('.rail-btn').nth(1).click();
-  await page.waitForSelector('.screen-card');
-  await page.waitForFunction(() => [...document.querySelectorAll('.live-thumb img')].length >= 2 && [...document.querySelectorAll('.live-thumb img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 20_000 });
+  await page.waitForSelector('.screen-detail [role=tablist]');
+  await page.waitForFunction(() => {
+    const loaded = (l) => l.every((i) => i.complete && i.naturalWidth > 0);
+    const rows = document.querySelectorAll('.screen-item').length;
+    const minis = [...document.querySelectorAll('.screen-mini img')];
+    const live = [...document.querySelectorAll('.screen-detail .live-thumb img')];
+    return rows >= 2 && minis.length === rows && live.length === 1 && loaded(minis) && loaded(live);
+  }, null, { timeout: 20_000 });
   check('Screens view shows what each panel would show', true);
+  // The tabs, by keyboard (WAI-ARIA): → the next, End the last, Home the first; the address follows.
+  const onTab = () => page.$eval('[role=tab][aria-selected=true]', (e) => `${e.id.replace(/^screen-tab-/, '')}${document.activeElement === e ? '' : ' (not focused)'} ${location.hash.split('/').pop()}`);
+  await page.locator('[role=tab][aria-selected=true]').focus();
+  const moves = [];
+  for (const key of ['ArrowRight', 'End', 'Home']) {
+    await page.keyboard.press(key);
+    moves.push(await onTab());
+  }
+  check('screen tabs follow ← → Home End, and the address with them', moves.join(' | ') === 'picture picture | advanced advanced | connection connection', moves.join(' | '));
   await page.locator('.add-screen .btn').click();
   check('device discovery is disabled with a reason', await page.locator('.add-screen .menu-item[disabled]').count() === 1);
   await page.keyboard.press('Escape');

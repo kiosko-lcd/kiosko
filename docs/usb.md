@@ -78,8 +78,8 @@ Several probes: absent if **any** says absent. A probe that can't tell (libusb
 missing, a twin whose serial can't be read) says *unknown*, and unknown
 screens are painted as always.
 
-In the editor: **Screens → (the screen) → Frame file → Pause when its panel is
-unplugged**, and **Detect serials** lists the devices with that VID:PID and
+In the editor: **Screens → (the screen) → Connection → Frame file → Pause when
+its panel is unplugged**, and **Detect serials** lists the devices with that VID:PID and
 their serials (read only), saying which screen already uses each.
 
 **Identical panels need the serial.** Several Trofeo Vision panels all report

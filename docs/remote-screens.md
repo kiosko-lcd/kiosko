@@ -101,19 +101,19 @@ The code works for one attempt and lasts 2 minutes.
 
 ## Orientation
 
-Set it on the screen's card in Kiosko: *Landscape* or *Portrait*, and *Turn 180°*. Kiosko sends the page as you see it in the editor, and the
+Set it in Kiosko, on the screen's **Connection** tab: *Landscape* or *Portrait*, and *Turn 180°*. Kiosko sends the page as you see it in the editor, and the
 screen turns it by itself, at no cost. If it comes out upside down, press
 *Turn 180°*. Kiosko's setting wins: the screen takes it every time it connects.
 
 ## Brightness and temperature
 
-With screen firmware 0.1.2 or later, the screen's card has a **Brightness**
-slider (0–100 %). The screen keeps it, even without Kiosko. Unset, it uses
+With screen firmware 0.1.2 or later, the screen's **Picture** tab has a
+**Brightness** slider (0–100 %). The screen keeps it, even without Kiosko. Unset, it uses
 its own: 70 %, or what you chose on its setup page. A lower brightness runs
 cooler.
 
-**Night mode** (screen firmware 0.1.4 or later): turn it on in the card,
-choose the hours (for example 22:30 to 07:00) and the night brightness, down
+**Night mode** (screen firmware 0.1.4 or later): turn it on under the same
+slider, choose the hours (for example 22:30 to 07:00) and the night brightness, down
 to *backlight off*. The screen goes back to its own brightness when the night
 ends. Alerts that take the screen over still light it up. And whenever Kiosko
 shows the screen black (switched off from Home Assistant, or asleep because
@@ -121,12 +121,12 @@ nothing on the page has anything to show), its backlight goes off too. None
 of this is saved on the screen: if Kiosko goes away, the screen lights up
 again.
 
-The card's status line also shows the **chip's temperature**. It reads warmer
+The status line on its **Connection** tab also shows the **chip's temperature**. It reads warmer
 than the room: around 35–45 °C is normal for this chip.
 
 ## Several screens
 
-Pair each one. Every screen gets its own card, pages and orientation. Give
+Pair each one. Every screen gets its own entry in **Screens**, pages and orientation. Give
 them names on their setup page (*kitchen*, *desk*), so they are easy to tell
 apart. Kiosko keeps track of each one by its unique id, so renaming a screen
 doesn't break anything. Their hostnames are `kiosko-<name>.local`.
@@ -144,12 +144,12 @@ The screen counts the seconds while you hold the button.
 ## Updating the firmware
 
 When this Kiosko brings a newer firmware than the screen has, the screen's
-card says so and offers **Update firmware to X**. On that click, and only
+summary (above its tabs) says so and offers **Update firmware to X**. On that click, and only
 then, Kiosko downloads the firmware from its own release on GitHub, checks
 its SHA-256 and sends it. Without internet access (or GitHub out of reach),
 download the file from the release page and use *Update firmware…* instead.
 
-By hand: *Update firmware…* on the screen's card, then choose the app `.bin` (not the
+By hand: *Update firmware…* on the screen's **Connection** tab, then choose the app `.bin` (not the
 `-full` one). Or from the command line:
 
 ```sh
@@ -162,7 +162,7 @@ to the previous firmware by itself.
 
 ## Reset and unpair
 
-- **From Kiosko:** *Unpair* on the screen's card, or `kiosko remote unpair <screen>`.
+- **From Kiosko:** *Unpair* on the screen's **Connection** tab, or `kiosko remote unpair <screen>`.
   The screen forgets this Kiosko and can be paired again.
 - **On the screen:** hold BOOT 5 s (pairing only) or 10 s (pairing and Wi-Fi).
 - **To give it to another Kiosko:** press BOOT once, then pair it from the
@@ -176,7 +176,7 @@ to the previous firmware by itself.
     (mDNS) allowed. Guest networks, separate VLANs and some mesh systems block
     it.
   - Run `kiosko doctor` to see what Kiosko hears.
-  - As a workaround, type the screen's address in its card (*Address*), or
+  - As a workaround, type the screen's address on its **Connection** tab (*Address*), or
     pair by address: `kiosko remote pair 192.168.1.50`.
 - **"That is not the code on the screen".** Each code works once. Start
   again: the screen shows a new code.
@@ -186,7 +186,7 @@ to the previous firmware by itself.
 - **"Already paired with another Kiosko".** Press BOOT once on the screen,
   then pair within 2 minutes.
 - **"Refuses this Kiosko's key".** The screen was reset or paired elsewhere.
-  Use *Pair again* on its card.
+  Use *Pair again* on its **Connection** tab.
 - **Offline.** The screen is unplugged or off the Wi-Fi. Kiosko reconnects by
   itself as soon as it is back, and doesn't fill the log meanwhile. Nothing is
   painted for it while it is away (*Panel disconnected · paused*): no CPU

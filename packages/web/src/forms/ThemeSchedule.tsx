@@ -5,7 +5,7 @@
  * then on; under them, the theme now and the next change, worked out with the
  * same code the panels use.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
 import { formatAt, MAX_SUN_OFFSET, parseAt, SUN_FALLBACK, themeChoice, usesSun, type ParsedAt, type ScreenThemeSettings, type ThemePoint, type ThemeSettings } from '@kiosko/core/theme-schedule';
 import { Icon } from '../icons.tsx';
 import { clock, t, tr } from '../i18n.ts';
@@ -43,11 +43,12 @@ export function ThemeSchedule({ value, set, cfg, screen, limited = false, themes
   const put = (i: number, p: ThemePoint, key?: string) => set((l) => (l ?? []).map((x, j) => (j === i ? p : x)), key);
   const choice = on ? themeChoice(cfg, screen ?? null, limited, now) : null;
   const state = choice?.state ?? null;
+  const id = useId();
   return (
     <div class="theme-schedule">
       <div class="field field-row">
-        <Toggle checked={on} onChange={(v) => set(() => (v ? STARTER_SCHEDULE.map((p) => ({ ...p })) : undefined))} />
-        <span>{tr('schedule.title')}</span>
+        <Toggle id={id} checked={on} onChange={(v) => set(() => (v ? STARTER_SCHEDULE.map((p) => ({ ...p })) : undefined))} />
+        <label for={id}>{tr('schedule.title')}</label>
       </div>
       {on && (
         <>

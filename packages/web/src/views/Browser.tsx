@@ -4,10 +4,11 @@
  * with the code it shows, and a paired one's card. The pairing key never
  * reaches these controls: the server writes it into the config.
  */
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import { DEFAULT_NETWORK_SCREENS, type DeviceConfig, type NetworkScreens, type NetworkScreensTls, type Screen } from '@kiosko/core/model';
 import { api, type BrowserLink, type BrowserState, type BrowserTls } from '../api.ts';
 import { Toggle } from '../forms/SchemaForm.tsx';
+import { Help } from '../forms/Help.tsx';
 import { Icon } from '../icons.tsx';
 import { browserGuideUrl, clock, dateTime, errorText, listOf, t, tr } from '../i18n.ts';
 import { en, type Key } from '../lang/index.ts';
@@ -69,10 +70,13 @@ function Addresses({ st, qr = true }: { st: BrowserState; qr?: boolean }) {
 
 const HOSTS = ['0.0.0.0', '127.0.0.1'];
 
-/** The network-screens server: on/off, where it listens, what that exposes. */
-export function NetworkScreensCard() {
+/**
+ * The network-screens server: on/off, where it listens, what that exposes. `st`: its state, asked
+ * by the Screens view (its row in the list says it too).
+ */
+export function NetworkScreensCard({ st }: { st: BrowserState | null }) {
   const net = config.value?.networkScreens ?? DEFAULT_NETWORK_SCREENS;
-  const [st] = useBrowserState(3000);
+  const id = useId();
   const set = (patch: Partial<typeof net>) => edit((d) => void (d.networkScreens = { ...DEFAULT_NETWORK_SCREENS, ...d.networkScreens, ...patch }));
   // "One address": typed below; picking it keeps the current one until something is typed.
   const [one, setOne] = useState(!HOSTS.includes(net.host));
@@ -81,18 +85,18 @@ export function NetworkScreensCard() {
     <section class="card net-screens">
       <div class="card-head">
         <Icon name="tablet-smartphone" size={18} />
-        <b>{tr('browser.server')}</b>
+        <h2 class="card-title" id={`${id}-title`} tabIndex={-1}>{tr('browser.server')}</h2>
         <div class="tb-spacer" />
         <span class={`status-pill ${st?.listening ? 'ok' : net.enabled ? 'bad' : ''}`}>
           <span class="dot" /> {st?.listening ? t('browser.listening', { port: String(st.port) }) : st?.error ? t('browser.serverError', { error: st.error }) : tr(net.enabled ? 'browser.starting' : 'browser.off')}
         </span>
-        <Toggle checked={net.enabled} onChange={(v) => set({ enabled: v })} />
+        <Toggle checked={net.enabled} onChange={(v) => set({ enabled: v })} labelledby={`${id}-title`} />
       </div>
       <p class="muted small">{tr('browser.serverHelp')}</p>
       <div class="grid-2">
         <div>
-          <label class="field-label">{tr('browser.host')}</label>
-          <select class="input" value={custom ? 'custom' : net.host} onChange={(e) => {
+          <label class="field-label" for={`${id}-host`}>{tr('browser.host')}</label>
+          <select id={`${id}-host`} class="input" value={custom ? 'custom' : net.host} onChange={(e) => {
             const v = (e.target as HTMLSelectElement).value;
             setOne(v === 'custom');
             if (v !== 'custom') set({ host: v });
@@ -102,8 +106,8 @@ export function NetworkScreensCard() {
             <option value="custom">{tr('browser.hostOne')}</option>
           </select>
           {custom && <input class="input mono" value={HOSTS.includes(net.host) ? '' : net.host} placeholder="192.168.1.10" onChange={(e) => set({ host: (e.target as HTMLInputElement).value.trim() || DEFAULT_NETWORK_SCREENS.host })} aria-label={tr('browser.hostOne')} />}
-          <label class="field-label">{tr('browser.port')}</label>
-          <input class="input num" type="number" min={1} max={65535} value={net.port} onChange={(e) => {
+          <label class="field-label" for={`${id}-port`}>{tr('browser.port')}</label>
+          <input id={`${id}-port`} class="input num" type="number" min={1} max={65535} value={net.port} onChange={(e) => {
             const p = Math.round(Number((e.target as HTMLInputElement).value));
             if (p >= 1 && p <= 65535 && p !== config.value?.server.port) set({ port: p });
           }} aria-label={tr('browser.port')} />
@@ -137,14 +141,15 @@ function PushesFromNetwork({ net, st, set }: { net: NetworkScreens; st: BrowserS
   const at = base ? new URL(`api/push/${encodeURIComponent(name)}`, base).href : null;
   const secure = !!net.tls && net.tls.mode !== 'off';
   const own = net.tls?.mode === 'self-signed';
+  const id = useId();
   const curl = at ? `curl -X POST${own ? ' --cacert kiosko-ca.crt' : ''} -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{"id":"A-042","to":"Room 3"}' ${at}` : null;
   return (
     <div class="net-pushes">
       <div class="field field-row">
-        <Toggle checked={net.pushes === true} onChange={(v) => set({ pushes: v || undefined })} />
-        <span>{tr('browser.pushes')}</span>
+        <Toggle id={id} checked={net.pushes === true} onChange={(v) => set({ pushes: v || undefined })} />
+        <label for={id}>{tr('browser.pushes')}</label>
       </div>
-      <p class="muted small">{tr('browser.pushesHelp')}</p>
+      <Help text={tr('browser.pushesHelp')} />
       {net.pushes && !secure && <p class="small wiz-warn">{tr('browser.pushesPlain')}</p>}
       {net.pushes && at && (
         <div class="small">
@@ -203,12 +208,13 @@ function HttpsSettings({ net, st, set }: { net: NetworkScreens; st: BrowserState
     }
   };
   const caUrl = st?.listening && st.urls[0] ? new URL('ca.crt', st.urls[0]).href : null;
+  const id = useId();
   return (
     <div class="net-https">
-      <label class="field-label">
+      <label class="field-label" for={`${id}-mode`}>
         <Icon name={cur.mode === 'off' ? 'lock-open' : 'lock'} size={13} /> {tr('browser.https')}
       </label>
-      <select class="input" value={cur.mode} onChange={(e) => pickMode((e.target as HTMLSelectElement).value as NetworkScreensTls['mode'])}>
+      <select id={`${id}-mode`} class="input" value={cur.mode} onChange={(e) => pickMode((e.target as HTMLSelectElement).value as NetworkScreensTls['mode'])}>
         <option value="off">{tr('browser.httpsOff')}</option>
         <option value="self-signed">{tr('browser.httpsSelf')}</option>
         <option value="files">{tr('browser.httpsFiles')}</option>
@@ -247,8 +253,8 @@ function HttpsSettings({ net, st, set }: { net: NetworkScreens; st: BrowserState
       {cur.mode !== 'off' && (
         <>
           <div class="row">
-            <Toggle checked={cur.redirect === true} onChange={(v) => setTls({ redirect: v || undefined })} />
-            <span class="small">{tr('browser.httpsRedirect')}</span>
+            <Toggle id={`${id}-redirect`} checked={cur.redirect === true} onChange={(v) => setTls({ redirect: v || undefined })} />
+            <label class="small" for={`${id}-redirect`}>{tr('browser.httpsRedirect')}</label>
           </div>
           <p class="muted small">{tr('browser.httpsRedirectHelp')}</p>
         </>
@@ -434,10 +440,11 @@ export function AddBrowserItem({ onPaired }: { onPaired: (screenId: string) => v
 
 /** A browser screen's part of its card: its viewer, following its size, pairing, revoking. */
 /**
- * A browser screen's sound (docs/browser-screens.md, "Sound"): on or off, its
- * volume, and a test. Only what differs from the default (off) is kept.
+ * A browser screen's sound (docs/browser-screens.md, "Sound"), in its Alerts tab (the chimes and
+ * spoken calls go with alerts and pushes): on or off, its volume, and a test. Only what differs
+ * from the default (off) is kept.
  */
-function SoundSettings({ s, link, set }: { s: Screen; link?: BrowserLink; set: (fn: (x: Screen) => void, key?: string) => void }) {
+export function SoundSettings({ s, link, set }: { s: Screen; link?: BrowserLink; set: (fn: (x: Screen) => void, key?: string) => void }) {
   const on = s.sound?.on === true;
   const volume = s.sound?.volume ?? 70;
   const name = (s.device as BrowserDevice).id || (s.device as BrowserDevice).uid;
@@ -454,13 +461,14 @@ function SoundSettings({ s, link, set }: { s: Screen; link?: BrowserLink; set: (
       notify(errorText(err), 'error');
     }
   };
+  const id = useId();
   return (
     <div class="sound-settings">
       <div class="field field-row">
-        <Toggle checked={on} onChange={(v) => put({ on: v, volume })} />
-        <span>{tr('browser.sound')}</span>
+        <Toggle id={id} checked={on} onChange={(v) => put({ on: v, volume })} />
+        <label for={id}>{tr('browser.sound')}</label>
       </div>
-      <span class="muted small">{tr('browser.soundHelp')}</span>
+      <Help text={tr('browser.soundHelp')} />
       {on && (
         <div class="field field-row">
           <label class="muted small" for={`vol-${s.id}`}>{tr('browser.volume')}</label>
@@ -476,9 +484,11 @@ function SoundSettings({ s, link, set }: { s: Screen; link?: BrowserLink; set: (
   );
 }
 
-export function BrowserSettings({ s, link, setDevice, set }: { s: Screen; link?: BrowserLink; setDevice: (d: DeviceConfig) => void; set?: (fn: (x: Screen) => void, key?: string) => void }) {
+/** A browser screen's part of its Connection tab: the link, following its size, pairing. */
+export function BrowserSettings({ s, link, setDevice }: { s: Screen; link?: BrowserLink; setDevice: (d: DeviceConfig) => void }) {
   const dev = s.device as BrowserDevice;
   const [pairing, setPairing] = useState(false);
+  const id = useId();
   const paired = !!dev.key;
   const name = dev.id || dev.uid;
   const revoke = async () => {
@@ -504,11 +514,10 @@ export function BrowserSettings({ s, link, setDevice, set }: { s: Screen; link?:
       )}
       {link && !link.server && paired && <p class="small wiz-warn">{tr('device.browserServerOff')}</p>}
       <div class="field field-row">
-        <Toggle checked={dev.follow !== false} onChange={(v) => setDevice(v ? (({ follow: _f, ...rest }) => rest)(dev) : { ...dev, follow: false })} />
-        <span>{tr('browser.follow')}</span>
+        <Toggle id={id} checked={dev.follow !== false} onChange={(v) => setDevice(v ? (({ follow: _f, ...rest }) => rest)(dev) : { ...dev, follow: false })} />
+        <label for={id}>{tr('browser.follow')}</label>
       </div>
-      <span class="muted small">{tr('browser.followHelp')}</span>
-      {set && <SoundSettings s={s} link={link} set={set} />}
+      <Help text={tr('browser.followHelp')} />
       <div class="row wrap">
         <button class={`btn small ${paired ? 'ghost' : 'primary'}`} onClick={() => setPairing(true)} disabled={pairing}>
           <Icon name="link" size={13} /> {paired ? tr('remote.pairAgain') : tr('remote.pair')}

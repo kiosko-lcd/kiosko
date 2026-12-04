@@ -1,11 +1,13 @@
 /**
  * Kiosko remote screens in the editor (docs/remote-screen.md): pairing with
  * the code the screen shows, and a paired screen's link (with its chip's
- * temperature), brightness and night mode, address, firmware update (the one this Kiosko brings,
- * or a file), log and unpairing. The pairing key never reaches these controls:
- * the server writes it into the config.
+ * temperature), address, firmware update (from a file here; the one this
+ * Kiosko brings, offered in the screen's summary), log and unpairing, in its
+ * Connection tab; its brightness and night mode, in its Picture tab. The
+ * pairing key never reaches these controls: the server writes it into the config.
  */
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { DeviceConfig, Screen } from '@kiosko/core/model';
 import { api, type RemoteFound, type RemoteLink } from '../api.ts';
 import { ApiError } from '../errors.ts';
@@ -13,6 +15,7 @@ import { Icon } from '../icons.tsx';
 import { clock, errorText, remoteGuideUrl, t, tr } from '../i18n.ts';
 import { followServerConfig, notify } from '../store.ts';
 import { Toggle } from '../forms/SchemaForm.tsx';
+import { Help } from '../forms/Help.tsx';
 
 type RemoteDevice = Extract<DeviceConfig, { driver: 'remote' }>;
 
@@ -122,28 +125,17 @@ export function RemoteFoundItem({ f, used, onPaired }: { f: RemoteFound; used?: 
   );
 }
 
-/** A remote screen's part of its card: the link, its address, pairing, firmware, log. */
-export function RemoteSettings({ s, link, setDevice }: { s: Screen; link?: RemoteLink; setDevice: (d: DeviceConfig) => void }) {
+/** Screens whose firmware is being updated now (from the offer or from a file): one update at a time. */
+const updatingFirmware = signal<readonly string[]>([]);
+
+/** A remote screen's firmware update: the release this Kiosko brings, or a `.bin` file. */
+function useFirmware(s: Screen, link: RemoteLink | undefined) {
   const dev = s.device as RemoteDevice;
-  const [pairing, setPairing] = useState(false);
-  const [logs, setLogs] = useState<string | null>(null);
-  const [updating, setUpdating] = useState(false);
-  // The slider's value while it is dragged: the config (and the screen) change on release.
-  const [dragging, setDragging] = useState<number | null>(null);
-  const file = useRef<HTMLInputElement>(null);
-  const paired = !!dev.key;
   const name = link?.id || dev.id || dev.uid;
-  const unpair = async () => {
-    if (!confirm(t('remote.unpairConfirm', { id: name }))) return;
-    try {
-      await api.unpairRemote(s.id);
-    } catch (err) {
-      notify(errorText(err), 'error');
-    }
-  };
+  const updating = updatingFirmware.value.includes(s.id);
   const update = async (f: File | 'release') => {
     if (f === 'release' && !confirm(t('remote.firmwareOfferConfirm', { id: name, v: link?.firmwareOffer ?? '' }))) return;
-    setUpdating(true);
+    updatingFirmware.value = [...updatingFirmware.value, s.id];
     notify(tr('remote.updating'), 'info');
     try {
       if (f === 'release') await api.remoteFirmware(s.id);
@@ -152,7 +144,42 @@ export function RemoteSettings({ s, link, setDevice }: { s: Screen; link?: Remot
     } catch (err) {
       notify(errorText(err), 'error');
     } finally {
-      setUpdating(false);
+      updatingFirmware.value = updatingFirmware.value.filter((x) => x !== s.id);
+    }
+  };
+  return { updating, update };
+}
+
+/** New firmware for a paired remote screen, offered where it shows from any tab (the screen's summary). */
+export function FirmwareOffer({ s, link }: { s: Screen; link?: RemoteLink }) {
+  const { updating, update } = useFirmware(s, link);
+  if (s.device.driver !== 'remote' || !s.device.key || !link?.online || !link.firmwareOffer) return null;
+  return (
+    <div class="remote-offer" role="status">
+      <span class="small">{t('remote.firmwareOfferHint', { fw: link.fw, v: link.firmwareOffer })}</span>
+      <button class="btn primary small" disabled={updating} onClick={() => void update('release')}>
+        <Icon name={updating ? 'loader' : 'download'} size={13} class={updating ? 'spin' : ''} /> {t('remote.firmwareOffer', { v: link.firmwareOffer })}
+      </button>
+    </div>
+  );
+}
+
+/** A remote screen's part of its Connection tab: the link, its address, pairing, firmware from a file, log. */
+export function RemoteSettings({ s, link, setDevice }: { s: Screen; link?: RemoteLink; setDevice: (d: DeviceConfig) => void }) {
+  const dev = s.device as RemoteDevice;
+  const [pairing, setPairing] = useState(false);
+  const [logs, setLogs] = useState<string | null>(null);
+  const { updating, update } = useFirmware(s, link);
+  const file = useRef<HTMLInputElement>(null);
+  const hostId = useId();
+  const paired = !!dev.key;
+  const name = link?.id || dev.id || dev.uid;
+  const unpair = async () => {
+    if (!confirm(t('remote.unpairConfirm', { id: name }))) return;
+    try {
+      await api.unpairRemote(s.id);
+    } catch (err) {
+      notify(errorText(err), 'error');
     }
   };
   return (
@@ -168,40 +195,14 @@ export function RemoteSettings({ s, link, setDevice }: { s: Screen; link?: Remot
           {link.lastFrameAt ? ` · ${clock(link.lastFrameAt, { seconds: true })}` : ''}
         </div>
       )}
-      {paired && link?.online && link.firmwareOffer && (
-        <div class="remote-offer" role="status">
-          <span class="small">{t('remote.firmwareOfferHint', { fw: link.fw, v: link.firmwareOffer })}</span>
-          <button class="btn primary small" disabled={updating} onClick={() => void update('release')}>
-            <Icon name={updating ? 'loader' : 'download'} size={13} class={updating ? 'spin' : ''} /> {t('remote.firmwareOffer', { v: link.firmwareOffer })}
-          </button>
-        </div>
-      )}
-      <p class="muted small">{tr('remote.rotateHelp')}</p>
-      {typeof link?.bright === 'number' || dev.brightness !== undefined ? (
-        <>
-          <label class="field-label">{tr('remote.brightness')}</label>
-          <div class="slider-row">
-            <input type="range" min={0} max={100} step={5} value={dragging ?? dev.brightness ?? link?.bright ?? 70} aria-label={tr('remote.brightness')}
-              onInput={(e) => setDragging(Number((e.target as HTMLInputElement).value))}
-              onChange={(e) => {
-                setDragging(null);
-                setDevice({ ...dev, brightness: Number((e.target as HTMLInputElement).value) });
-              }} />
-            <span class="slider-value">{t('remote.brightnessValue', { v: dragging ?? dev.brightness ?? link?.bright ?? 70 })}</span>
-          </div>
-          <span class="muted small">{tr('remote.brightnessHelp')}</span>
-        </>
-      ) : (
-        link?.online && <p class="muted small">{tr('remote.brightnessOld')}</p>
-      )}
-      <NightSettings dev={dev} link={link} setDevice={setDevice} />
-      <label class="field-label">{tr('remote.host')}</label>
-      <input class="input mono" value={dev.host ?? ''} placeholder={link?.host ?? 'kiosko-…local'} onChange={(e) => {
+      <Help text={tr('remote.rotateHelp')} />
+      <label class="field-label" for={hostId}>{tr('remote.host')}</label>
+      <input id={hostId} class="input mono" value={dev.host ?? ''} placeholder={link?.host ?? 'kiosko-…local'} onChange={(e) => {
         const host = (e.target as HTMLInputElement).value.trim();
         const { host: _h, ...rest } = dev;
         setDevice(host ? { ...rest, host } : rest);
       }} />
-      <span class="muted small">{tr('remote.hostHelp')}</span>
+      <Help text={tr('remote.hostHelp')} />
       <div class="row wrap">
         <button class={`btn small ${paired ? 'ghost' : 'primary'}`} onClick={() => setPairing(true)} disabled={pairing}>
           <Icon name="link" size={13} /> {paired ? tr('remote.pairAgain') : tr('remote.pair')}
@@ -212,7 +213,7 @@ export function RemoteSettings({ s, link, setDevice }: { s: Screen; link?: Remot
           </button>
         )}
         {paired && (
-          <button class="btn ghost small" disabled={updating || !link?.online} onClick={() => file.current?.click()}>
+          <button class="btn ghost small" disabled={updating || !link?.online} aria-busy={updating} onClick={() => file.current?.click()}>
             <Icon name={updating ? 'loader' : 'cpu'} size={13} class={updating ? 'spin' : ''} /> {tr('remote.firmware')}
           </button>
         )}
@@ -247,9 +248,41 @@ export function RemoteSettings({ s, link, setDevice }: { s: Screen; link?: Remot
   );
 }
 
+/** A remote screen's backlight, in its Picture tab: its brightness and night mode. */
+export function RemoteBacklight({ s, link, setDevice }: { s: Screen; link?: RemoteLink; setDevice: (d: DeviceConfig) => void }) {
+  const dev = s.device as RemoteDevice;
+  // The slider's value while it is dragged: the config (and the screen) change on release.
+  const [dragging, setDragging] = useState<number | null>(null);
+  const id = useId();
+  const v = dragging ?? dev.brightness ?? link?.bright ?? 70;
+  return (
+    <div class="remote-backlight">
+      {typeof link?.bright === 'number' || dev.brightness !== undefined ? (
+        <>
+          <label class="field-label" for={id}>{tr('remote.brightness')}</label>
+          <div class="slider-row">
+            <input id={id} type="range" min={0} max={100} step={5} value={v} aria-valuetext={t('remote.brightnessValue', { v })}
+              onInput={(e) => setDragging(Number((e.target as HTMLInputElement).value))}
+              onChange={(e) => {
+                setDragging(null);
+                setDevice({ ...dev, brightness: Number((e.target as HTMLInputElement).value) });
+              }} />
+            <span class="slider-value">{t('remote.brightnessValue', { v })}</span>
+          </div>
+          <Help text={tr('remote.brightnessHelp')} />
+        </>
+      ) : (
+        <p class="muted small">{link?.online ? tr('remote.brightnessOld') : tr('remote.brightnessHelp')}</p>
+      )}
+      <NightSettings dev={dev} link={link} setDevice={setDevice} />
+    </div>
+  );
+}
+
 /** Night mode: a window when the backlight goes to its own brightness (0 = off); see core's remote/backlight.ts. */
 function NightSettings({ dev, link, setDevice }: { dev: RemoteDevice; link?: RemoteLink | undefined; setDevice: (d: DeviceConfig) => void }) {
   const [dragging, setDragging] = useState<number | null>(null);
+  const id = useId();
   // Firmware 0.1.3 and older can't dim: nothing to set, unless the config already has it.
   if (link?.dimmable !== true && !dev.night) return link?.online && link.dimmable === false ? <p class="muted small">{tr('remote.nightOld')}</p> : null;
   const night = dev.night ?? { start: '22:00', end: '07:00', brightness: 10 };
@@ -261,8 +294,8 @@ function NightSettings({ dev, link, setDevice }: { dev: RemoteDevice; link?: Rem
   return (
     <div class="remote-night">
       <div class="field field-row">
-        <Toggle checked={!!dev.night} onChange={(on) => put(on ? night : null)} />
-        <span>{tr('remote.night')}</span>
+        <Toggle id={`${id}-on`} checked={!!dev.night} onChange={(on) => put(on ? night : null)} />
+        <label for={`${id}-on`}>{tr('remote.night')}</label>
       </div>
       {dev.night && (
         <div class="night-hours">
@@ -278,10 +311,10 @@ function NightSettings({ dev, link, setDevice }: { dev: RemoteDevice; link?: Rem
           }} />
         </div>
       )}
-      {dev.night && <label class="field-label">{tr('remote.nightBrightness')}</label>}
+      {dev.night && <label class="field-label" for={`${id}-b`}>{tr('remote.nightBrightness')}</label>}
       {dev.night && (
         <div class="slider-row">
-          <input type="range" min={0} max={100} step={5} value={v} aria-label={tr('remote.nightBrightness')}
+          <input id={`${id}-b`} type="range" min={0} max={100} step={5} value={v} aria-valuetext={v === 0 ? tr('remote.nightOff') : t('remote.brightnessValue', { v })}
             onInput={(e) => setDragging(Number((e.target as HTMLInputElement).value))}
             onChange={(e) => {
               setDragging(null);
@@ -290,7 +323,7 @@ function NightSettings({ dev, link, setDevice }: { dev: RemoteDevice; link?: Rem
           <span class="slider-value">{v === 0 ? tr('remote.nightOff') : t('remote.brightnessValue', { v })}</span>
         </div>
       )}
-      <span class="muted small">{dev.night && link?.dim !== null && link?.dim !== undefined && link.online ? t('remote.nightNow', { v: link.dim }) : tr('remote.nightHelp')}</span>
+      {dev.night && link?.dim !== null && link?.dim !== undefined && link.online ? <p class="muted small">{t('remote.nightNow', { v: link.dim })}</p> : <Help text={tr('remote.nightHelp')} />}
       {dev.night && link?.online && link.dimmable === false && <p class="muted small">{tr('remote.nightOld')}</p>}
     </div>
   );
