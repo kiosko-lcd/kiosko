@@ -18,7 +18,7 @@ import { listIn, regionName as regionNameIn } from '@kiosko/sdk/languages';
 import { api, type StoreState } from '../api.ts';
 import { Icon } from '../icons.tsx';
 import { dateTime, errorText, fullWidth, listOf, t, tr, uiLanguage } from '../i18n.ts';
-import { app, config, locale, notify, route, status } from '../store.ts';
+import { app, config, locale, notify, route, serverChange } from '../store.ts';
 import { DemoNote } from '../demo/ui.tsx';
 import { OS, PERMS, appIcon, card, categoryChip, esc, featuredIn, feature, icon, offeredIn, plural, pluginPage, say, textIn, type Kit } from '../../store-kit/render.ts';
 import { wireStore } from '../../store-kit/client.ts';
@@ -368,10 +368,7 @@ export function InstallDialog({ p, st, risky = p.riskyOptions, onClose }: { p: S
   const install = async () => {
     setBusy(true);
     try {
-      const r = await api.installFromStore(p.id, release.version, p.tier === 'found');
-      app.value = r.state;
-      config.value = r.state.config;
-      status.value = r.state.status;
+      const r = await serverChange(() => api.installFromStore(p.id, release.version, p.tier === 'found'));
       notify(r.problem ?? t('store.done', { name: textIn(p.name, lang), v: release.version }), r.problem ? 'error' : 'ok');
       await loadStore();
       ref.current?.close();

@@ -133,6 +133,18 @@ async function openDemo(browser, { theme = 'dark', query = '', width = 1600, hei
     },
     [theme, fresh],
   );
+  // Every message the editor shows at the bottom, kept across reloads of the tab (see `toasts`).
+  await ctx.addInitScript(() => {
+    let last = '';
+    new MutationObserver(() => {
+      const text = document.querySelector('.toast')?.textContent?.trim() ?? '';
+      if (text === last) return;
+      last = text;
+      if (!text) return;
+      const all = JSON.parse(sessionStorage.getItem('kiosko.check.toasts') ?? '[]');
+      sessionStorage.setItem('kiosko.check.toasts', JSON.stringify([...all, { text, view: location.hash }]));
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
   const page = await ctx.newPage();
   const errors = watchErrors(page);
   await page.goto(`${base}${query}#/editor`);
@@ -176,6 +188,11 @@ async function tileRegion(page, index) {
     return { x: (t.left - surface.left) * k, y: (t.top - surface.top) * k, w: t.width * k, h: t.height * k };
   }, index);
 }
+
+/** The messages the editor showed at the bottom in this tab so far, in order. */
+const toasts = (page) => page.evaluate(() => JSON.parse(sessionStorage.getItem('kiosko.check.toasts') ?? '[]'));
+/** "The configuration changed in another tab", in the editor's languages (store.ts). */
+const OTHER_TAB = /another tab|otra pestaña|anderen Tab|其他分頁|其他标签页/;
 
 /** The config the demo saved in localStorage (null: nothing saved, the showcase). */
 const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('kiosko.demo.config') ?? 'null')?.config ?? null);
@@ -410,6 +427,9 @@ async function fullCheck(browser) {
   await page.locator('.rail-btn').nth(0).click();
   const back = await count();
   check('a plugin switched off leaves the library, and comes back', without < back, `${back} → ${without} → ${back} widgets`);
+  // Spanish was chosen a moment before the first switch, its save still waiting: the switch builds on it.
+  const kept = await page.evaluate(() => document.documentElement.lang);
+  check('the language chosen just before switching a plugin is kept', kept === 'es', `html lang ${kept}`);
   await page.locator('.rail-btn').nth(2).click();
   await page.waitForSelector('.plugin-card');
   check('installing is disabled with a reason', (await page.locator('.plugin-grid ~ .grid-2 input[disabled]').count()) === 1 && (await page.locator('.demo-note').count()) >= 1);
@@ -463,6 +483,9 @@ async function fullCheck(browser) {
   check('Reset demo restores the showcase', restored && /sample data/.test(bannerEn), cfg === null ? 'nothing stored' : 'stored config equals the showcase');
 
   check('no console errors in the session', errors.length === 0, errors.slice(0, 5).join(' | '));
+  const said = await toasts(page);
+  const otherTab = said.filter((m) => OTHER_TAB.test(m.text));
+  check('one tab open: never "the configuration changed in another tab"', !otherTab.length, otherTab.length ? otherTab.map((m) => `${m.text} (${m.view})`).join(' | ') : `${said.length} messages: ${said.map((m) => m.text).join(' | ').slice(0, 160)}`);
   await ctx.close();
 
   // Phone width: the banner wraps, the editor stays usable.

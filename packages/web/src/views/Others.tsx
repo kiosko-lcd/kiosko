@@ -10,7 +10,7 @@ import { localize, pickLocale } from '@kiosko/sdk/i18n';
 import { risesRed, themeById, withTrend } from '@kiosko/sdk/theme';
 import { openWizard } from '../wizard/Wizard.tsx';
 import { UI_LANGUAGES, aside, clock, count, dateTime, errorText, fmtMs, labelled, listOf, restGuideUrl, sentences, t, tr, uiLanguage, weekOrder } from '../i18n.ts';
-import { app, config, edit, logs, notify, setUiTheme, status, uiTheme } from '../store.ts';
+import { app, config, edit, logs, notify, serverChange, setUiTheme, status, uiTheme } from '../store.ts';
 import { DemoNote } from '../demo/ui.tsx';
 import { StoreSheet, StoreView } from './Store.tsx';
 import { route } from '../store.ts';
@@ -20,11 +20,7 @@ import { Resources } from '../resources.tsx';
 /** Runs a plugin action, shows how it went and takes the new state. */
 async function pluginAction(run: () => Promise<AppState | { state: AppState; problem: string | null }>, done: string): Promise<void> {
   try {
-    const r = await run();
-    const st = 'state' in r ? r.state : r;
-    app.value = st;
-    config.value = st.config;
-    status.value = st.status;
+    const r = await serverChange(run);
     const problem = 'problem' in r ? r.problem : null;
     notify(problem ?? done, problem ? 'error' : 'ok');
   } catch (err) {
@@ -204,10 +200,7 @@ function Updates() {
   const update = async (id: string): Promise<void> => {
     setBusy(id);
     try {
-      const r = await api.updatePlugin(id);
-      app.value = r.state;
-      config.value = r.state.config;
-      status.value = r.state.status;
+      const r = await serverChange(() => api.updatePlugin(id));
       if (r.problem) notify(tr(r.rolledBack ? 'updates.rolledBack' : 'updates.failed').replace('{name}', nameOf(id)).replace('{why}', r.problem), 'error');
       else if (r.addedPermissions && Object.keys(r.addedPermissions).length) notify(tr('updates.morePermissions').replace('{name}', nameOf(id)).replace('{v}', r.version).replace('{what}', permissionsLine(r.addedPermissions)), 'ok');
       else notify(tr('updates.done').replace('{name}', nameOf(id)).replace('{v}', r.version), 'ok');
@@ -389,10 +382,7 @@ export default definePlugin({
                 </small>
               </div>
               <div class="tb-spacer" />
-              <Toggle checked={p.enabled} onChange={async (v) => {
-                app.value = await api.setPluginEnabled(p.id, v);
-                config.value = app.value.config;
-              }} />
+              <Toggle checked={p.enabled} onChange={(v) => void serverChange(() => api.setPluginEnabled(p.id, v))} />
             </div>
             <p class="muted small">{p.description}</p>
             <div class="plugin-meta muted small">

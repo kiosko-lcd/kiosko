@@ -107,40 +107,81 @@ const future: string[] = [];
 export const canUndo = signal(false);
 export const canRedo = signal(false);
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+/** The saves sent, one after another: each goes with the revision the one before it got. */
+let saves: Promise<void> = Promise.resolve();
 /** Server revision of the config this tab is editing. */
 let rev = 0;
 
 function scheduleSave(): void {
   saving.value = 'pending';
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    const c = config.value;
-    if (!c) return;
-    saving.value = 'saving';
-    try {
-      const r = await api.saveConfig(c, rev);
-      if ('conflict' in r) {
-        // Someone else (another tab, a hand edit) saved first: take theirs.
-        rev = r.rev;
-        config.value = r.config;
-        past.length = 0;
-        future.length = 0;
-        canUndo.value = false;
-        canRedo.value = false;
-        saving.value = 'idle';
-        notify(localize({ en: 'The configuration changed in another tab: reloaded.', es: 'La configuración cambió en otra pestaña: recargada.', de: 'Die Konfiguration wurde in einem anderen Tab geändert: neu geladen.', 'zh-Hant': '設定已在其他分頁中變更：已重新載入。', 'zh-Hans': '配置已在其他标签页中更改：已重新加载。' }, locale.value), 'error');
-        return;
-      }
+  saveTimer = setTimeout(() => void saveNow(), 500);
+}
+
+/**
+ * Saves the edit waiting to be saved now rather than in a moment, after any
+ * save under way; resolves when none is left. Two saves sent at once would
+ * carry the same revision, and the server would take the second for another
+ * tab's.
+ */
+export function saveNow(): Promise<void> {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    saves = saves.then(saveOnce);
+  }
+  return saves;
+}
+
+async function saveOnce(): Promise<void> {
+  const c = config.value;
+  if (!c) return;
+  saving.value = 'saving';
+  try {
+    const r = await api.saveConfig(c, rev);
+    if ('conflict' in r) {
+      // Someone else (another tab, a hand edit) saved first: take theirs.
       rev = r.rev;
-      saving.value = 'saved';
-      // Plugin texts come translated in the catalogue: fetch it again in the new language.
-      if (c.locale !== app.value?.config.locale) await reloadState();
-      saveError.value = null;
-    } catch (err) {
-      saving.value = 'error';
-      saveError.value = err instanceof Error ? err.message : String(err);
+      config.value = r.config;
+      past.length = 0;
+      future.length = 0;
+      canUndo.value = false;
+      canRedo.value = false;
+      saving.value = 'idle';
+      notify(localize({ en: 'The configuration changed in another tab: reloaded.', es: 'La configuración cambió en otra pestaña: recargada.', de: 'Die Konfiguration wurde in einem anderen Tab geändert: neu geladen.', 'zh-Hant': '設定已在其他分頁中變更：已重新載入。', 'zh-Hans': '配置已在其他标签页中更改：已重新加载。' }, locale.value), 'error');
+      return;
     }
-  }, 500);
+    rev = r.rev;
+    // An edit made meanwhile is still to be saved.
+    saving.value = saveTimer ? 'pending' : 'saved';
+    // Plugin texts come translated in the catalogue: fetch it again in the new language.
+    if (c.locale !== app.value?.config.locale) await reloadState();
+    saveError.value = null;
+  } catch (err) {
+    saving.value = 'error';
+    saveError.value = err instanceof Error ? err.message : String(err);
+  }
+}
+
+/**
+ * Something that changes the config on the server's side (a plugin switched
+ * on or off, a job, an install or an update): the edit still waiting here is
+ * saved first, so the change builds on it, then this tab takes the state the
+ * server answers with, revision included. Taking only its config dropped
+ * that edit, and its save, a revision behind, came back as "changed in
+ * another tab".
+ */
+export async function serverChange<T extends AppState | { state: AppState }>(run: () => Promise<T>): Promise<T> {
+  await saveNow();
+  const r = await run();
+  const st = 'state' in r ? (r as { state: AppState }).state : (r as AppState);
+  rev = st.rev;
+  batch(() => {
+    app.value = st;
+    config.value = st.config;
+    status.value = st.status;
+  });
+  return r;
 }
 
 /**
