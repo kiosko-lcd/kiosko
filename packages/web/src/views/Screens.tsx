@@ -2,15 +2,15 @@
  * Screens (physical panels): the list of them and, beside it (on a phone, after it), the chosen
  * one: its name, state and picture, a summary, and its settings in tabs (connection, picture,
  * alerts, interludes, advanced). The chosen screen is the editor's too; where the view is, and on
- * which tab, is in the address (views/screens-route.ts). The list is put in order by dragging a row,
- * with Alt + ↑ ↓ on it or from a screen's "More" menu (views/screens-edit.ts).
+ * which tab, is in the address (views/screens-route.ts). The list is put in order by dragging a row
+ * or with Alt + ↑ ↓ on it, and a screen is copied from its "More" menu (views/screens-edit.ts).
  */
 import { signal } from '@preact/signals';
 import { typed } from '../forms/ime.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { ALERT_CLOSE_MS, ALERT_THRESHOLDS, TEXT_SCALE, detectedPicture, screenAlerts, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen } from '@kiosko/core/model';
-import { moveScreen } from './screens-edit.ts';
+import { copyName, duplicateScreen, freshIds, moveScreen } from './screens-edit.ts';
 import { api } from '../api.ts';
 import { DurationInput, SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
 import { Help } from '../forms/Help.tsx';
@@ -510,9 +510,26 @@ function ScreenHead({ s, st, set, narrow }: { s: Screen; st: ScreenStatus | unde
 }
 
 /**
- * To the editor with this screen, exporting its layout, and a menu with the rest: a place higher or
- * lower in the list (what dragging its row does, without dragging). `compact`: export and the menu as
- * icons (their names still read out).
+ * A copy of `s` right after it, chosen, with its name to type over. It is virtual (screens-edit.ts says
+ * why): when `s` had a connection, the message says the copy has none yet and the panel stays with `s`.
+ */
+function duplicate(s: Screen): void {
+  const names = (config.value?.screens ?? []).map((x) => x.name);
+  const name = copyName(s.name, names, (base, n) => (n === 1 ? t('screens.copyName', { name: base }) : t('screens.copyNameN', { name: base, n: String(n) })));
+  const { screen: copy, connection } = duplicateScreen(s, name, newId);
+  edit((d) => {
+    const at = d.screens.findIndex((x) => x.id === s.id);
+    d.screens.splice(at < 0 ? d.screens.length : at + 1, 0, copy);
+  });
+  openScreen(copy.id, FIRST_TAB, { focusName: true });
+  if (connection) notify(t('screens.duplicatedVirtual', { name, from: s.name }), 'warn');
+  else notify(t('screens.duplicated', { name }), 'ok');
+}
+
+/**
+ * To the editor with this screen, exporting its layout, and a menu with the rest: a copy of it, and a
+ * place higher or lower in the list (what dragging its row does, without dragging). `compact`: export
+ * and the menu as icons (their names still read out).
  */
 function ScreenActions({ s, compact = false }: { s: Screen; compact?: boolean }) {
   const exportLabel = compact ? <span class="sr-only">{tr('screens.export')}</span> : tr('screens.export');
@@ -522,6 +539,7 @@ function ScreenActions({ s, compact = false }: { s: Screen; compact?: boolean })
   const more = [
     ...(at > 0 ? [{ id: 'up', label: tr('screens.moveUp'), icon: 'arrow-up' }] : []),
     ...(at >= 0 && at < list.length - 1 ? [{ id: 'down', label: tr('screens.moveDown'), icon: 'arrow-down' }] : []),
+    { id: 'duplicate', label: tr('screens.duplicate'), icon: 'copy-plus' },
   ];
   return (
     <span class="screen-actions">
@@ -538,7 +556,10 @@ function ScreenActions({ s, compact = false }: { s: Screen; compact?: boolean })
       ) : <a class={exportClass} title={compact ? tr('screens.export') : undefined} href={`/api/screens/export?id=${encodeURIComponent(s.id)}`} download>
         <Icon name="download" size={14} /> {exportLabel}
       </a>}
-      {more.length > 0 && <MenuButton label={tr('screens.moreActions')} icon="ellipsis" items={more} onPick={(what) => moveTo(s.id, at + (what === 'up' ? -1 : 1))} />}
+      <MenuButton label={tr('screens.moreActions')} icon="ellipsis" items={more} onPick={(what) => {
+        if (what === 'duplicate') duplicate(s);
+        else moveTo(s.id, at + (what === 'up' ? -1 : 1));
+      }} />
     </span>
   );
 }
@@ -1335,23 +1356,6 @@ function FilePresence({ s, dev, setDevice }: { s: Screen; dev: FileDevice; setDe
   );
 }
 
-/** Re-ids everything so an imported layout never collides with what's there. */
-function freshIds(s: Screen): Screen {
-  const copy = JSON.parse(JSON.stringify(s)) as Screen;
-  copy.id = newId('screen');
-  for (const p of copy.pages) {
-    const old = p.id;
-    p.id = newId('page');
-    if (copy.pinnedPage === old) copy.pinnedPage = p.id;
-    for (const t of p.tiles) {
-      t.id = newId('tile');
-      for (const w of t.widgets) w.id = newId('w');
-    }
-  }
-  for (const i of copy.interludes ?? []) i.id = newId('interlude');
-  return copy;
-}
-
 function ImportLayout() {
   return (
     <label class="btn ghost" title={tr('screens.importHint')}>
@@ -1363,7 +1367,8 @@ function ImportLayout() {
         try {
           const j = JSON.parse(await file.text()) as { kiosko?: string; screen?: Screen };
           if (j.kiosko !== 'screen' || !j.screen?.pages) throw new Error(tr('screens.importBad'));
-          const s = freshIds({ ...j.screen, device: { driver: 'virtual' }, enabled: true });
+          // Ids of its own, so an imported layout never collides with what's there.
+          const s = freshIds({ ...j.screen, device: { driver: 'virtual' }, enabled: true }, newId);
           edit((d) => d.screens.push(s));
           screenId.value = s.id;
           pageId.value = s.pages[0]?.id ?? null;

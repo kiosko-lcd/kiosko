@@ -1045,10 +1045,15 @@ export const zhHans: Dictionary = {
   // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
   'screens.pillsBack': '前面的屏幕',
   'screens.pillsMore': '更多屏幕',
-  // The Screens view: the order of the screens.
+  // The Screens view: the order of the screens, a copy of one.
   'screens.moreActions': '更多',
   'screens.moveUp': '在列表中上移',
   'screens.moveDown': '在列表中下移',
+  'screens.duplicate': '创建屏幕副本',
+  'screens.copyName': '{name}（副本）',
+  'screens.copyNameN': '{name}（副本 {n}）',
+  'screens.duplicated': '已创建副本“{name}”。',
+  'screens.duplicatedVirtual': '已创建副本“{name}”。在你为它选择连接方式之前，它是虚拟屏幕（仅在编辑器中显示）；副屏仍归“{from}”使用。',
   'screens.movedTo': '“{name}”：现在是第 {pos} 个，共 {n} 个',
   'screens.reorderHint': 'Alt + 上/下方向键可在列表中移动它。',
   'screens.dragHint': '拖动以调整顺序',
