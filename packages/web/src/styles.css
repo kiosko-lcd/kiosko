@@ -10,7 +10,10 @@
   --line-2: rgba(255, 255, 255, 0.12);
   --text: #e7ecf4;
   --text-2: #a3adbf;
-  --text-3: #6b7588;
+  /* The faintest text, still 4.5:1 or more on every background here (4.7:1 on --elev, 5.4:1 on --panel): it is used small. */
+  --text-3: #838da0;
+  /* A switch's track when off: 3:1 or more against what it sits on (WCAG 1.4.11), the knob white on it. */
+  --control-off: #6b7588;
   --accent: #8b5cf6;
   --accent-2: #22d3ee;
   --accent-soft: rgba(139, 92, 246, 0.16);
@@ -35,7 +38,8 @@
   --line-2: rgba(15, 23, 42, 0.14);
   --text: #0f172a;
   --text-2: #475569;
-  --text-3: #8a94a6;
+  --text-3: #616a7c;
+  --control-off: #7a8395;
   --accent-soft: rgba(139, 92, 246, 0.12);
   /* The cyan of the dark theme is 1.8:1 on white: links and icons take a deeper one (5:1). */
   --accent-2: #0e7490;
@@ -122,7 +126,7 @@ select.input { cursor: pointer; }
 .segmented button.on { background: var(--elev); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--line); }
 .segmented.small button { padding: 4px 8px; }
 
-.switch { width: 38px; height: 22px; border-radius: 999px; border: 0; padding: 0; background: var(--line-2); position: relative; cursor: pointer; flex: none; transition: background 0.18s; }
+.switch { width: 38px; height: 22px; border-radius: 999px; border: 0; padding: 0; background: var(--control-off); position: relative; cursor: pointer; flex: none; transition: background 0.18s; }
 .switch .knob { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); transition: transform 0.18s; }
 .switch.on { background: var(--accent); }
 .switch.on .knob { transform: translateX(16px); }
