@@ -12,6 +12,19 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.27: la página Pantallas, una pantalla cada vez
+
+- **Pantallas enseña una pantalla cada vez**: a la izquierda, la lista de
+  tus pantallas con su estado, y a la derecha la elegida, con su imagen en
+  vivo, un resumen y cinco pestañas (**Conexión**, **Imagen**,
+  **Alertas**, **Interludios**, **Avanzado**). La pestaña se mantiene al
+  elegir otra pantalla, así que el mismo ajuste queda a un clic en cada
+  una. Con cinco pantallas, la página pasa de unos 11.500 px de scroll a
+  caber en la ventana.
+- **Cambiar la conexión de una pantalla Wi-Fi o de navegador emparejada
+  pregunta antes**, porque olvida el emparejamiento. Al borrar una
+  pantalla, dice cuál.
+
 ## 0.2.26: pantallas que llaman en voz alta y plugins que dicen lo que gastan
 
 - **Una pantalla de navegador puede llamar en voz alta**: un aviso sonoro, o

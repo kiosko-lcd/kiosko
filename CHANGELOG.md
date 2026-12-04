@@ -15,6 +15,38 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.27] - 2026-12-04
+
+### Changed
+
+- **The Screens page shows one screen at a time.** Your screens are listed
+  on the left, each with its state; the chosen one is on the right, with its
+  name, state, live picture (now at most 200 px tall) and a summary always
+  in sight, and its settings in five tabs: **Connection**, **Picture**,
+  **Alerts**, **Interludes** and **Advanced**. The tab stays when you pick
+  another screen, so a setting can be compared from one screen to the next,
+  and the address keeps both (`#/screens/<id>/<tab>`). Long help folds to a
+  line with a "?", and the browser's Find also looks in the hidden tabs.
+  **Network screens (browsers)** has its own row in the list. On a phone,
+  the list comes first and a screen opens on its own. With five screens of
+  different kinds, the page was about 11,500 px tall at 1440×900; now it
+  fits the window (#146).
+
+### Fixed
+
+- **Changing how a paired screen connects asks first.** Moving a Wi-Fi or
+  browser screen to another kind of connection forgets its pairing, and a
+  frame-file screen forgets how it knows its panel is plugged in, so the
+  editor now asks before doing it. Clicking the connection a screen already
+  has no longer resets its fields. Deleting a screen names it and says how
+  many pages go with it (#146).
+- **Every control on the Screens page has a name** for screen readers,
+  including the switches; segmented choices say which one is on, the
+  screen's switch says **Enabled**, and the keyboard focus can be seen
+  across the editor (#146).
+- **A new screen opens selected**, on **Connection**, with its name ready
+  to type, instead of being added at the bottom of a long page (#146).
+
 ## [0.2.26] - 2026-12-04
 
 ### Added
@@ -750,6 +782,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.27]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.26...v0.2.27
 [0.2.26]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.25...v0.2.26
 [0.2.25]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.24...v0.2.25
 [0.2.24]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.23...v0.2.24
