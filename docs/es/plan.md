@@ -1680,7 +1680,35 @@ Lo que cambia en el camino:
     0.2.0, que requiera `sound`), probarlo con una tele y una tableta reales
     (desbloqueo del audio, voces de cada idioma) y elegir si la página de
     recepción lleva varias colas a la vez.
-
+76. **Agenda: conciertos, teatro y planes** (`kiosko-plugin-events`).
+    *Hecho* (2026-12-04): `kiosko-plugin-events` 0.1.0, plugin opcional. Lo
+    de los próximos días y el fin de semana cerca de tu lugar de Ajustes,
+    filtrado por tipo, sala, precio y palabras, y las próximas fechas de los
+    artistas que sigues con cuenta atrás; alerta cuando uno anuncia fecha
+    cerca o salen sus entradas. Kulturklik y la agenda turística de Euskadi
+    sin clave (probadas en real; Euskadi y Navarra), Ticketmaster con clave
+    gratuita (sin probar en real). Falta: otras ciudades (Madrid y Barcelona
+    tienen agendas abiertas), Last.fm o Spotify para los artistas, y probar
+    Ticketmaster con una clave.
+77. **Vigilante de precios** (`kiosko-plugin-prices`). *Hecho*
+    (2026-12-04): `kiosko-plugin-prices` 0.1.0, plugin opcional. Pegas el
+    enlace de un producto y guarda su precio, el mínimo de 30 y 90 días y
+    su historial, con alertas al llegar al objetivo, al bajar y al volver a
+    haber existencias. Lee el precio que la tienda publica para programas
+    (schema.org en JSON-LD, microdatos, OpenGraph), unas pocas veces al día
+    y nunca en la red local. Probado con nueve tiendas españolas: van
+    MediaMarkt, IKEA, Leroy Merlin y Zalando; PcComponentes, Decathlon, El
+    Corte Inglés y Fnac bloquean (Cloudflare, Akamai) y Amazon no publica
+    el precio. Nunca se esquivan los bloqueos. Falta: Amazon (Keepa es de
+    pago) y la foto del producto.
+78. **Telegram** (`kiosko-plugin-telegram`). *Hecho* (2026-12-04):
+    `kiosko-plugin-telegram` 0.1.0, plugin opcional. Los últimos mensajes de
+    canales públicos por su página web (sin cuenta; probado con el de
+    Chollometro) y, con un bot del usuario, los de sus grupos y chats;
+    filtrados por palabras, con el precio sacado del texto y un QR para
+    abrirlo en el móvil, y alerta con las palabras vigiladas. Falta: probar
+    el bot en real, y la cuenta de usuario (MTProto), fuera a propósito: su
+    sesión da acceso a toda la cuenta.
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como
