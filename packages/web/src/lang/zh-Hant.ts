@@ -254,6 +254,7 @@ export const zhHant: Dictionary = {
   'screens.attention': '需要處理',
   'screens.changePairing': '要變更「{screen}」的連線方式嗎？它會忘記 {device}、配對和它自己的設定：要再次使用，需要重新配對。',
   'screens.changePresence': '要變更「{screen}」的連線方式嗎？它會忘記影格資料夾，以及如何判斷面板已插上。',
+  'screens.changeOptions': '要變更「{screen}」的連線方式嗎？它會忘記為 {device} 設定的內容：{options}。',
   'screens.deleteConfirm.one': '要刪除「{name}」及其 {n} 個頁面嗎？',
   'screens.deleteConfirm.other': '要刪除「{name}」及其 {n} 個頁面嗎？',
   'plugins.title': '外掛',

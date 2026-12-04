@@ -78,15 +78,51 @@ export function pickTab(want: ScreenTab | null | undefined, available: readonly 
  * What changing a screen's connection to `to` (a driver, or a plugin's `plugin/device`) would lose,
  * so it is asked first: `pairing` (a remote or browser screen forgets the device, its key and its
  * own settings: getting it back means pairing again), `presence` (a frame file's folder and how it
- * knows its panel is plugged in). `same`: the connection it already has (nothing to do). `null`:
- * nothing that can't be typed again in a moment.
+ * knows its panel is plugged in), `options` (what was set for a plugin's device: `pluginOptionsSet`).
+ * `same`: the connection it already has (nothing to do). `null`: nothing that can't be typed again
+ * in a moment.
+ *
+ * `defaults`: the defaults of the plugin device's options (`optionDefaults`), for a screen that is one.
  */
-export type DriverChange = 'same' | 'pairing' | 'presence' | null;
-export function driverChange(from: DeviceConfig, to: string): DriverChange {
-  if (from.driver === to || (from.driver.includes('/') && to.includes('/'))) return 'same';
+export type DriverChange = 'same' | 'pairing' | 'presence' | 'options' | null;
+export function driverChange(from: DeviceConfig, to: string, defaults: Record<string, unknown> = {}): DriverChange {
+  if (from.driver === to) return 'same';
   if (from.driver === 'remote' || from.driver === 'browser') return 'pairing';
   if (from.driver === 'file' && from.presence) return 'presence';
+  if (pluginOptionsSet(from, defaults).length) return 'options';
   return null;
+}
+
+/** The defaults an options schema gives its fields (`{ properties: { port: { default: 7 } } }`): what a new device of that kind starts with. */
+export function optionDefaults(schema: unknown): Record<string, unknown> {
+  const props = (schema as { properties?: Record<string, { default?: unknown } | null> } | null)?.properties ?? {};
+  return Object.fromEntries(Object.entries(props).flatMap(([k, v]) => (v?.default === undefined ? [] : [[k, v.default]])));
+}
+
+/**
+ * The options of a plugin's device that were set (to something, and not to their default): what the
+ * screen forgets when it becomes another kind. A plugin's options can be anything (a folder, a port,
+ * a key it paired with, a calibration), so the editor can't tell which are typed again in a moment:
+ * any of them is asked about. `defaults`: its schema's (`optionDefaults`); without them (its plugin
+ * is not installed), every option is the person's.
+ */
+export function pluginOptionsSet(dev: DeviceConfig, defaults: Record<string, unknown>): string[] {
+  if (!dev.driver.includes('/')) return [];
+  return Object.entries(dev as Record<string, unknown>)
+    .filter(([k, v]) => k !== 'driver' && !blank(v) && !sameValue(v, defaults[k]))
+    .map(([k]) => k);
+}
+
+function blank(v: unknown): boolean {
+  return v === undefined || v === null || v === '' || (Array.isArray(v) ? v.length === 0 : typeof v === 'object' && Object.keys(v).length === 0);
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
 /** A screen's state as the server tells it (the parts of `Status['screens'][number]` used here). */

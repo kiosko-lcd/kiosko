@@ -254,6 +254,7 @@ export const de: Dictionary = {
   'screens.attention': 'Braucht Aufmerksamkeit',
   'screens.changePairing': 'Die Verbindung von „{screen}“ ändern? Der Bildschirm vergisst {device} samt Kopplung und eigenen Einstellungen: Um ihn wieder zu nutzen, muss er neu gekoppelt werden.',
   'screens.changePresence': 'Die Verbindung von „{screen}“ ändern? Der Bildschirm vergisst seinen Bildordner und woran er erkennt, dass sein Panel eingesteckt ist.',
+  'screens.changeOptions': 'Die Verbindung von „{screen}“ ändern? Der Bildschirm vergisst, was für {device} eingestellt war: {options}.',
   'screens.deleteConfirm.one': '„{name}“ und seine Seite löschen?',
   'screens.deleteConfirm.other': '„{name}“ und seine {n} Seiten löschen?',
   'plugins.title': 'Plugins',

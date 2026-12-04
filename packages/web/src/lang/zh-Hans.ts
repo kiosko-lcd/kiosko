@@ -254,6 +254,7 @@ export const zhHans: Dictionary = {
   'screens.attention': '需要处理',
   'screens.changePairing': '要更改“{screen}”的连接方式吗？它会忘记 {device}、配对和它自己的设置：要再次使用，需要重新配对。',
   'screens.changePresence': '要更改“{screen}”的连接方式吗？它会忘记帧文件夹，以及如何判断副屏已插上。',
+  'screens.changeOptions': '要更改“{screen}”的连接方式吗？它会忘记为 {device} 设置的内容：{options}。',
   'screens.deleteConfirm.one': '要删除“{name}”及其 {n} 个页面吗？',
   'screens.deleteConfirm.other': '要删除“{name}”及其 {n} 个页面吗？',
   'plugins.title': '插件',

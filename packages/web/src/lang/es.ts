@@ -254,6 +254,7 @@ export const es: Dictionary = {
   'screens.attention': 'Requiere atención',
   'screens.changePairing': '¿Cambiar la conexión de «{screen}»? Olvida {device}, su emparejamiento y sus propios ajustes: para volver a usarla habrá que emparejarla otra vez.',
   'screens.changePresence': '¿Cambiar la conexión de «{screen}»? Olvida su carpeta de fotogramas y cómo sabe que su panel está enchufado.',
+  'screens.changeOptions': '¿Cambiar la conexión de «{screen}»? Olvida los ajustes que tenía para {device}: {options}.',
   'screens.deleteConfirm.one': '¿Borrar «{name}» y su página?',
   'screens.deleteConfirm.other': '¿Borrar «{name}» y sus {n} páginas?',
   'plugins.title': 'Plugins',
