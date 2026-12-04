@@ -6,6 +6,7 @@
 import { batch, computed, signal } from '@preact/signals';
 import { localize, pickLocale } from '@kiosko/sdk/i18n';
 import { STARTER_NAMES, type Config, type Page, type Screen, type Tile, type WidgetInstance } from '@kiosko/core/model';
+import { History } from './history.ts';
 import { CLIENT_ID, api, connectEvents, type AlertInfo, type AppState, type FrameEvent, type KioskoUpdateStatus, type PluginInfo, type Status, type WidgetInfo } from './api.ts';
 
 export type View = 'editor' | 'screens' | 'plugins' | 'play' | 'settings' | 'logs';
@@ -102,10 +103,15 @@ export function notify(text: string, kind: 'info' | 'error' | 'ok' | 'warn' = 'i
 
 // ---------- History and saving ----------
 
-const past: string[] = [];
-const future: string[] = [];
+// Named so as not to hide the browser's `history`.
+const configHistory = new History();
 export const canUndo = signal(false);
 export const canRedo = signal(false);
+/** The buttons follow the history. */
+function historyChanged(): void {
+  canUndo.value = configHistory.canUndo;
+  canRedo.value = configHistory.canRedo;
+}
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 /** The saves sent, one after another: each goes with the revision the one before it got. */
 let saves: Promise<void> = Promise.resolve();
@@ -143,10 +149,8 @@ async function saveOnce(): Promise<void> {
       // Someone else (another tab, a hand edit) saved first: take theirs.
       rev = r.rev;
       config.value = r.config;
-      past.length = 0;
-      future.length = 0;
-      canUndo.value = false;
-      canRedo.value = false;
+      configHistory.clear();
+      historyChanged();
       saving.value = 'idle';
       notify(localize({ en: 'The configuration changed in another tab: reloaded.', es: 'La configuración cambió en otra pestaña: recargada.', de: 'Die Konfiguration wurde in einem anderen Tab geändert: neu geladen.', 'zh-Hant': '設定已在其他分頁中變更：已重新載入。', 'zh-Hans': '配置已在其他标签页中更改：已重新加载。' }, locale.value), 'error');
       return;
@@ -189,7 +193,6 @@ export async function serverChange<T extends AppState | { state: AppState }>(run
  * draft in place. `coalesce` merges quick successive edits (typing in a
  * field) into one undo step.
  */
-let lastCoalesce: { key: string; at: number } | null = null;
 export function edit(mutate: (draft: Config) => void, coalesce?: string): void {
   const cur = config.value;
   if (!cur) return;
@@ -200,16 +203,8 @@ export function edit(mutate: (draft: Config) => void, coalesce?: string): void {
   if (cur.setup === 'pending' && draft.setup === 'pending') draft.setup = 'skipped';
   const after = JSON.stringify(draft);
   if (after === before) return;
-  const now = Date.now();
-  const merge = coalesce && lastCoalesce && lastCoalesce.key === coalesce && now - lastCoalesce.at < 1500;
-  if (!merge) {
-    past.push(before);
-    if (past.length > 100) past.shift();
-  }
-  lastCoalesce = coalesce ? { key: coalesce, at: now } : null;
-  future.length = 0;
-  canUndo.value = past.length > 0;
-  canRedo.value = false;
+  configHistory.record(before, coalesce, Date.now());
+  historyChanged();
   config.value = draft;
   scheduleSave();
 }
@@ -229,24 +224,23 @@ export function commit(mutate: (draft: Config) => void): void {
   scheduleSave();
 }
 
-export function undo(): void {
-  const prev = past.pop();
-  if (!prev || !config.value) return;
-  future.push(JSON.stringify(config.value));
+/** One step back in the config's history; false when there is none. */
+export function undo(): boolean {
+  const prev = config.value ? configHistory.undo(JSON.stringify(config.value)) : null;
+  if (prev === null) return false;
   config.value = JSON.parse(prev);
-  canUndo.value = past.length > 0;
-  canRedo.value = true;
-  lastCoalesce = null;
+  historyChanged();
   scheduleSave();
+  return true;
 }
-export function redo(): void {
-  const next = future.pop();
-  if (!next || !config.value) return;
-  past.push(JSON.stringify(config.value));
+/** The step undo took back, again; false when there is none. */
+export function redo(): boolean {
+  const next = config.value ? configHistory.redo(JSON.stringify(config.value)) : null;
+  if (next === null) return false;
   config.value = JSON.parse(next);
-  canUndo.value = true;
-  canRedo.value = future.length > 0;
+  historyChanged();
   scheduleSave();
+  return true;
 }
 
 /** Helpers to find things inside a draft by id. */

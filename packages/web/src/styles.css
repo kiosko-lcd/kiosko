@@ -1070,3 +1070,27 @@ ul.plain .pill { margin-left: 6px; }
   .screen-pills .screen-tab { max-width: calc(100% - 2 * var(--pill-end)); }
   .screen-pills .screen-tab small { display: none; }
 }
+
+/* ---------- Screens: their order (a row's grip, views/Screens.tsx), the screen's "More" menu, undo and redo in the top bar ---------- */
+.screen-row { position: relative; }
+.screen-list.sortable .screen-row .screen-item { padding-left: 24px; }
+/* The grip: the whole height of the row, at its left; for a mouse, a finger or a pen (the keys and the menu do the same without it). */
+.screen-grip { position: absolute; left: 2px; top: 4px; bottom: 4px; z-index: 1; display: grid; place-items: center; width: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: grab; touch-action: none; }
+.screen-grip:hover { color: var(--text); background: var(--panel-2); }
+.screen-list.sorting { cursor: grabbing; user-select: none; }
+.screen-list.sorting .screen-grip { cursor: grabbing; }
+/* While a row is dragged, the others step aside where it would land. */
+.screen-list.sorting .screen-row:not(.dragging) { transition: transform 0.15s ease-out; }
+.screen-row.dragging { z-index: 2; }
+.screen-row.dragging .screen-item { background: var(--elev); box-shadow: var(--shadow), inset 0 0 0 1px var(--line-2); }
+@media (prefers-reduced-motion: reduce) {
+  .screen-list.sorting .screen-row:not(.dragging) { transition: none; }
+}
+.screen-actions .menu-button { margin-top: 0; }
+/* The menu opens leftwards: the button is at the right end of the screen's head. */
+.screen-actions .menu-button .popover { left: auto; right: 0; }
+/* On a phone, "More" is its icon (its name is still read out), as tall as the buttons beside it. */
+.screen-topline .screen-actions { align-items: stretch; }
+.screen-topline .menu-button { display: flex; }
+.screen-topline .menu-button > .btn { font-size: 0; gap: 0; padding-inline: 8px; }
+.undo-redo { display: flex; align-items: center; gap: 2px; flex: none; }

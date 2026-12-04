@@ -1055,6 +1055,21 @@ export const en = {
   // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
   'screens.pillsBack': 'Earlier screens',
   'screens.pillsMore': 'More screens',
+  // The Screens view: the order of the screens, a copy of one, undo and redo.
+  'screens.moreActions': 'More',
+  'screens.moveUp': 'Move up the list',
+  'screens.moveDown': 'Move down the list',
+  'screens.duplicate': 'Duplicate screen',
+  'screens.copyName': '{name} (copy)',
+  'screens.copyNameN': '{name} (copy {n})',
+  'screens.duplicated': 'Copy made: “{name}”.',
+  'screens.duplicatedVirtual': 'Copy made: “{name}”. It is virtual (seen in the editor only) until you choose its connection; the panel stays with “{from}”.',
+  'screens.movedTo': '“{name}”: now {pos} of {n}',
+  'screens.reorderHint': 'Alt + Up or Down arrow moves it in the list.',
+  'screens.dragHint': 'Drag to change the order',
+  'history.title': 'Undo and redo',
+  'history.undone': 'Undone',
+  'history.redone': 'Redone',
 } as const;
 
 export type Key = keyof typeof en;

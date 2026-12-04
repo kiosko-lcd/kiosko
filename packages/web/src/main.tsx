@@ -2,6 +2,7 @@ import { render } from 'preact';
 import { effect } from '@preact/signals';
 import { Editor } from './editor/Editor.tsx';
 import { ScreenPills } from './editor/ScreenPills.tsx';
+import { UndoRedo } from './forms/UndoRedo.tsx';
 import { Icon } from './icons.tsx';
 import { UI_LANGUAGES, docsUrl, t, tr, uiLanguage } from './i18n.ts';
 import { alerts, app, boot, config, go, online, saveError, saving, toast, view, type View } from './store.ts';
@@ -62,6 +63,8 @@ function TopBar() {
         <span>Kiosko</span>
       </div>
       {view.value === 'editor' && screens.length > 0 && <ScreenPills />}
+      {/* The Editor's are in its toolbar; the Screens view's here, where it has no toolbar of its own. */}
+      {view.value === 'screens' && <UndoRedo />}
       <div class="tb-spacer" />
       {!KIOSKO_DEMO && app.value?.demo && <span class="demo-pill" title="kiosko start --demo">DEMO</span>}
       {app.value?.sandbox && <span class="demo-pill sandbox-pill" title={`kiosko start --sandbox: ${app.value.sandbox.dir}`}>SANDBOX</span>}
