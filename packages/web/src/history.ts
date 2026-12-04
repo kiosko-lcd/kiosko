@@ -1,5 +1,5 @@
 /**
- * The editor's undo history (store.ts keeps one for the config).
+ * The editor's undo history (store.ts keeps one for the config), and which key presses undo and redo.
  * Pure, so it is tested without a page (demo/history.test.ts).
  */
 
@@ -64,4 +64,38 @@ export class History {
     this.future.length = 0;
     this.last = null;
   }
+}
+
+/** The parts of a key press that say whether it undoes or redoes. */
+export interface KeyPress {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}
+
+/** Ctrl/⌘ + Z undoes; Ctrl/⌘ + ⇧ + Z and Ctrl/⌘ + Y redo. Alt (AltGr on Windows is Ctrl + Alt) is something else. */
+export function historyKey(e: KeyPress): 'undo' | 'redo' | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  const k = e.key.toLowerCase();
+  if (k === 'z') return e.shiftKey ? 'redo' : 'undo';
+  if (k === 'y' && !e.shiftKey) return 'redo';
+  return null;
+}
+
+/** Inputs that hold no typed text: their Ctrl+Z is the editor's. */
+const NOT_TYPED = new Set(['range', 'checkbox', 'radio', 'color', 'file', 'button', 'submit', 'reset', 'image', 'hidden']);
+
+/**
+ * Whether a key press on `el` undoes in `el` itself: in a text field (a name, a URL, a number being
+ * typed) Ctrl+Z is the browser's, undoing the typing there. On anything else (a switch, a slider, a
+ * list) it is the editor's.
+ */
+export function undoesItself(el: { tagName?: string; type?: string; isContentEditable?: boolean } | null | undefined): boolean {
+  if (!el) return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName?.toUpperCase();
+  if (tag === 'TEXTAREA') return true;
+  return tag === 'INPUT' && !NOT_TYPED.has((el.type ?? 'text').toLowerCase());
 }

@@ -1045,7 +1045,7 @@ export const de: Dictionary = {
   // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
   'screens.pillsBack': 'Vorherige Bildschirme',
   'screens.pillsMore': 'Weitere Bildschirme',
-  // The Screens view: the order of the screens, a copy of one.
+  // The Screens view: the order of the screens, a copy of one, undo and redo.
   'screens.moreActions': 'Mehr',
   'screens.moveUp': 'In der Liste nach oben',
   'screens.moveDown': 'In der Liste nach unten',
@@ -1057,4 +1057,7 @@ export const de: Dictionary = {
   'screens.movedTo': '„{name}“: jetzt {pos} von {n}',
   'screens.reorderHint': 'Alt + Pfeil nach oben oder unten verschiebt ihn in der Liste.',
   'screens.dragHint': 'Ziehen, um die Reihenfolge zu ändern',
+  'history.title': 'Rückgängig und wiederholen',
+  'history.undone': 'Rückgängig gemacht',
+  'history.redone': 'Wiederholt',
 };

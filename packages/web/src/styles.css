@@ -1052,7 +1052,7 @@ ul.plain .pill { margin-left: 6px; }
   .screen-pills .screen-tab small { display: none; }
 }
 
-/* ---------- Screens: their order (a row's grip, views/Screens.tsx) and the screen's "More" menu ---------- */
+/* ---------- Screens: their order (a row's grip, views/Screens.tsx), the screen's "More" menu, undo and redo in the top bar ---------- */
 .screen-row { position: relative; }
 .screen-list.sortable .screen-row .screen-item { padding-left: 24px; }
 /* The grip: the whole height of the row, at its left; for a mouse, a finger or a pen (the keys and the menu do the same without it). */
@@ -1074,3 +1074,4 @@ ul.plain .pill { margin-left: 6px; }
 .screen-topline .screen-actions { align-items: stretch; }
 .screen-topline .menu-button { display: flex; }
 .screen-topline .menu-button > .btn { font-size: 0; gap: 0; padding-inline: 8px; }
+.undo-redo { display: flex; align-items: center; gap: 2px; flex: none; }

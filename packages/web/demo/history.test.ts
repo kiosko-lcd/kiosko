@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { History } from '../src/history.ts';
+import { History, historyKey, undoesItself, type KeyPress } from '../src/history.ts';
 
 /** A value edited through a history, as the store does: `set` records the value before it. */
 function editor(h = new History()) {
@@ -120,4 +120,32 @@ test('history: clear forgets every step', () => {
   assert.equal(e.undo(), false);
   assert.equal(e.redo(), false);
   assert.equal(e.value, '1');
+});
+
+test('keys: Ctrl/⌘+Z undoes; with ⇧, or Ctrl+Y, redoes; Alt (AltGr) and other keys are something else', () => {
+  const k = (key: string, o: Partial<KeyPress> = {}): KeyPress => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...o });
+  assert.equal(historyKey(k('z', { ctrlKey: true })), 'undo');
+  assert.equal(historyKey(k('z', { metaKey: true })), 'undo');
+  // Caps Lock on.
+  assert.equal(historyKey(k('Z', { ctrlKey: true })), 'undo');
+  assert.equal(historyKey(k('Z', { ctrlKey: true, shiftKey: true })), 'redo');
+  assert.equal(historyKey(k('z', { metaKey: true, shiftKey: true })), 'redo');
+  assert.equal(historyKey(k('y', { ctrlKey: true })), 'redo');
+  assert.equal(historyKey(k('y', { ctrlKey: true, shiftKey: true })), null);
+  assert.equal(historyKey(k('z')), null);
+  assert.equal(historyKey(k('z', { shiftKey: true })), null);
+  assert.equal(historyKey(k('z', { ctrlKey: true, altKey: true })), null);
+  assert.equal(historyKey(k('s', { ctrlKey: true })), null);
+});
+
+test('keys: in a text field Ctrl+Z is the browser\'s; on a switch, a slider or a button it is the editor\'s', () => {
+  const input = (type?: string) => ({ tagName: 'INPUT', type });
+  for (const type of [undefined, 'text', 'search', 'url', 'email', 'number', 'password', 'tel', 'time', 'Text']) assert.equal(undoesItself(input(type)), true, `input ${type}`);
+  for (const type of ['range', 'checkbox', 'radio', 'color', 'file', 'button', 'submit', 'reset', 'hidden']) assert.equal(undoesItself(input(type)), false, `input ${type}`);
+  assert.equal(undoesItself({ tagName: 'TEXTAREA' }), true);
+  assert.equal(undoesItself({ tagName: 'textarea' }), true);
+  assert.equal(undoesItself({ tagName: 'DIV', isContentEditable: true }), true);
+  for (const tagName of ['BUTTON', 'A', 'SELECT', 'DIV', 'BODY']) assert.equal(undoesItself({ tagName }), false, tagName);
+  assert.equal(undoesItself(null), false);
+  assert.equal(undoesItself(undefined), false);
 });

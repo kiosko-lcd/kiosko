@@ -3,7 +3,8 @@
  * one: its name, state and picture, a summary, and its settings in tabs (connection, picture,
  * alerts, interludes, advanced). The chosen screen is the editor's too; where the view is, and on
  * which tab, is in the address (views/screens-route.ts). The list is put in order by dragging a row
- * or with Alt + ↑ ↓ on it, and a screen is copied from its "More" menu (views/screens-edit.ts).
+ * or with Alt + ↑ ↓ on it, a screen is copied from its "More" menu (views/screens-edit.ts), and the
+ * view has undo and redo (its buttons are in the top bar, forms/UndoRedo.tsx).
  */
 import { signal } from '@preact/signals';
 import { typed } from '../forms/ime.ts';
@@ -11,6 +12,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { ALERT_CLOSE_MS, ALERT_THRESHOLDS, TEXT_SCALE, detectedPicture, screenAlerts, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen } from '@kiosko/core/model';
 import { copyName, duplicateScreen, freshIds, moveScreen } from './screens-edit.ts';
+import { useUndoKeys } from '../forms/UndoRedo.tsx';
 import { api } from '../api.ts';
 import { DurationInput, SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
 import { Help } from '../forms/Help.tsx';
@@ -37,6 +39,8 @@ const lastTab = signal<ScreenTab>(FIRST_TAB);
 let focusNameOf: string | null = null;
 /** On a phone, back from a screen to the list: that screen's row takes the focus. */
 let backFrom: string | null = null;
+/** Each copy's original (copy id → original id): undoing the copy shows the original again. */
+const copiedFrom = new Map<string, string>();
 /** What the view last did that a screen reader can't see (a screen moved in the list); a different text each time, so it is read again. */
 const said = signal('');
 function say(text: string): void {
@@ -102,6 +106,21 @@ export function Screens() {
     if (routed) choose(routed.id);
     if (r.kind === 'screen' && r.tab) lastTab.value = r.tab;
   }, [route.value, routed?.id]);
+  // The address's screen is gone (an undo took it away): the address follows what the view shows
+  // instead, the original of a copy when there is one. Not while the address is already changing
+  // (deleting a screen goes to the list).
+  useEffect(() => {
+    if (r.kind !== 'screen' || routed) return;
+    const now = parseScreensRoute(location.hash.replace(/^#\/?/, ''));
+    if (now.kind !== 'screen' || now.id !== r.id) return;
+    const back = copiedFrom.get(r.id);
+    const to = back && cfg.screens.some((s) => s.id === back) ? back : narrow ? null : shown?.id;
+    if (to) openScreen(to, tab, { replace: true });
+    else {
+      history.replaceState(history.state, '', LIST_HASH);
+      route.value = LIST_HASH.replace(/^#\/?/, '');
+    }
+  }, [route.value, routed?.id]);
   const add = (preset?: { width: number; height: number; name: string; device?: DeviceConfig; rotate?: number }) => {
     const s = newScreen(preset?.name ?? 'Panel', preset?.width ?? 1920, preset?.height ?? 462, preset?.device);
     // Its first page, named as the editor names a new one (newScreen's is English).
@@ -111,6 +130,13 @@ export function Screens() {
     edit((d) => d.screens.push(s));
     openScreen(s.id, FIRST_TAB, { focusName: true });
   };
+  // Undo and redo. A step can take the focused part away (a new screen, a row moved): the focus goes
+  // to the same screen's row if it is still there, else to the chosen screen's.
+  useUndoKeys((was) => {
+    const id = was?.closest?.('[data-id]')?.getAttribute('data-id');
+    const list = document.querySelector('.screen-list');
+    return (id ? list?.querySelector<HTMLElement>(`.screen-item[data-id="${CSS.escape(id)}"]`) : null) ?? list?.querySelector<HTMLElement>('.screen-item[aria-current="page"]') ?? list?.querySelector<HTMLElement>('.screen-item') ?? document.getElementById(`${NAME_ID}-h`);
+  });
   return (
     <div class={`page-view screens-view ${narrow && !listOnly ? 'drilled' : ''}`}>
       <header class="view-head">
@@ -521,6 +547,7 @@ function duplicate(s: Screen): void {
     const at = d.screens.findIndex((x) => x.id === s.id);
     d.screens.splice(at < 0 ? d.screens.length : at + 1, 0, copy);
   });
+  copiedFrom.set(copy.id, s.id);
   openScreen(copy.id, FIRST_TAB, { focusName: true });
   if (connection) notify(t('screens.duplicatedVirtual', { name, from: s.name }), 'warn');
   else notify(t('screens.duplicated', { name }), 'ok');

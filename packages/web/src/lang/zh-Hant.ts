@@ -1045,7 +1045,7 @@ export const zhHant: Dictionary = {
   // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
   'screens.pillsBack': '前面的螢幕',
   'screens.pillsMore': '更多螢幕',
-  // The Screens view: the order of the screens, a copy of one.
+  // The Screens view: the order of the screens, a copy of one, undo and redo.
   'screens.moreActions': '更多',
   'screens.moveUp': '在清單中上移',
   'screens.moveDown': '在清單中下移',
@@ -1057,4 +1057,7 @@ export const zhHant: Dictionary = {
   'screens.movedTo': '「{name}」：現在是第 {pos} 個，共 {n} 個',
   'screens.reorderHint': 'Alt + 上/下方向鍵可在清單中移動它。',
   'screens.dragHint': '拖曳以調整順序',
+  'history.title': '復原和取消復原',
+  'history.undone': '已復原',
+  'history.redone': '已取消復原',
 };
