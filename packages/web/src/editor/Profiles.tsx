@@ -10,6 +10,7 @@ import type { PluginInfo } from '../api.ts';
 import { ChoicesProfile, SchemaForm } from '../forms/SchemaForm.tsx';
 import { typed } from '../forms/ime.ts';
 import { Icon } from '../icons.tsx';
+import { Tabs, type TabItem } from '../forms/Tabs.tsx';
 import { count, t, tr } from '../i18n.ts';
 import { app, config, edit, widgets } from '../store.ts';
 
@@ -89,45 +90,58 @@ export function ProfileTabs({ s }: { s: SourceInfo }) {
     edit((d) => deleteProfile(d, s.type, id, reader(s.type)));
     setSel(null);
   };
-  const tab = (id: string | null, label: string) => {
-    const n = id ? usersOf(cfg, s.type, id) : null;
-    return (
-      <button type="button" role="tab" class={`profile-tab ${current === id ? 'on' : ''}`} aria-selected={current === id} onClick={() => setSel(id)} title={n !== null ? usedBy(n) : tr('profiles.defaultHint')}>
-        {label}
-        {n !== null && n > 0 && <span class="profile-count">{n}</span>}
-      </button>
-    );
-  };
-  return (
-    <div class="profiles">
-      <div class="profile-tabs" role="tablist" aria-label={tr('profiles.title')}>
-        {tab(null, tr('profiles.default'))}
-        {Object.entries(list).map(([id, p]) => tab(id, p.name))}
-        <button type="button" class="profile-tab add" onClick={() => add(null)} title={tr('profiles.addHint')}>
-          <Icon name="plus" size={13} /> {tr('profiles.add')}
-        </button>
-      </div>
-      {current ? (
+  // The default profile's tab: an id no profile has (theirs are [a-z0-9-]).
+  const DEFAULT = ':default';
+  const panel = (id: string | null) =>
+    id ? (
+      <>
         <div class="profile-head">
           <label class="field-label" for={`pn-${s.type}`}>{tr('profiles.name')}</label>
           <div class="row">
-            <input id={`pn-${s.type}`} class="input" value={list[current]!.name} {...typed((text) => edit((d) => {
-              const p = d.sourceProfiles?.[s.type]?.[current];
+            <input id={`pn-${s.type}`} class="input" value={list[id]!.name} {...typed((text) => edit((d) => {
+              const p = d.sourceProfiles?.[s.type]?.[id];
               if (p) p.name = text;
-            }, `pname-${s.type}-${current}`))} />
-            <button type="button" class="btn ghost small" onClick={() => add(current)} title={tr('profiles.duplicate')}>
+            }, `pname-${s.type}-${id}`))} />
+            <button type="button" class="btn ghost small" onClick={() => add(id)} title={tr('profiles.duplicate')}>
               <Icon name="copy" size={14} /> {tr('profiles.duplicate')}
             </button>
-            <button type="button" class="btn ghost small danger" onClick={() => remove(current)}>
+            <button type="button" class="btn ghost small danger" onClick={() => remove(id)}>
               <Icon name="trash-2" size={14} /> {tr('profiles.delete')}
             </button>
           </div>
-          <p class="muted small">{t('profiles.idHint', { id: current })} {usedBy(usersOf(cfg, s.type, current))}.</p>
+          <p class="muted small">{t('profiles.idHint', { id })} {usedBy(usersOf(cfg, s.type, id))}.</p>
         </div>
-      ) : (
-        Object.keys(list).length > 0 && <p class="muted small">{tr('profiles.defaultHint')}</p>
-      )}
-      <ProfileOptions s={s} id={current} />
+        <ProfileOptions s={s} id={id} />
+      </>
+    ) : (
+      <>
+        {Object.keys(list).length > 0 && <p class="muted small">{tr('profiles.defaultHint')}</p>}
+        <ProfileOptions s={s} id={null} />
+      </>
+    );
+  const tabs: TabItem<string>[] = [
+    { id: DEFAULT, label: tr('profiles.default'), title: tr('profiles.defaultHint'), panel: panel(null) },
+    ...Object.entries(list).map(([id, p]): TabItem<string> => {
+      const n = usersOf(cfg, s.type, id);
+      return { id, label: p.name, title: usedBy(n), badge: n > 0 ? { text: String(n), label: usedBy(n) } : null, panel: panel(id) };
+    }),
+  ];
+  return (
+    <div class="profiles">
+      <Tabs
+        idPrefix={`profiles-${s.type}`}
+        label={t('profiles.of', { name: s.name })}
+        tabs={tabs}
+        active={current ?? DEFAULT}
+        onSelect={(id) => setSel(id === DEFAULT ? null : id)}
+        variant="compact"
+        lazy
+        aside={
+          <button type="button" class="tab-add" onClick={() => add(null)} title={tr('profiles.addHint')}>
+            <Icon name="plus" size={13} /> {tr('profiles.add')}
+          </button>
+        }
+      />
     </div>
   );
 }

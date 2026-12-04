@@ -345,6 +345,8 @@ export const zhHans: Dictionary = {
   'profiles.usedBy.other': '{n} 个格子读取它',
   'profiles.count.one': '{n} 个配置',
   'profiles.count.other': '{n} 个配置',
+  // Tabs everywhere: a source's profiles, named by their source
+  'profiles.of': '{name} 的配置',
   'profiles.picker': '数据源配置',
   'profiles.pickerHint': '读取此数据源的默认设置。可另选一个，或为此格子新建一个。',
   'profiles.new': '新建配置…',

@@ -345,6 +345,8 @@ export const de: Dictionary = {
   'profiles.usedBy.other': 'Von {n} Kacheln gelesen',
   'profiles.count.one': '{n} Profil',
   'profiles.count.other': '{n} Profile',
+  // Tabs everywhere: a source's profiles, named by their source
+  'profiles.of': 'Profile von {name}',
   'profiles.picker': 'Profil der Datenquelle',
   'profiles.pickerHint': 'Liest die Standardkonfiguration dieser Datenquelle. Wähle eine andere oder lege für diese Kachel eine neue an.',
   'profiles.new': 'Neues Profil…',

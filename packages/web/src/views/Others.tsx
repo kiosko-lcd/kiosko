@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { api, type AppState, type JobInfo, type JobStatusInfo, type JsonSchema, type PluginInfo } from '../api.ts';
 import { SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
 import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
+import { TabLinks, type TabLink } from '../forms/Tabs.tsx';
 import { ProfileTabs } from '../editor/Profiles.tsx';
 import { Icon } from '../icons.tsx';
 import { localize, pickLocale } from '@kiosko/sdk/i18n';
@@ -264,11 +265,13 @@ export function Plugins() {
   const parts = route.value.split('?')[0]!.split('/');
   const tab = parts[1] === 'store' ? 'store' : parts[1] === 'updates' ? 'updates' : 'installed';
   const updates = KIOSKO_DEMO ? 0 : (a.updates?.plugins.filter((p) => p.version).length ?? 0) + kioskoCount();
-  const tabs = [
-    ['installed', tr('plugins.tabInstalled'), a.catalog.length],
-    ['store', tr('plugins.tabStore'), null],
-    ['updates', tr('plugins.tabUpdates'), updates || null],
-  ] as const;
+  // Links, not tabs: each is a page of its own (the store has a page per plugin), linked to from
+  // elsewhere (the update notice, the setup, kioskolcd.dev's "Open in Kiosko"), with Back.
+  const links: TabLink[] = [
+    { href: '#/plugins', label: tr('plugins.tabInstalled'), current: tab === 'installed', badge: { text: String(a.catalog.length) } },
+    { href: '#/plugins/store', label: tr('plugins.tabStore'), current: tab === 'store' },
+    { href: '#/plugins/updates', label: tr('plugins.tabUpdates'), current: tab === 'updates', badge: updates ? { text: String(updates) } : null },
+  ];
   return (
     <div class="page-view">
       <header class="view-head">
@@ -282,14 +285,7 @@ export function Plugins() {
           <Icon name="rotate-ccw" size={16} /> {tr('plugins.restart')}
         </div>
       )}
-      <nav class="tabs" role="tablist">
-        {tabs.map(([id, label, n]) => (
-          <a role="tab" class={`tab ${tab === id ? 'on' : ''}`} aria-selected={tab === id} href={id === 'installed' ? '#/plugins' : `#/plugins/${id}`}>
-            {label}
-            {n !== null && <span class="tab-count">{n}</span>}
-          </a>
-        ))}
-      </nav>
+      <TabLinks label={tr('plugins.title')} links={links} />
       {tab === 'store' ? parts[2] ? <StoreSheet id={decodeURIComponent(parts[2])} /> : <StoreView /> : tab === 'updates' ? <UpdatesTab /> : <InstalledPlugins />}
     </div>
   );

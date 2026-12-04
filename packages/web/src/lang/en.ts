@@ -343,6 +343,8 @@ export const en = {
   'profiles.usedBy.other': 'Read by {n} tiles',
   'profiles.count.one': '{n} profile',
   'profiles.count.other': '{n} profiles',
+  // Tabs everywhere: a source's profiles, named by their source
+  'profiles.of': 'Profiles of {name}',
   'profiles.picker': 'Source profile',
   'profiles.pickerHint': 'Reads the default configuration of this source. Pick another, or make a new one for this tile.',
   'profiles.new': 'New profile…',

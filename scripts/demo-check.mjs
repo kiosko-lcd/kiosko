@@ -414,6 +414,9 @@ async function fullCheck(browser) {
   const official = [...BUNDLED_PLUGIN_IDS];
   const missing = ['core', 'legacy', ...official].filter((id) => !ids.includes(id));
   check('Plugins page lists every plugin', !missing.length && ids.length === 2 + official.length, `${ids.length} plugins${missing.length ? `, missing ${missing}` : ''}`);
+  // Installed, Store and Updates are pages with addresses of their own: links in a nav, the current one marked, not tabs.
+  const plugNav = await page.evaluate(() => ({ tablists: document.querySelectorAll('.page-view [role=tablist]').length, links: [...document.querySelectorAll('.page-view nav.tabs[aria-label] a[href]')].map((a) => `${a.getAttribute('href')}${a.getAttribute('aria-current') === 'page' ? '*' : ''}`) }));
+  check("Plugins' sections are links, the current one marked", plugNav.tablists === 0 && plugNav.links.join(' ') === '#/plugins* #/plugins/store #/plugins/updates', JSON.stringify(plugNav));
   // Switching a plugin off takes its widgets out of the library; back on, back in.
   const count = async () => Number(await page.locator('.library .count').innerText().catch(() => 'NaN'));
   const cats = page.locator('.plugin-card', { hasText: 'cats · ' }).locator('[role=switch]');
