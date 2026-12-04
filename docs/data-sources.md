@@ -23,9 +23,9 @@ something unique on this machine (a battery, a sensor) don't.
   another. **+ Profile** adds one; each tab can be renamed, duplicated or
   deleted (it tells you how many tiles read it; those go back to the default
   one).
-- **In a tile**: the inspector shows **Source profile**. Pick one, or
-  **New profile…**, which makes a copy of the one the widget reads now, names
-  it and lets you change its options right there (**Edit profile**).
+- **In a tile**: the inspector shows **Source profile**. Pick one, or press
+  **+** (**New profile…**), which makes a copy of the one the widget reads
+  now, names it and lets you change its options right there (**Edit profile**).
 - **In a context page**: a *source's value* condition on a source with
   profiles has a **Profile** of its own (see [Pages](pages.md#show-this-page-when)).
 
