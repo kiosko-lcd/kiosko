@@ -10,6 +10,23 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.28: Settings in tabs, screens in order
+
+- **Settings is in six tabs**, like Screens: **Panels**, **Location and
+  hours**, **Data sources**, **Integrations**, **General** and
+  **Advanced**. Data sources has a filter, and its tab shows "!" when a
+  source fails. At 1440×900 the page was about 6,100 px of scrolling; now
+  each section fits the window, but for Data sources.
+- **Screens can be put in order** (drag a row, Alt+↑ / Alt+↓, or the
+  **More** menu) **and duplicated**: the copy stays virtual until you choose
+  its connection. The Screens view has **undo and redo** (Ctrl/⌘+Z).
+- **An edit made just before switching a plugin or a job is kept.** It was
+  lost, and the editor said the configuration had changed in another tab.
+- **A new install gets the current bundled plugins.** `npm install -g
+  kiosko` installed agents, calendar, homeassistant and five more one or two
+  versions behind. If you installed before, update them from **Plugins →
+  Updates**.
+
 ## 0.2.27: the Screens page, one screen at a time
 
 - **Screens shows one screen at a time**: your screens listed on the left

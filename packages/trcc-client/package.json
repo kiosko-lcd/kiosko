@@ -1,6 +1,6 @@
 {
   "name": "@loksly/trcc-client",
-  "version": "0.2.27",
+  "version": "0.2.28",
   "description": "Dependency-free Node client for the REST API of `trcc serve` (Thermalright USB LCD panels on Linux).",
   "type": "module",
   "license": "MIT",

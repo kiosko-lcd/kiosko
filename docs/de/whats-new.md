@@ -13,6 +13,26 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.28: Einstellungen in Reitern, Bildschirme in Reihenfolge
+
+- **Einstellungen hat sechs Reiter**, wie Bildschirme: **Panels**,
+  **Standort und Arbeitszeit**, **Datenquellen**, **Integrationen**,
+  **Allgemein** und **Erweitert**. Datenquellen hat einen Filter, und sein
+  Reiter zeigt „!", wenn eine Quelle ausfällt. Bei 1440×900 waren es rund
+  6.100 px zum Scrollen; jetzt passt jeder Bereich ins Fenster, außer
+  Datenquellen.
+- **Bildschirme lassen sich ordnen** (Zeile ziehen, Alt+↑ / Alt+↓ oder das
+  Menü **Mehr**) **und duplizieren**: Die Kopie bleibt virtuell, bis du ihre
+  Verbindung wählst. Die Ansicht Bildschirme kann **rückgängig machen und
+  wiederholen** (Strg/⌘+Z).
+- **Eine Änderung kurz vor dem Ein- oder Ausschalten eines Plugins oder
+  einer Aufgabe bleibt erhalten.** Sie ging verloren, und der Editor sagte,
+  die Konfiguration sei in einem anderen Tab geändert worden.
+- **Eine neue Installation bringt die mitgelieferten Plugins aktuell mit.**
+  `npm install -g kiosko` installierte agents, calendar, homeassistant und
+  fünf weitere ein bis zwei Versionen zu alt. Wenn du vorher installiert
+  hast, aktualisiere sie unter **Plugins → Updates**.
+
 ## 0.2.27: die Seite Bildschirme, ein Bildschirm nach dem anderen
 
 - **Bildschirme zeigt einen Bildschirm nach dem anderen**: links die
