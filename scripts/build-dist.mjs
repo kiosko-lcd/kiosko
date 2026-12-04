@@ -15,6 +15,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLED_PLUGIN_IDS } from '../packages/server/src/official.ts';
+import { bundledPluginRanges } from '../packages/server/src/bundled-ranges.ts';
 import { execFileSync } from 'node:child_process';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,10 +60,11 @@ const deps = {};
 for (const name of ['@napi-rs/canvas', 'dejavu-fonts-ttf']) {
   deps[name] = JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version.replace(/^/, '^');
 }
-// The official plugins version on their own: Kiosko 0.2.1 takes any 0.2.x of them (a plugin
-// fixed in 0.2.1 must not exclude one still at 0.2.0).
-const [major, minor] = version.split('.');
-const pluginRange = `^${major}.${minor}.0`;
+// The official plugins version on their own: each bundled one is asked for with a caret on its
+// newest release in the store catalogue that fits this Kiosko (server/src/bundled-ranges.ts), so
+// a fresh install gets agents 0.3.x or calendar 0.4.x, not the last 0.2.x of each.
+const catalogue = JSON.parse(readFileSync(join(root, 'packages/server/assets/store-index.json'), 'utf8'));
+const pluginRanges = bundledPluginRanges(BUNDLED_PLUGIN_IDS, catalogue.plugins, version);
 // libusb for the `usb` driver: optional, so a platform without a prebuilt binary still installs Kiosko.
 const usbVersion = JSON.parse(readFileSync(join(root, 'node_modules', 'usb', 'package.json'), 'utf8')).version.replace(/^/, '^');
 const pkg = {
@@ -83,7 +85,7 @@ const pkg = {
   dependencies: deps,
   // The official plugins live in their own repos; installing Kiosko brings
   // them along. Optional, so a missing one never breaks the install.
-  optionalDependencies: { usb: usbVersion, ...Object.fromEntries(BUNDLED_PLUGIN_IDS.map((id) => [`kiosko-plugin-${id}`, pluginRange])) },
+  optionalDependencies: { usb: usbVersion, ...pluginRanges },
 };
 writeFileSync(join(out, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
 for (const f of ['README.md', 'LICENSE']) cpSync(join(root, f), join(out, f));
