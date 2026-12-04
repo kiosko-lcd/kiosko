@@ -110,6 +110,7 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'waiting-room/mqtt': { url: 'network' },
   'waiting-room/queue': { url: 'network' },
   'uptime/services': { 'checks[].target': 'network', kuma: 'network', gatus: 'network', ca: 'path' },
+  'prices/products': { 'products[].url': 'network' },
 };
 
 test('the plugins mark every option that runs programs, contacts hosts or reads paths', () => {
