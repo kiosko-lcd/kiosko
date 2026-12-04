@@ -15,6 +15,79 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.26] - 2026-12-04
+
+### Added
+
+- **Browser screens can be heard.** A screen opened in a browser can play
+  a chime, or a chime and a sentence read aloud in Kiosko's language ("A 42,
+  room 3"), when an alert takes it over or a widget asks for it. **Sound:
+  chimes and spoken calls** on the screen's card turns it on (off by
+  default), with its volume and a test; it is silent in the screen's quiet hours and while it is switched
+  off, except for a critical alert. Browsers play nothing before a touch,
+  so the page asks for one first. USB panels and Wi-Fi screens have no
+  speaker and are never asked. A page opened before 0.2.26 plays nothing
+  until it is reloaded, and its card says so. For plugin authors: an
+  alert's `sound` (`chime` or `speak`), a widget's `cues(ctx)` and the
+  `sound` capability; see "Sound" in [Writing plugins](docs/plugins.md)
+  (#141).
+- **Pushes from another computer.** With **Pushes from the network** on
+  (Network screens card, off by default), the network-screens port also
+  takes `POST`/`PUT /api/push/<name>`, with each push's own token and
+  nothing else of the API. Ten wrong tokens from one address in a minute
+  are refused for a while, and with HTTPS on, a push never travels in the
+  clear (#141).
+- **A reception page** at `/call/`: "Call next", "Call again" and "Cancel
+  the call" for a waiting-room queue, by its push. Codes only: it has no
+  field for names (#141).
+- **Plugins say what they cost to run.** A plugin, or one of its widgets,
+  can declare the memory and processor it needs (`resources`). The editor
+  shows it on the plugin's card, and warns when you add a widget only if
+  this machine has less than four times that free; the store page shows it
+  too. `kiosko plugins check --resources` measures it: each widget painted
+  for half an hour of simulated time, three runs, with what to declare
+  when the figure is too low and a warning when memory keeps growing. See
+  "What it costs to run" in [Writing plugins](docs/plugins.md) (#140).
+
+### Changed
+
+- **An isolated plugin's memory cap follows what it needs**: 256 MB plus
+  twice what it declares, at most 2 GB or a quarter of the machine,
+  instead of 256 MB for every plugin. The Plugins page shows it (#140).
+
+### Fixed
+
+- **Photos, isolated, no longer restarts over and over** with large
+  pictures: scaling an image works in the isolated process, and the full
+  picture is let go at once. Twelve 12 MP photos on a 1920×462 panel now
+  peak around 250 MB, under a 376 MB cap (#140).
+
+### Security
+
+- **Kiosko's own HTTPS certificates name their keys with SHA-256**
+  instead of SHA-1. An authority made by 0.2.24 or 0.2.25 keeps working:
+  the new server certificates take its name from it. HTTPS on the network
+  screens already negotiates a post-quantum key exchange
+  (X25519MLKEM768) with any browser that offers it, and a test now makes
+  sure it stays so (#143).
+
+### Plugin releases
+
+- **homeassistant 0.4.1**: the Visits widget no longer stays on "Reading
+  its history…" when Kiosko connects while Home Assistant is still
+  starting (right after the machine boots): the history of entities that
+  appear late is read when they appear, and a refused read is tried again.
+- **photos 0.1.1**: a tap brings the next photo, at once.
+- **finance 0.1.1**: rises and falls in the theme's own colours, following
+  **Rises in**.
+- **waiting-room 0.1.1**: recent calls in the same size on every row, and
+  an optional heading.
+- Memory figures as measured with `kiosko plugins check --resources`, for
+  isolation to follow: **batteries 0.1.1**, **chess 0.1.2**, **clocks
+  0.1.1**, **disks 0.1.1**, **electricity 0.1.2**, **network 0.1.2**,
+  **ntfy 0.1.1**, **runners 0.1.3**, **share 0.1.2**, **switchbot 0.2.2**
+  and **world 0.1.2** (and the three above).
+
 ## [0.2.25] - 2026-12-03
 
 ### Security
@@ -677,6 +750,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.26]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.25...v0.2.26
 [0.2.25]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.24...v0.2.25
 [0.2.24]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.23...v0.2.24
 [0.2.23]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.22...v0.2.23

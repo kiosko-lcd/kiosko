@@ -10,6 +10,24 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.26: screens that call aloud, plugins that say what they cost
+
+- **A browser screen can call aloud**: a chime, or a chime and the call
+  read aloud ("A 42, room 3"), when an alert takes it over or a widget asks
+  for it, as a waiting room's calls do. Turn on **Sound: chimes and spoken
+  calls** on the screen's card, and touch the screen once: browsers play
+  nothing before a touch.
+- **Call the next ticket from another computer**: with **Pushes from the
+  network** on, the reception page (`/call/`) and pushes from other
+  computers on your network reach Kiosko, each with its own token.
+- **Plugins say what they cost to run**: memory and processor on each
+  plugin's card, and a warning when you add a widget, only if this machine
+  is short of it. An isolated plugin gets a memory cap to match instead of
+  256 MB for all: the Photo frame no longer restarts over and over with
+  big pictures.
+- **Home Assistant's Visits** no longer stays on "Reading its history…"
+  after the machine restarts.
+
 ## 0.2.25: screens safe from tomorrow's quantum computers
 
 - **What goes to your ESP32 and browser screens stays private** even from a
