@@ -15,6 +15,57 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [0.2.29] - 2026-12-04
+
+### Added
+
+- **Three new official plugins, optional**: they are offered in the store
+  and the editor as Kiosko's own, and installed only when you choose them
+  (#157).
+  - **events**: concerts, theatre, dance and plans near your place for the
+    coming days and this weekend, filtered by kind, venue, price and words,
+    and the artists you follow with a countdown and an alert when they
+    announce a date near you. The Basque Country and Navarre with no key,
+    anywhere through Ticketmaster with a free key.
+  - **prices**: paste a product's link and see its price, its lowest in 30
+    and 90 days and its history, with alerts when it reaches your target,
+    drops or is back in stock. It reads the price the shop publishes for
+    programs; a shop that blocks them is said to, never got round.
+  - **telegram**: the latest posts of public channels (deal channels, news)
+    with no account and, with a bot of yours, its groups' messages; filtered
+    by your words, with the price picked out and a QR code to open the post
+    on your phone.
+
+### Changed
+
+- **No data for pages that can't come on a panel.** Kiosko fetched every
+  page of every screen, to have fresh data when the page changes. Now it
+  fetches only the pages that can come on: the one on now, the rotation,
+  the context pages, and the ones a tap reaches on a screen that takes
+  taps. A page a pin hides on a screen without touch, a page or a screen
+  that is switched off, fetches nothing. What can raise an alert keeps its
+  data anywhere. On the maintainer's machine, a pinned Wi-Fi screen's other
+  page stopped downloading and decoding a traffic map, a camera picture, a
+  rain radar and air quality every 5 to 30 minutes (#159).
+- **An isolated plugin sleeps while nothing uses it.** After two minutes
+  with no request, its process stops and takes no memory; the Plugins page
+  says *asleep · starts when needed*. The next request (a widget, a source,
+  a job) starts it again in about half a second. On the maintainer's
+  machine, three third-party plugins with nothing on the screens held about
+  350 MB between them (#159).
+
+### Fixed
+
+- **The plugin store on a phone**: the category chips were squeezed to
+  their icons, their names under the next chip, and the bar under the
+  filters broke each part into two lines (in German at 360 px the page
+  scrolled sideways). The chips keep their names and the row scrolls; the
+  sort order goes under the count when it doesn't fit (#158).
+
+### Plugins
+
+- **events 0.1.0**, **prices 0.1.0** and **telegram 0.1.0**, new (#157).
+
 ## [0.2.28] - 2026-12-04
 
 ### Added
@@ -867,6 +918,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.29]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.28...v0.2.29
 [0.2.28]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.27...v0.2.28
 [0.2.27]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.26...v0.2.27
 [0.2.26]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.25...v0.2.26

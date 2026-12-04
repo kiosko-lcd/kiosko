@@ -1,6 +1,6 @@
 {
   "name": "@kiosko/server",
-  "version": "0.2.28",
+  "version": "0.2.29",
   "description": "Kiosko daemon: drives the panels and serves the visual editor.",
   "type": "module",
   "license": "MIT",
@@ -14,8 +14,8 @@
     }
   },
   "dependencies": {
-    "@kiosko/core": "0.2.28",
-    "@kiosko/sdk": "0.2.28",
-    "@kiosko/web": "0.2.28"
+    "@kiosko/core": "0.2.29",
+    "@kiosko/sdk": "0.2.29",
+    "@kiosko/web": "0.2.29"
   }
 }

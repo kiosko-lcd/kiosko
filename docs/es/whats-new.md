@@ -12,6 +12,21 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.29: Conciertos, precios y Telegram; nada de gasto en lo que no se ve
+
+- **Tres plugins nuevos, opcionales**: **events** (conciertos, teatro y
+  planes cerca de ti, y los artistas que sigues), **prices** (vigila
+  productos de tiendas online y avisa cuando baja el precio) y **telegram**
+  (canales públicos, como los de chollos, y los grupos de tu bot).
+  Instálalos desde **Plugins → Tienda**.
+- **Kiosko ya no pide datos para páginas que ningún panel puede enseñar**:
+  una página que tapa otra fijada en una pantalla sin táctil, o una página o
+  pantalla apagada. Lo que puede lanzar un aviso sigue recibiendo sus datos.
+- **Un plugin de terceros que nadie usa se duerme**: su proceso se para a
+  los dos minutos y no ocupa memoria, y arranca solo cuando lo necesita un
+  widget, una fuente o un trabajo. La página Plugins lo dice: *dormido*.
+- **La tienda de plugins de kioskolcd.dev se ve bien en el móvil.**
+
 ## 0.2.28: Ajustes en pestañas, pantallas en orden
 
 - **Ajustes va en seis pestañas**, como Pantallas: **Paneles**,
