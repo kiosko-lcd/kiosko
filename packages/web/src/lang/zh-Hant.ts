@@ -345,6 +345,8 @@ export const zhHant: Dictionary = {
   'profiles.usedBy.other': '{n} 個方格讀取它',
   'profiles.count.one': '{n} 個設定檔',
   'profiles.count.other': '{n} 個設定檔',
+  // Tabs everywhere: a source's profiles, named by their source
+  'profiles.of': '{name} 的設定檔',
   'profiles.picker': '資料來源設定檔',
   'profiles.pickerHint': '讀取此資料來源的預設設定。可另選一個，或為此方格建立新的。',
   'profiles.new': '新增設定檔…',

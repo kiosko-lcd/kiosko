@@ -26,9 +26,9 @@ ein Sensor), haben keine.
   umbenennen, duplizieren oder löschen (er sagt, wie viele Kacheln ihn lesen;
   diese lesen dann wieder das Standardprofil).
 - **In einer Kachel**: Der Inspektor zeigt **Profil der Datenquelle**. Wähle
-  eines oder **Neues Profil…**: Das kopiert das Profil, das das Widget gerade
-  liest, gibt ihm einen Namen und lässt dich seine Optionen direkt dort ändern
-  (**Profil bearbeiten**).
+  eines oder drücke **+** (**Neues Profil…**): Das kopiert das Profil, das das
+  Widget gerade liest, gibt ihm einen Namen und lässt dich seine Optionen direkt
+  dort ändern (**Profil bearbeiten**).
 - **In einer Kontextseite**: Eine Bedingung *Wert einer Quelle* auf einer
   Quelle mit Profilen hat ihr eigenes **Profil** (siehe [Seiten](pages.md)).
 

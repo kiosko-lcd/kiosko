@@ -24,9 +24,9 @@ leen algo único de esta máquina (una batería, un sensor) no.
   no eligen otra. **+ Perfil** añade uno; cada pestaña se puede renombrar,
   duplicar o borrar (dice cuántas teselas lo leen; esas vuelven al perfil por
   defecto).
-- **En una tesela**: el inspector muestra **Perfil de la fuente**. Elige uno, o
-  **Nuevo perfil…**, que copia el que lee ahora el widget, le pone nombre y
-  deja cambiar sus opciones allí mismo (**Editar perfil**).
+- **En una tesela**: el inspector muestra **Perfil de la fuente**. Elige uno,
+  o pulsa **+** (**Nuevo perfil…**), que copia el que lee ahora el widget, le
+  pone nombre y deja cambiar sus opciones allí mismo (**Editar perfil**).
 - **En una página de contexto**: una condición de *valor de una fuente* sobre
   una fuente con perfiles tiene su propio **Perfil** (ver [Páginas](pages.md)).
 

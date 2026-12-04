@@ -345,6 +345,8 @@ export const es: Dictionary = {
   'profiles.usedBy.other': 'Lo leen {n} teselas',
   'profiles.count.one': '{n} perfil',
   'profiles.count.other': '{n} perfiles',
+  // Tabs everywhere: a source's profiles, named by their source
+  'profiles.of': 'Perfiles de {name}',
   'profiles.picker': 'Perfil de la fuente',
   'profiles.pickerHint': 'Lee la configuración por defecto de esta fuente. Elige otra, o crea una nueva para esta tesela.',
   'profiles.new': 'Nuevo perfil…',

@@ -12,6 +12,7 @@ import { offersSetup } from '@kiosko/core/starter';
 import { installableRelease, marketFor, type StorePlugin } from '@kiosko/core/store';
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
+import { Tabs } from '../forms/Tabs.tsx';
 import { UI_LANGUAGES, aside, errorText, remoteGuideUrl, t, tr, uiLanguage, usbGuideUrl } from '../i18n.ts';
 import { app, commit, config, edit, go, lastFrame, notify, pageId, screenId, toast, widgets } from '../store.ts';
 import { InstallDialog, loadStore, store, where } from '../views/Store.tsx';
@@ -537,19 +538,10 @@ function Show() {
   const p = s.panels.find((x) => x.id === tab) ?? s.panels[0];
   if (!p) return null;
   const ctx = buildContext();
-  const options: Template[] = [...(p.template === CURRENT || p.screen ? [{ id: CURRENT, icon: 'monitor-check', needs: [], wide: [] } as Template] : []), ...ctx.templates];
-  return (
-    <>
-      <p class="wiz-lead">{tr('wiz.showLead')}</p>
-      {s.panels.length > 1 && (
-        <div class="wiz-tabs" role="tablist" aria-label={tr('wiz.yourPanels')}>
-          {s.panels.map((x) => (
-            <button role="tab" aria-selected={x.id === p.id} class={x.id === p.id ? 'on' : ''} onClick={() => setTab(x.id)}>
-              {x.name || x.detail}
-            </button>
-          ))}
-        </div>
-      )}
+  // One panel's starting pages to pick from.
+  const templates = (p: PanelChoice) => {
+    const options: Template[] = [...(p.template === CURRENT || p.screen ? [{ id: CURRENT, icon: 'monitor-check', needs: [], wide: [] } as Template] : []), ...ctx.templates];
+    return (
       <div class={`wiz-templates ${pictureOf(p).height > pictureOf(p).width ? 'tall' : ''}`} role="radiogroup" aria-label={t('wiz.showFor', { name: p.name })}>
         {options.map((tp) => {
           const on = p.template === tp.id || (tp.id === STARTER && !options.some((o) => o.id === p.template));
@@ -564,6 +556,17 @@ function Show() {
           );
         })}
       </div>
+    );
+  };
+  return (
+    <>
+      <p class="wiz-lead">{tr('wiz.showLead')}</p>
+      {/* A tab per panel; only the chosen one's pages are drawn (each preview is painted by Kiosko). */}
+      {s.panels.length > 1 ? (
+        <Tabs idPrefix="wiz-show" label={tr('wiz.yourPanels')} tabs={s.panels.map((x) => ({ id: x.id, label: x.name || x.detail || '', panel: templates(x) }))} active={p.id} onSelect={setTab} variant="pills" lazy />
+      ) : (
+        templates(p)
+      )}
       {!KIOSKO_DEMO && <MorePlugins />}
     </>
   );
