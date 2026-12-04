@@ -19,7 +19,7 @@ import { logClock } from './log-time.ts';
 import { composePage, composeWidget, type ComposeResult, type TileSize, tileState } from './compositor.ts';
 import { ThemeClock, themeChoice } from './config/theme-schedule.ts';
 import { isWorking, screenTouch, widgetsOf, type Config, type Page, type Screen, type WidgetInstance, whenMatches } from './config/model.ts';
-import { ContextEngine, matchingPages, needsApps, ruleSources, type ContextEnv, type ContextPick, type ContextReason } from './context.ts';
+import { ContextEngine, matchingPages, needsApps, reachablePages, ruleSources, type ContextEnv, type ContextPick, type ContextReason } from './context.ts';
 import { parseSourceKey, resolveSourceKey, sourceKeysOf } from './config/profiles.ts';
 import { backgroundSources } from './config/sources.ts';
 import { FetchHost, SourceHub } from './data.ts';
@@ -150,6 +150,10 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   private readonly tapGates = new Map<string, TapGate>();
   private readonly wokenUntil = new Map<string, number>();
   private readonly lastTaps = new Map<string, TapOutcome>();
+  /** The pages no panel can show now (see `refreshWanted`): their rules' `urgent` is not asked. */
+  private readonly outOfReach = new Set<Page>();
+  /** What decided each screen's pages within reach when `refreshWanted` last ran (see `refreshTouch`). */
+  private readonly reachKeys = new Map<string, string>();
 
   /**
    * The browsers showing screens (browser/hub.ts): the network-screens server
@@ -333,36 +337,56 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   }
 
   /**
-   * Starts the sources and fetches the enabled screens need. Every page's
-   * widgets keep fetching (not just the visible page) so switching pages
-   * shows fresh data at once.
+   * Starts the sources and fetches the enabled screens need, for the pages
+   * that can come on their panels (`reachablePages`): not only the one on
+   * now, so switching pages shows fresh data at once, but not those nobody
+   * can see (a page a pin hides on a screen without touch, a disabled page
+   * or screen). On those, only what raises alerts keeps its data: a widget
+   * with `alerts` or `cues`, a source with `alerts` (an alert takes any
+   * panel over). Asked again when what decides it changes: the page on a
+   * panel, a pin (`pin`), the config, touch coming or going (`refreshTouch`),
+   * a panel missing or back (`refreshPresence`).
    */
   refreshWanted(): void {
     const instances: { inst: WidgetInstance; def: NonNullable<ReturnType<Registry['widget']>> }[] = [];
     const sources = new Set<string>();
+    const known = new Set<string>();
+    this.outOfReach.clear();
+    this.reachKeys.clear();
     for (const r of this.runners.values()) {
       r.visibleIds.clear();
       r.sourceTypes.clear();
       // A screen whose panel is missing needs nothing: what only it shows stops (presence.ts).
       if (r.paused) continue;
+      const touch = takesTaps(r);
+      this.reachKeys.set(r.screen.id, reachKey(r, touch));
+      const reach = reachablePages(r.screen, { pinned: r.pinned, touch, current: r.page?.id ?? null });
+      for (const page of r.screen.pages) if (!reach.has(page.id)) this.outOfReach.add(page);
       for (const { page, widget } of widgetsOf(r.screen)) {
         const def = this.registry.widget(widget.type);
         if (!def || widget.disabled) continue;
-        instances.push({ inst: widget, def });
+        known.add(widget.id);
         const keys = this.sourceKeys(def.sources, widget.profile);
-        for (const s of keys) sources.add(s);
+        if (reach.has(page.id) || (r.screen.enabled && (def.alerts || def.cues))) {
+          instances.push({ inst: widget, def });
+          for (const s of keys) sources.add(s);
+        } else if (r.screen.enabled) {
+          // A source's alerts are asked while it runs: one only a page out of reach reads still runs for them.
+          for (const s of keys) if (this.registry.source(parseSourceKey(s).type)?.alerts) sources.add(s);
+        }
         if (!r.page || r.page.id === page.id) {
           r.visibleIds.add(widget.id);
           for (const s of keys) r.sourceTypes.add(s);
         }
       }
-      for (const slot of r.screen.interludes) for (const s of this.registry.interlude(slot.type)?.sources ?? []) if (slot.enabled) sources.add(s);
+      // A disabled screen plays no interlude (its runner paints nothing).
+      if (r.screen.enabled) for (const slot of r.screen.interludes) for (const s of this.registry.interlude(slot.type)?.sources ?? []) if (slot.enabled) sources.add(s);
     }
     // And those the user turned on to watch for alerts with no widget.
     for (const s of backgroundSources(this.config, (type) => this.registry.source(type))) sources.add(s);
     // And those the context pages' rules read.
     for (const s of ruleSources(this.config, (type) => this.registry.source(type))) if (this.registry.source(parseSourceKey(s).type)) sources.add(s);
-    this.paintTimes.retain(new Set(instances.map((i) => i.inst.id)));
+    this.paintTimes.retain(known);
     if (this.demoMode) {
       sources.clear();
       instances.length = 0;
@@ -501,6 +525,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
       this.jobs.tick(this.config, now);
       if (this.alertsDirty || now - this.alertsAskedAt >= ALERTS_EVERY_MS) this.askAlerts(now);
       this.refreshPresence();
+      this.refreshTouch();
       this.refreshAlerts(now);
       this.refreshContext(now);
       await Promise.all([...this.runners.values()].map((r) => r.update(now)));
@@ -534,7 +559,24 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
 
   pin(screenId: string, pageId: string | null): void {
     const r = this.runners.get(screenId);
-    r?.setPinned(pageId);
+    if (!r) return;
+    r.setPinned(pageId);
+    // What a pin hides stops fetching, what it lets go starts again (see `refreshWanted`).
+    this.refreshWanted();
+  }
+
+  /**
+   * A screen's device started or stopped sending taps (a touch viewer
+   * connected or went, a Wi-Fi screen said it has touch): the pages a tap
+   * goes through start or stop their data (see `refreshWanted`). Each tick.
+   */
+  refreshTouch(): void {
+    for (const r of this.runners.values()) {
+      if (r.paused || !r.screen.enabled) continue;
+      if (this.reachKeys.get(r.screen.id) === reachKey(r, takesTaps(r))) continue;
+      this.refreshWanted();
+      return;
+    }
   }
 
   /** `play`: someone plays it from the Play page (see `maybeInterlude`). */
@@ -709,7 +751,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
       now,
       apps: wantApps ? (this.apps?.names ?? null) : null,
       source: (type, profile) => this.hub.data(resolveSourceKey(this.config, type, profile, this.registry.source(type))),
-      urgent: (page) => this.urgentOn(page, now, working),
+      // A page no panel can show (pinned over) is not asked: its widgets fetch nothing, and an isolated plugin's process would be woken for it.
+      urgent: (page) => (this.outOfReach.has(page) ? null : this.urgentOn(page, now, working)),
     };
     this.contextEngine.retain(new Set(this.config.screens.map((s) => s.id)));
     for (const r of this.runners.values()) {
@@ -959,6 +1002,14 @@ function configureTouch(d: Device, s: Screen): void {
   const t = screenTouch(s);
   d.input?.configure?.({ on: s.enabled && t.mode !== 'off', ring: t.feedback });
 }
+
+/** Whether a screen takes taps now: its device sends them (a touch viewer is there) and its `touch.mode` wants them. */
+function takesTaps(r: Runner): boolean {
+  return screenTouch(r.screen).mode !== 'off' && !!r.device.input?.kinds.includes('tap');
+}
+
+/** What decides a screen's pages within reach besides its config and the page on now (see `reachablePages`). */
+const reachKey = (r: Runner, touch: boolean): string => `${r.pinned ?? ''}\u0000${touch}`;
 
 /** A screen is paused when it is enabled and its panel is known to be missing. */
 function isPaused(r: Runner): boolean {

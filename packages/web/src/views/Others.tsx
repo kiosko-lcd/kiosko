@@ -157,13 +157,13 @@ function Isolation({ p }: { p: PluginInfo }) {
         extra.length ? t('iso.filesMore', { n: extra.length }) : tr('iso.filesOwn'),
       ]
     : [];
-  const state = !iso ? '' : iso.state === 'running' ? (iso.capMb ? t('iso.runningCap', { mb: Math.round(iso.rss / 1048576), cap: iso.capMb }) : t('iso.running', { mb: Math.round(iso.rss / 1048576) })) : iso.state === 'failed' ? t('iso.failed', { why: iso.lastError ?? '' }) : iso.state === 'restarting' ? tr('iso.restarting') : tr('iso.starting');
+  const state = !iso ? '' : iso.state === 'running' ? (iso.capMb ? t('iso.runningCap', { mb: Math.round(iso.rss / 1048576), cap: iso.capMb }) : t('iso.running', { mb: Math.round(iso.rss / 1048576) })) : iso.state === 'failed' ? t('iso.failed', { why: iso.lastError ?? '' }) : iso.state === 'restarting' ? tr('iso.restarting') : iso.state === 'asleep' ? tr('iso.asleep') : tr('iso.starting');
   return (
     <div class={`iso-line ${on ? 'on' : ''}`}>
       <div class="iso-head">
         <Icon name={on ? 'box' : 'square-dashed'} size={13} />
         <span title={tr('iso.help')}>{tr('iso.title')}</span>
-        {on && <span class={`pill iso-state ${iso!.state}`}>{state}</span>}
+        {on && <span class={`pill iso-state ${iso!.state}`} title={iso!.state === 'asleep' ? tr('iso.asleepHelp') : undefined}>{state}</span>}
         <div class="tb-spacer" />
         <Toggle checked={on} onChange={async (v) => {
           if (busy) return;

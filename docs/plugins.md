@@ -202,7 +202,7 @@ export default definePlugin({ id: 'crypto', name: 'Crypto', version: '1.0.0', wi
 | `chrome` | `'card'` (default: surface, edge and optional title) or `'bare'` (edge to edge: scenes, photos). |
 | `options` | A schema built with `t` (see below). Validated, typed, and turned into the editor form. |
 | `sources` | Ids of shared sources (`'system/vitals'`, `'agents/sessions'`, `'weather/current'`…) whose data arrives in `ctx.sources`. |
-| `fetch(ctx)` | Async, in Node, per widget instance, every `intervalMs`. Never blocks a frame. Throw on failure: the last good data stays. `ctx.signal` aborts after `timeoutMs` (default 2 min). |
+| `fetch(ctx)` | Async, in Node, per widget instance, every `intervalMs`. Never blocks a frame. Throw on failure: the last good data stays. `ctx.signal` aborts after `timeoutMs` (default 2 min). It runs while its page can come on a panel (the page shown, the rotation's, a context page, one a tap reaches), not for a page no panel can show: another page pinned on a screen without touch, a disabled page or screen, a panel that is missing. A widget with `alerts` or `cues` fetches all the same on any page of an enabled screen. |
 | `fetchSize` | `true` when what `fetch` gets is made at a size (a picture a server renders, a chart drawn elsewhere): `ctx.size` is `{ width, height, zoom, dark }`, the box `render` will get and its zoom (draw a picture `width * zoom` × `height * zoom` pixels into it and it stays sharp), and whether the screen's theme is dark (`isDarkTheme`, from its background), for a picture in a matching look; a theme switch, the time-of-day ones too, is a new fetch. It comes from the screen once the tile is laid out, so the first fetch may come without it: have a size of your own to fall back on (also for Kiosko before 0.2.21). A new size (the user resized the tile, changed its zoom or the screen's text size) is a new fetch too, showing the old data meanwhile; the same widget with the same options in two tiles of different sizes, or on screens of different themes, fetches once for each. |
 | `intervalOf({ options, data })` | Only when the interval depends on the options or the data (a module that declares its own): asked after every fetch, `undefined` keeps `intervalMs`, never under 5 s. An interval the user sets on the instance wins. Declare it after `fetch`. |
 | `render(g, ctx)` | Synchronous and fast. Paint inside `ctx.box`; the tile is clipped for you. |
@@ -698,8 +698,9 @@ defineSource({
 
 `alerts` is asked for every instance on any page of an enabled screen (not
 only the page shown), whenever its data changes and every few seconds; a
-source's while the source runs (while some widget uses it). Keep it cheap
-and decide from the data alone. Nothing runs in demo mode.
+source's while the source runs (while some widget uses it, even on a page no
+panel can show now). Keep it cheap and decide from the data alone. Nothing
+runs in demo mode.
 
 **With no widget.** Alerts that matter whether or not a tile shows them
 (official warnings, earthquake reports) come from a source that declares
@@ -1137,7 +1138,23 @@ the main thread relays. Not offered while isolated: widget `animation`s
 Its process is started again when it stops on its own (after 1 s, then 2, 4…
 up to a minute between tries), and stopped when the plugin is removed,
 reloaded or switched to Kiosko's process, or when Kiosko ends, however it
-ends: it ends with its IPC channel. Its memory is capped (V8's heap at
+ends: it ends with its IPC channel.
+
+**It sleeps when nothing uses it**: no request waiting for an answer, no
+`watch` set up, and no request for two minutes (no widget of it on a page a
+panel can show, none of its sources running, its jobs between runs). Its
+process is stopped then, so it holds no memory, and the Plugins page says
+*asleep*; Kiosko keeps its description. The next request starts it again
+and waits for it (about 0.6 s): a `fetch`, a source's `read` or `watch`, a
+job's run, a hook Kiosko asks of a widget or source in use, a screen's
+thread painting one of its widgets. A widget on a panel keeps it up: its
+hooks are asked every few seconds. A new language or place, or new paths
+in its options, don't wake it: it starts with them. Its module-level state
+goes with the process, as after a crash: keep what must last in `dataDir`
+or `cacheDir`. Waking is not a crash: it starts at once, not after a
+wait, and is not counted among its restarts.
+
+Its memory is capped (V8's heap at
 three quarters of the cap, the whole process checked every 2 s): at 256 MB
 when it declares nothing, else at 256 MB plus twice the memory it declares
 (`resources.memoryMb`, read from its kiosko-manifest.json before its code

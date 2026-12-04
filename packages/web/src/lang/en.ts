@@ -519,6 +519,8 @@ export const en = {
   'res.tight': '{widget} needs about {mb} MB while it paints, and this machine has {free} MB free. If Kiosko slows down, close other programs or pick a lighter widget.',
   'iso.restarting': 'starting again',
   'iso.starting': 'starting',
+  'iso.asleep': 'asleep · starts when needed',
+  'iso.asleepHelp': 'Nothing on your screens has used it for a while, so its process is stopped and takes no memory. It starts again by itself as soon as a widget, a data source or a background job needs it.',
   'iso.failed': 'stopped: {why}',
   'iso.toastOn': 'It now runs in its own process',
   'iso.toastOff': 'It now runs in Kiosko’s process',

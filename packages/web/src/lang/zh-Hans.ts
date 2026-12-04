@@ -521,6 +521,8 @@ export const zhHans: Dictionary = {
   'res.tight': '{widget} 绘制时约需 {mb} MB，而这台机器只剩 {free} MB 可用。如果 Kiosko 变慢，请关闭其他程序，或改用更轻量的小组件。',
   'iso.restarting': '正在重新启动',
   'iso.starting': '正在启动',
+  'iso.asleep': '休眠中 · 需要时启动',
+  'iso.asleepHelp': '你的屏幕有一阵子没有用到它，所以它的进程已停止，不占用内存。一旦有小组件、数据源或后台任务需要它，它会自动重新启动。',
   'iso.failed': '已停止：{why}',
   'iso.toastOn': '现在它在独立的进程中运行',
   'iso.toastOff': '现在它在 Kiosko 的进程中运行',

@@ -521,6 +521,8 @@ export const es: Dictionary = {
   'res.tight': '{widget} necesita unos {mb} MB mientras pinta, y a esta máquina le quedan {free} MB libres. Si Kiosko va lento, cierra otros programas o elige un widget más ligero.',
   'iso.restarting': 'arrancando de nuevo',
   'iso.starting': 'arrancando',
+  'iso.asleep': 'dormido · arranca cuando se necesite',
+  'iso.asleepHelp': 'Nada de tus pantallas lo ha usado en un rato, así que su proceso está parado y no ocupa memoria. Vuelve a arrancar solo en cuanto lo necesita un widget, una fuente de datos o un trabajo en segundo plano.',
   'iso.failed': 'parado: {why}',
   'iso.toastOn': 'Ahora corre en su propio proceso',
   'iso.toastOff': 'Ahora corre en el proceso de Kiosko',

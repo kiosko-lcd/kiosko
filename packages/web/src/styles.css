@@ -343,6 +343,7 @@ select.input { cursor: pointer; }
 .iso-head > .icon { color: var(--accent-2); }
 .iso-state.failed { color: var(--danger, #ef4444); }
 .iso-state.restarting { color: var(--warn, #f59e0b); }
+.iso-state.asleep { color: var(--text-2); }
 .plugin-needs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
 .plugin-needs > .icon { color: var(--warn, #f59e0b); }
 .plugin-jobs { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); }
