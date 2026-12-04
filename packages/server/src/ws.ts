@@ -157,6 +157,7 @@ export function acceptWebSocket(req: IncomingMessage, sock: Duplex, o: WsOptions
     sock.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\n\r\n');
     return null;
   }
+  // SHA-1 because RFC 6455 4.2.2 says so: it only shows the server read the request, it protects nothing.
   const accept = createHash('sha1').update(key + GUID).digest('base64');
   sock.write(`HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ${accept}\r\n\r\n`);
   (sock as Duplex & { setNoDelay?: (b: boolean) => void }).setNoDelay?.(true);

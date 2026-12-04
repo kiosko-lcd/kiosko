@@ -299,6 +299,12 @@ also warns two weeks before the certificate expires.
 - **A browser that refuses the certificate** (it breaks off the connection)
   shows up in the editor, with its address and when: a device still to set
   up.
+- **The key exchange is post-quantum** with a browser that offers it (recent
+  Chrome, Edge, Firefox and Safari do): X25519MLKEM768, so what is recorded
+  today can't be read later by breaking X25519. It needs a Node whose OpenSSL
+  is 3.5 or later (`node -p process.versions.openssl`); an older browser gets
+  X25519 as before. What a screen shows is sealed by its own protocol anyway
+  (protocol 2, with ML-KEM too); HTTPS covers the page itself.
 
 ### The rest of Kiosko on the network
 

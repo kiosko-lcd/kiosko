@@ -171,6 +171,35 @@ test('HTTPS with Kiosko\'s own certificate: the viewer over TLS, the authority t
   assert.equal((await get(k.port, '/api/state', ca.toString())).status, 404);
 });
 
+/** A TLS handshake to the port trusting `ca`, offering only `groups` (null: Node's own list): the group it agreed on, or the error. */
+function keyExchange(port: number, ca: string, groups: string | null) {
+  return new Promise<{ group?: string; error?: string }>((ok) => {
+    const s = tlsModule.connect({ host: '127.0.0.1', port, ca, ...(groups ? { ecdhCurve: groups } : {}) });
+    s.once('secureConnect', () => {
+      const info = s.getEphemeralKeyInfo() as { name?: string };
+      s.destroy();
+      ok({ group: info.name });
+    });
+    s.once('error', (e) => ok({ error: e.message }));
+  });
+}
+
+test('HTTPS: the key exchange is post-quantum (X25519MLKEM768) for a client that offers it, classic for one that doesn\'t', async (t) => {
+  const k = await kiosko(t, { mode: 'self-signed' });
+  await k.srv.networkScreensReady();
+  const ca = new X509Certificate((await k.call('GET', '/api/browser/ca.crt')).body as Buffer).toString();
+  const pq = await keyExchange(k.port, ca, null);
+  assert.equal(pq.error, undefined);
+  // Node 22 agrees on it with the same OpenSSL but doesn't say which group it was.
+  if (!pq.group) return t.skip('this Node does not say which group a handshake agreed on');
+  // What a browser of today offers first, and Node's own list: what was recorded can't be opened later by breaking X25519.
+  assert.equal(pq.group, 'X25519MLKEM768');
+  assert.deepEqual(await keyExchange(k.port, ca, 'X25519MLKEM768'), { group: 'X25519MLKEM768' });
+  // An older browser: still served, with X25519 or P-256.
+  assert.deepEqual(await keyExchange(k.port, ca, 'X25519'), { group: 'X25519' });
+  assert.deepEqual(await keyExchange(k.port, ca, 'P-256'), { group: 'prime256v1' });
+});
+
 test('HTTPS: plain http gets a redirect when asked for, and nothing else', async (t) => {
   const k = await kiosko(t, { mode: 'self-signed', redirect: true });
   await k.srv.networkScreensReady();

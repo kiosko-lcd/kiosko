@@ -211,7 +211,7 @@ esquema de configuración (`/schema/v1/config.json`):
 https://kioskolcd.dev/store/v1/index.json           todo el catálogo, compacto (lo baja el editor)
 https://kioskolcd.dev/store/v1/plugins/<id>.json    ficha completa (bajo demanda)
 https://kioskolcd.dev/store/v1/withdrawn.json       versiones retiradas (pequeño; lo mira el editor a diario)
-https://kioskolcd.dev/store/v1/*.sig                firmas Ed25519 (fase 2)
+https://kioskolcd.dev/store/v1/*.sig                firmas Ed25519 + ML-DSA-65 (fase 2, §9.3)
 https://kioskolcd.dev/store/v1/img/<id>/<version>/<widget>--<theme>--<lang>--<w>x<h>.webp
 https://kioskolcd.dev/store/v1/schema/index.json    el JSON Schema de abajo
 ```
@@ -297,7 +297,7 @@ objeto con `en` obligatorio y claves BCP 47):
             "price": { "type": "object", "properties": { "amount": { "type": "integer", "description": "En céntimos" }, "currency": { "type": "string" }, "taxIncluded": { "type": "boolean" } } },
             "checkout": { "type": "string", "format": "uri" },
             "seller": { "type": "string" },
-            "licenseKey": { "type": "string", "description": "Clave pública Ed25519 con la que se comprueban sus licencias" }
+            "licenseKey": { "type": "string", "description": "Claves públicas Ed25519 y ML-DSA-44 con las que se comprueban sus licencias (§9.3), en base64url, separadas por un punto" }
           }
         },
         "permissions": { "$ref": "#/$defs/permissions" },
@@ -811,7 +811,7 @@ todos» (posible robo de cuenta).
 
 1. **Primero, solo plugins oficiales de pago** (si los hay), vendidos por ti
    con **Stripe Managed Payments** como MoR [17] y **licencias firmadas
-   Ed25519** que emite una función pequeña (webhook de pago → firma `{plugin,
+   con Ed25519 y ML-DSA-44** (§9.3) que emite una función pequeña (webhook de pago → firma `{plugin,
    compra, emitida, versiones mayores cubiertas}`) y que Kiosko comprueba
    **sin red** con la clave pública que va en el índice y en el propio
    plugin. Alternativa si Stripe no te admite: Polar, que trae claves de
@@ -893,10 +893,11 @@ Solo datos, nada de cobro:
      [14]) y que el repo de la atestación es el declarado.
   2. *Integridad fijada*: versión exacta + `integrity` del índice
      comprobado tras instalar (§7.4).
-  3. *Índice y retiradas firmados* (Ed25519, `node:crypto` lo verifica sin
-     dependencias): la clave privada en un secreto del entorno de Pages, la
-     pública en Kiosko. Protege si se secuestra el dominio o la cuenta de
-     Pages. Rotación: Kiosko lleva la clave actual y la siguiente.
+  3. *Índice y retiradas firmados* con dos firmas, Ed25519 y ML-DSA-65, que
+     tienen que valer las dos (§9.3): la clave privada en un secreto del
+     entorno de Pages, la pública en Kiosko. Protege si se secuestra el
+     dominio o la cuenta de Pages. Rotación: Kiosko lleva la clave actual y la
+     siguiente.
   4. *Análisis estático* en el PR de alta (fase 2): `kiosko plugins audit`
      busca en el `dist` usos de `child_process`, `net`, `http(s)`, `fs`,
      `eval`/`Function`, `process.env` y los cruza con `permissions`; un uso no
@@ -917,6 +918,89 @@ Solo datos, nada de cobro:
   1** (se usan las que trae el paquete); en la fase 3, el render propio va
   en un job aparte, sin secretos, `permissions: {}`, sin caché compartida, con
   tiempo límite y sin red salvo el registro.
+
+### 9.3 Firmas que aguanten un ordenador cuántico
+
+Kiosko firma tres cosas, aún no hechas: el índice, las retiradas y las
+licencias de pago. Todas se comprueban sin red con una clave pública que va
+dentro de Kiosko o del índice, y viven años. Una firma Ed25519 se falsifica
+con un ordenador cuántico lo bastante grande (algoritmo de Shor), y NIST
+prevé prohibir las firmas de curva elíptica y RSA en 2035 (las más débiles,
+ya en 2030) [34]. La sustitución estándar es **ML-DSA** (FIPS 204, de agosto
+de 2024) [33]. Como aún no hay nada firmado en la calle, se diseña ya así y no hay
+que migrar nada.
+
+**Dos firmas, y valen las dos.** Cada fichero lleva una firma Ed25519 y una
+ML-DSA, y Kiosko solo lo acepta si las dos son buenas. ML-DSA es joven: si
+apareciera un fallo en él o en su implementación, Ed25519 sigue protegiendo;
+y si cae Ed25519, protege ML-DSA. Es lo que hacen los certificados
+compuestos del IETF [35] y lo que ya hace el protocolo 2 de las pantallas
+(P-256 más ML-KEM-768). Cuando ML-DSA lleve años sin sorpresas se podrá
+quitar Ed25519; el formato lleva `alg` para eso.
+
+**Qué nivel para qué.**
+
+| Qué | Algoritmo | Clave pública | Firma | Por qué |
+|---|---|---|---|---|
+| `index.json`, `withdrawn.json` | Ed25519 + ML-DSA-65 (categoría 3) | 32 + 1.952 B | 64 + 3.309 B | Lo que se instala depende de ellos (la `integrity` de cada versión y lo retirado); el tamaño da igual en un fichero aparte. |
+| Licencias de pago | Ed25519 + ML-DSA-44 (categoría 2) | 32 + 1.312 B | 64 + 2.420 B | Falsificar una licencia no da más que parchear el JavaScript del plugin (§8.2): basta el nivel más bajo, y la licencia queda en ~3,5 kB en base64url. |
+
+SLH-DSA (FIPS 205) tiene claves de 32 B pero firmas de 7,8 kB o más, y es
+más lento; no compensa aquí. Falcon (FN-DSA) da firmas más pequeñas, pero
+implementarlo bien es delicado (usa coma flotante).
+
+**Formato.** Al lado de cada fichero, `<fichero>.sig`:
+
+```json
+{ "v": 1, "alg": "ed25519+ml-dsa-65", "kid": "2027-1", "ed25519": "<base64url>", "mldsa": "<base64url>" }
+```
+
+Las dos firman el mismo mensaje: la etiqueta `KSIG1 kiosko-store-index`
+(o `…-withdrawn`), un byte 0 y los bytes exactos del fichero; ML-DSA sin
+contexto (`ctx` vacío), porque la etiqueta ya separa los usos. Así una firma
+del índice no sirve para las retiradas ni para una licencia.
+
+Los ficheros firmados llevan además `serial` (sube en cada construcción) y
+`expires` (ocho días). Kiosko guarda el último `serial` visto y rechaza uno
+más viejo, y avisa si el que tiene ha caducado. Sin eso, quien controle la
+red podría servir un `withdrawn.json` antiguo, bien firmado, en el que aún
+no está retirada una versión mala.
+
+**Licencias.** `{plugin, compra, emitida, mayores}` en JSON canónico, más
+las dos firmas, con `alg: "ed25519+ml-dsa-44"` y etiqueta
+`KSIG1 kiosko-licence`. Con ~3,5 kB no se teclea: llega como enlace
+(`https://kioskolcd.dev/licence#<base64url>`, que el editor abre y guarda) o
+como fichero `.kiosko-licence` que se arrastra al editor. En el índice,
+`pricing.licenseKey` lleva las dos claves públicas.
+
+**Claves y su guarda.** De cada clave privada se guarda solo su semilla de
+32 bytes (ML-DSA y Ed25519 derivan la clave de ella): 64 bytes en un secreto
+de un entorno protegido de GitHub, con revisores. Kiosko lleva las claves
+públicas de la actual y de la siguiente (`kid`, desde, hasta) en
+`packages/server/src/store-keys.ts`. Cambiar de clave es publicar una
+versión con la nueva antes de usarla. Si se filtra la semilla: se firma con
+la siguiente y la versión siguiente de Kiosko quita la filtrada.
+
+**Con qué.** `@noble/post-quantum` (ML-DSA en JavaScript, sin dependencias
+nativas) [36], que ya es dependencia de `@kiosko/core` desde el protocolo 2, y
+Ed25519 de `node:crypto`. `node:crypto` trae ML-DSA desde Node 24 (con
+OpenSSL 3.5), pero Kiosko admite Node 22, que no lo tiene. Medido con
+@noble en este equipo: verificar el índice (250 kB) cuesta ~26 ms, firmar
+~45 ms.
+
+**Qué queda fuera, y por qué basta.**
+- La procedencia de npm (Sigstore) firma con ECDSA P-256, y eso no depende
+  de Kiosko. No hace falta: lo que se instala se fija por su `integrity`
+  (SHA-512, que con Grover sigue dando 256 bits), y esa `integrity` viene en
+  el índice firmado. La cadena del índice a la instalación queda
+  post-cuántica entera.
+- El HTTPS de `kioskolcd.dev` autentica con certificados clásicos (la PKI web
+  aún no tiene otros). Justo por eso se firma el índice: no depende de ella.
+- El firmware de la ESP32 lo manda Kiosko por la sesión del protocolo 2, que
+  ya es post-cuántica. El arranque seguro del chip, si se activa, solo admite
+  RSA-3072 o ECDSA en su ROM: eso no se puede cambiar.
+- La firma de código del instalador de Windows (SignPath, en el plan) usa lo
+  que Windows acepta hoy: RSA o ECDSA.
 
 ### 9.2 Privacidad
 
@@ -1025,15 +1109,19 @@ mano con un `hidden` provisional en el propio monorepo hasta que exista
   «Procedencia»; `provenanceLost`.
 - `withdrawn.json` + consulta diaria en el editor; no cargar versiones
   `disable` en `packages/core/src/registry.ts`, con anulación explícita.
-- Firma Ed25519 de `index.json` y `withdrawn.json`; verificación en
-  `server/src/store.ts`; clave pública en `packages/server/src/store-keys.ts`.
+- Firma de `index.json` y `withdrawn.json` con Ed25519 y ML-DSA-65 (§9.3):
+  lógica pura en `packages/core/src/store/signature.ts`, firma en
+  `scripts/store/sign-index.ts` (job de Pages), verificación en
+  `server/src/store.ts`, claves públicas en `packages/server/src/store-keys.ts`.
 - Permisos nuevos **antes** de actualizar (§6.4) en `Others.tsx`/`Updates` y
   en el servidor (`/api/plugins/update` comprueba `addedPermissions` del
   índice y exige `acceptPermissions: true`).
 - `kiosko plugins audit` (análisis estático del `dist`) en `plugins-cli.ts`.
 - Oficiales a trusted publishing (workflow de release en cada repo
   `kiosko-plugin-*`; dejar de publicar a mano con 2FA).
-- Pruebas: verificación de firma (buena, mala, clave rotada), retirada por
+- Pruebas: verificación de firma (buena, un byte cambiado, solo una de las
+  dos firmas buena, clave rotada, `kid` desconocido, caducada, `serial` más
+  viejo que el guardado), retirada por
   rango y por `integrity`, `provenanceLost`, `audit` con fixtures.
 - Riesgos: quién revisa y cuánto tarda (HACS tarda meses [1]); la clave de
   firma (secreto en un entorno protegido de GitHub, con revisores).
@@ -1172,3 +1260,7 @@ Solo si las descargas de npm dejan de servir. Diseño en §5.3.
 30. Reglamento de Servicios Digitales (DSA), art. 16 y 19, y la excepción de micro y pequeñas empresas: https://commission.europa.eu/strategy-and-policy/priorities-2019-2024/europe-fit-digital-age/digital-services-act_en · https://www.akos-rs.si/en/digital-services/explore/for-service-providers/translate-to-english-izjeme-za-mikro-in-majhne-ponudnike
 31. Node.js, «Permissions»: https://nodejs.org/api/permissions.html
 32. giscus: https://giscus.app/ · https://github.com/giscus/giscus
+33. NIST, FIPS 204 «Module-Lattice-Based Digital Signature Standard» (ML-DSA), agosto de 2024: https://csrc.nist.gov/pubs/fips/204/final · FIPS 205 (SLH-DSA): https://csrc.nist.gov/pubs/fips/205/final
+34. NIST IR 8547 (borrador), «Transition to Post-Quantum Cryptography Standards»: https://csrc.nist.gov/pubs/ir/8547/ipd
+35. IETF LAMPS, «Composite ML-DSA for use in X.509 PKI and CMS»: https://datatracker.ietf.org/doc/draft-ietf-lamps-pq-composite-sigs/
+36. noble-post-quantum: https://github.com/paulmillr/noble-post-quantum
