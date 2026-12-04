@@ -1045,4 +1045,11 @@ export const zhHant: Dictionary = {
   // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
   'screens.pillsBack': '前面的螢幕',
   'screens.pillsMore': '更多螢幕',
+  // The Screens view: the order of the screens.
+  'screens.moreActions': '更多',
+  'screens.moveUp': '在清單中上移',
+  'screens.moveDown': '在清單中下移',
+  'screens.movedTo': '「{name}」：現在是第 {pos} 個，共 {n} 個',
+  'screens.reorderHint': 'Alt + 上/下方向鍵可在清單中移動它。',
+  'screens.dragHint': '拖曳以調整順序',
 };

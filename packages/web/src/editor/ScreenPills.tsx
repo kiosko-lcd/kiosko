@@ -80,7 +80,7 @@ export function ScreenPills() {
           const st = status.value?.screens.find((x) => x.id === s.id);
           const on = s.id === chosen;
           return (
-            <button class={`screen-tab ${on ? 'on' : ''}`} aria-current={on ? 'true' : undefined} onClick={() => {
+            <button key={s.id} class={`screen-tab ${on ? 'on' : ''}`} aria-current={on ? 'true' : undefined} onClick={() => {
               screenId.value = s.id;
               pageId.value = s.pages[0]?.id ?? null;
               selectedTile.value = null;

@@ -1043,6 +1043,13 @@ export const en = {
   // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
   'screens.pillsBack': 'Earlier screens',
   'screens.pillsMore': 'More screens',
+  // The Screens view: the order of the screens.
+  'screens.moreActions': 'More',
+  'screens.moveUp': 'Move up the list',
+  'screens.moveDown': 'Move down the list',
+  'screens.movedTo': '“{name}”: now {pos} of {n}',
+  'screens.reorderHint': 'Alt + Up or Down arrow moves it in the list.',
+  'screens.dragHint': 'Drag to change the order',
 } as const;
 
 export type Key = keyof typeof en;

@@ -2,13 +2,15 @@
  * Screens (physical panels): the list of them and, beside it (on a phone, after it), the chosen
  * one: its name, state and picture, a summary, and its settings in tabs (connection, picture,
  * alerts, interludes, advanced). The chosen screen is the editor's too; where the view is, and on
- * which tab, is in the address (views/screens-route.ts).
+ * which tab, is in the address (views/screens-route.ts). The list is put in order by dragging a row,
+ * with Alt + ↑ ↓ on it or from a screen's "More" menu (views/screens-edit.ts).
  */
 import { signal } from '@preact/signals';
 import { typed } from '../forms/ime.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { ALERT_CLOSE_MS, ALERT_THRESHOLDS, TEXT_SCALE, detectedPicture, screenAlerts, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen } from '@kiosko/core/model';
+import { moveScreen } from './screens-edit.ts';
 import { api } from '../api.ts';
 import { DurationInput, SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
 import { Help } from '../forms/Help.tsx';
@@ -35,6 +37,11 @@ const lastTab = signal<ScreenTab>(FIRST_TAB);
 let focusNameOf: string | null = null;
 /** On a phone, back from a screen to the list: that screen's row takes the focus. */
 let backFrom: string | null = null;
+/** What the view last did that a screen reader can't see (a screen moved in the list); a different text each time, so it is read again. */
+const said = signal('');
+function say(text: string): void {
+  said.value = `${text}${said.value.endsWith('\u200b') ? '' : '\u200b'}`;
+}
 /** The ids the chosen screen's parts use (one screen shows at a time). */
 const NAME_ID = 'screen-name';
 const TABS_ID = 'screen';
@@ -129,24 +136,126 @@ export function Screens() {
         {(!narrow || listOnly) && <ScreenList screens={cfg.screens} current={listOnly ? null : network ? 'network' : (shown?.id ?? null)} tab={tab} netSt={netSt} />}
         {!listOnly && (network ? <NetworkDetail st={netSt} narrow={narrow} /> : shown ? <ScreenDetail key={shown.id} s={shown} tab={tab} narrow={narrow} /> : <NoScreens />)}
       </div>
+      <p class="sr-only" role="status">
+        {said.value}
+      </p>
     </div>
   );
 }
 
-/** The screens, one row each (its picture, its name, its state in words), and the network screens. */
+/**
+ * Screen `id` to position `to` of the list (an edit: undone like any other), said for screen readers;
+ * `focus`: its row takes the focus again (the row was moved in the page, which drops it).
+ */
+function moveTo(id: string, to: number, o: { focus?: boolean } = {}): void {
+  const list = config.value?.screens ?? [];
+  const next = moveScreen(list, id, to);
+  if (!next) return;
+  edit((d) => {
+    const moved = moveScreen(d.screens, id, to);
+    if (moved) d.screens = moved;
+  });
+  const at = next.findIndex((x) => x.id === id);
+  say(t('screens.movedTo', { name: next[at]!.name, pos: String(at + 1), n: String(next.length) }));
+  if (o.focus) requestAnimationFrame(() => document.querySelector<HTMLElement>(`.screen-list .screen-item[data-id="${CSS.escape(id)}"]`)?.focus());
+}
+
+/** A row being dragged by its grip: from where to where so far, and how far the pointer went. */
+type Drag = { id: string; from: number; to: number; dy: number; step: number };
+
+/**
+ * The screens, one row each (its picture, its name, its state in words), and the network screens.
+ * A row is put elsewhere by dragging its grip (mouse, finger or pen) or with Alt + ↑ ↓ on it; the
+ * screen's "More" menu has the same without dragging.
+ */
 function ScreenList({ screens, current, tab, netSt }: { screens: Screen[]; current: string | null; tab: ScreenTab; netSt: BrowserState | null }) {
   const nav = useRef<HTMLElement>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
   useEffect(() => {
     if (!backFrom) return;
     nav.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(backFrom)}"]`)?.focus();
     backFrom = null;
   }, []);
   const net = config.value?.networkScreens;
+  const hint = useId();
+  const grab = (e: PointerEvent, id: string) => {
+    if (e.button !== 0 || !nav.current) return;
+    const grip = e.currentTarget as HTMLElement;
+    const rows = [...nav.current.querySelectorAll<HTMLElement>('.screen-row')];
+    const from = rows.findIndex((r) => r.dataset.row === id);
+    if (from < 0) return;
+    e.preventDefault();
+    const boxes = rows.map((r) => r.getBoundingClientRect());
+    const own = boxes[from]!;
+    // A row's height plus the gap to the next: how far the others step aside.
+    const step = boxes.length > 1 ? Math.abs(boxes[1]!.top - boxes[0]!.top) : own.height;
+    const y0 = e.clientY;
+    let at: Drag = { id, from, to: from, dy: 0, step };
+    grip.setPointerCapture(e.pointerId);
+    // The row goes no higher than the first row and no lower than the last (the list clips what's outside it).
+    const minDy = boxes[0]!.top - own.top;
+    const maxDy = boxes[boxes.length - 1]!.top - own.top;
+    const move = (ev: PointerEvent) => {
+      const dy = Math.max(minDy, Math.min(maxDy, ev.clientY - y0));
+      const mid = own.top + own.height / 2 + dy;
+      // Where it lands: after every other row whose middle it has passed.
+      const to = boxes.filter((b, i) => i !== from && b.top + b.height / 2 < mid).length;
+      at = { id, from, to, dy, step };
+      setDrag(at);
+    };
+    const end = (keep: boolean) => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', cancel);
+      removeEventListener('keydown', esc, true);
+      if (grip.hasPointerCapture(e.pointerId)) grip.releasePointerCapture(e.pointerId);
+      setDrag(null);
+      if (keep && at.to !== at.from) moveTo(id, at.to);
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    // Esc while dragging: back where it was.
+    const esc = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      end(false);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', cancel);
+    addEventListener('keydown', esc, true);
+    setDrag(at);
+  };
+  /** How far row `i` is moved while another is dragged (making room where it would land). */
+  const shift = (i: number): number => {
+    if (!drag || i === drag.from) return drag?.dy ?? 0;
+    if (drag.from < drag.to && i > drag.from && i <= drag.to) return -drag.step;
+    if (drag.to < drag.from && i >= drag.to && i < drag.from) return drag.step;
+    return 0;
+  };
   return (
-    <nav ref={nav} class="screen-list" aria-label={tr('screens.title')}>
-      {screens.map((s) => (
-        <ScreenItem s={s} on={current === s.id} tab={tab} />
+    <nav ref={nav} class={`screen-list${screens.length > 1 ? ' sortable' : ''}${drag ? ' sorting' : ''}`} aria-label={tr('screens.title')}>
+      {screens.map((s, i) => (
+        <div key={s.id} class={`screen-row${drag?.id === s.id ? ' dragging' : ''}`} data-row={s.id} style={drag ? { transform: `translateY(${shift(i)}px)` } : undefined}>
+          <ScreenItem s={s} on={current === s.id} tab={tab} describedby={screens.length > 1 ? hint : undefined} onKeyDown={(e) => {
+            if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+            e.preventDefault();
+            moveTo(s.id, i + (e.key === 'ArrowUp' ? -1 : 1), { focus: true });
+          }} />
+          {screens.length > 1 && (
+            // The keys (Alt + ↑ ↓ on the row) and the screen's menu do the same: this is for pointers only.
+            <button type="button" class="screen-grip" tabIndex={-1} aria-hidden="true" title={tr('screens.dragHint')} onPointerDown={(e) => grab(e, s.id)}>
+              <Icon name="grip-vertical" size={14} />
+            </button>
+          )}
+        </div>
       ))}
+      {screens.length > 1 && (
+        <span id={hint} hidden>
+          {tr('screens.reorderHint')}
+        </span>
+      )}
       {!KIOSKO_DEMO && (
         <>
           {screens.length > 0 && <div class="popover-sep" />}
@@ -176,11 +285,11 @@ function stateOf(s: Screen, st: ScreenStatus | undefined): { dot: string; text: 
   return { dot: st.device.ok ? 'ok' : 'bad', text: deviceText(st.device) };
 }
 
-function ScreenItem({ s, on, tab }: { s: Screen; on: boolean; tab: ScreenTab }) {
+function ScreenItem({ s, on, tab, describedby, onKeyDown }: { s: Screen; on: boolean; tab: ScreenTab; describedby?: string | undefined; onKeyDown?: (e: KeyboardEvent) => void }) {
   const st = status.value?.screens.find((x) => x.id === s.id);
   const state = stateOf(s, st);
   return (
-    <a class={`screen-item ${s.enabled ? '' : 'disabled'}`} data-id={s.id} href={screenHash(s.id, pickTab(tab, tabsFor(s.device.driver)))} aria-current={on ? 'page' : undefined}>
+    <a class={`screen-item ${s.enabled ? '' : 'disabled'}`} data-id={s.id} href={screenHash(s.id, pickTab(tab, tabsFor(s.device.driver)))} aria-current={on ? 'page' : undefined} aria-describedby={describedby} draggable={false} onKeyDown={onKeyDown}>
       <MiniThumb s={s} />
       <span class="screen-item-text">
         <b>{s.name}</b>
@@ -400,10 +509,20 @@ function ScreenHead({ s, st, set, narrow }: { s: Screen; st: ScreenStatus | unde
   );
 }
 
-/** To the editor with this screen, and exporting its layout. `compact`: export as an icon (its name still read out). */
+/**
+ * To the editor with this screen, exporting its layout, and a menu with the rest: a place higher or
+ * lower in the list (what dragging its row does, without dragging). `compact`: export and the menu as
+ * icons (their names still read out).
+ */
 function ScreenActions({ s, compact = false }: { s: Screen; compact?: boolean }) {
   const exportLabel = compact ? <span class="sr-only">{tr('screens.export')}</span> : tr('screens.export');
   const exportClass = `btn ghost small${compact ? ' icon-only' : ''}`;
+  const list = config.value?.screens ?? [];
+  const at = list.findIndex((x) => x.id === s.id);
+  const more = [
+    ...(at > 0 ? [{ id: 'up', label: tr('screens.moveUp'), icon: 'arrow-up' }] : []),
+    ...(at >= 0 && at < list.length - 1 ? [{ id: 'down', label: tr('screens.moveDown'), icon: 'arrow-down' }] : []),
+  ];
   return (
     <span class="screen-actions">
       <button class="btn ghost small" onClick={() => {
@@ -419,6 +538,7 @@ function ScreenActions({ s, compact = false }: { s: Screen; compact?: boolean })
       ) : <a class={exportClass} title={compact ? tr('screens.export') : undefined} href={`/api/screens/export?id=${encodeURIComponent(s.id)}`} download>
         <Icon name="download" size={14} /> {exportLabel}
       </a>}
+      {more.length > 0 && <MenuButton label={tr('screens.moreActions')} icon="ellipsis" items={more} onPick={(what) => moveTo(s.id, at + (what === 'up' ? -1 : 1))} />}
     </span>
   );
 }

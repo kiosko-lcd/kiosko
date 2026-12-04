@@ -1045,4 +1045,11 @@ export const es: Dictionary = {
   // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
   'screens.pillsBack': 'Pantallas anteriores',
   'screens.pillsMore': 'Más pantallas',
+  // The Screens view: the order of the screens.
+  'screens.moreActions': 'Más',
+  'screens.moveUp': 'Subir en la lista',
+  'screens.moveDown': 'Bajar en la lista',
+  'screens.movedTo': '«{name}»: ahora {pos} de {n}',
+  'screens.reorderHint': 'Alt + flecha arriba o abajo la cambia de sitio en la lista.',
+  'screens.dragHint': 'Arrastra para cambiar el orden',
 };
