@@ -1040,6 +1040,9 @@ export const en = {
   'wiz.bootAnimationHint': 'About two seconds of the Kiosko mark before the pages.',
   'wiz.connectBanner': 'Only screens seen in the editor so far. Connect a panel and Kiosko paints on it.',
   'wiz.connectPanel': 'Connect a panel',
+  // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
+  'screens.pillsBack': 'Earlier screens',
+  'screens.pillsMore': 'More screens',
 } as const;
 
 export type Key = keyof typeof en;

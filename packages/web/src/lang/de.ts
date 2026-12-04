@@ -1042,4 +1042,7 @@ export const de: Dictionary = {
   'wiz.bootAnimationHint': 'Etwa zwei Sekunden das Kiosko-Logo vor den Seiten.',
   'wiz.connectBanner': 'Bisher nur Bildschirme, die im Editor zu sehen sind. Verbinde ein Panel, und Kiosko zeichnet darauf.',
   'wiz.connectPanel': 'Panel verbinden',
+  // The Editor's screen pills, when they don't all fit: the arrows' tooltips.
+  'screens.pillsBack': 'Vorherige Bildschirme',
+  'screens.pillsMore': 'Weitere Bildschirme',
 };

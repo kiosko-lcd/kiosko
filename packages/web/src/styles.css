@@ -1025,3 +1025,29 @@ ul.plain .pill { margin-left: 6px; }
   .facts dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .screen-detail .tabs { margin-top: 10px; }
 }
+
+/* ---------- The Editor's screen pills (editor/ScreenPills.tsx): more than fit, the ends fade and an arrow scrolls ---------- */
+/* --pill-end: room kept clear at each end for the chosen pill (ScreenPills reads it as the strip's scroll padding). */
+.screen-pills { --pill-fade: 44px; --pill-end: 36px; position: relative; display: flex; align-items: center; min-width: 0; }
+.screen-pills .screen-tabs { position: relative; padding: 4px 2px; scroll-padding-inline: var(--pill-end); }
+.screen-pills.more-right .screen-tabs { mask-image: linear-gradient(to right, #000 calc(100% - var(--pill-fade)), transparent); }
+.screen-pills.more-left .screen-tabs { mask-image: linear-gradient(to left, #000 calc(100% - var(--pill-fade)), transparent); }
+.screen-pills.more-left.more-right .screen-tabs { mask-image: linear-gradient(to right, transparent, #000 var(--pill-fade), #000 calc(100% - var(--pill-fade)), transparent); }
+.screen-pills .pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pills-arrow { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; transform: translateY(-50%); border-radius: 999px; border: 1px solid var(--line-2); background: var(--elev); color: var(--text); box-shadow: var(--shadow); cursor: pointer; }
+.pills-arrow:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2)); }
+.pills-arrow.left { left: 0; }
+.pills-arrow.right { right: 0; }
+.pills-arrow[hidden] { display: none; }
+/* On the chosen pill's tint the faint size would fall under 4.5:1 (light theme). */
+.screen-tab.on small { color: var(--text-2); }
+/* The logo keeps its size: the pills squeezed it to a sliver on a phone. */
+.topbar .brand { flex: none; }
+/* A phone's strip has room for about one pill: without its size, never wider than the strip (a long name ends in "…"),
+   short fades that say there is more, and a swipe to get there. */
+@media (max-width: 720px) {
+  .screen-pills { --pill-fade: 20px; --pill-end: 20px; }
+  .pills-arrow { display: none; }
+  .screen-pills .screen-tab { max-width: calc(100% - 2 * var(--pill-end)); }
+  .screen-pills .screen-tab small { display: none; }
+}
