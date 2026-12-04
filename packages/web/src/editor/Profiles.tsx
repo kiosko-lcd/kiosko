@@ -196,20 +196,23 @@ export function ProfilePicker({ s, widgetId, profile, onPick }: { s: SourceInfo;
         <select
           id={`wp-${widgetId}`}
           class="input"
-          value={naming !== null ? '+' : (current ?? '')}
+          value={current ?? ''}
           onChange={(e) => {
-            const v = (e.target as HTMLSelectElement).value;
-            if (v === '+') return setNaming('');
             setNaming(null);
-            onPick(v || undefined);
+            onPick((e.target as HTMLSelectElement).value || undefined);
           }}
         >
           <option value="">{tr('profiles.default')}</option>
           {Object.entries(list).map(([id, p]) => (
             <option value={id}>{p.name}</option>
           ))}
-          <option value="+">{tr('profiles.new')}</option>
         </select>
+        {/* A button, not an entry of the list: arrows on a closed select change it (Chrome on Windows), and passing that entry took the focus away to name a profile. */}
+        {naming === null && (
+          <button type="button" class="icon-btn" onClick={() => setNaming('')} title={tr('profiles.new')} aria-label={tr('profiles.new')}>
+            <Icon name="plus" size={15} />
+          </button>
+        )}
         {s.options && naming === null && (
           <button type="button" class="btn ghost small" aria-expanded={open} onClick={() => setOpen(!open)} title={tr('profiles.editHint')}>
             <Icon name={open ? 'chevron-down' : 'sliders-horizontal'} size={14} /> {tr('profiles.edit')}

@@ -5,6 +5,7 @@ import { api, type AppState, type JobInfo, type JobStatusInfo, type JsonSchema, 
 import { SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
 import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
 import { TabLinks, type TabLink } from '../forms/Tabs.tsx';
+import { MenuButton } from '../forms/MenuButton.tsx';
 import { ProfileTabs } from '../editor/Profiles.tsx';
 import { Icon } from '../icons.tsx';
 import { localize, pickLocale } from '@kiosko/sdk/i18n';
@@ -963,6 +964,34 @@ function PushCard() {
   );
 }
 
+/** A day of the week by its whole name, in the editor's language (0 = Sunday). */
+function weekday(d: number): string {
+  // 4 January 2026 was a Sunday.
+  return new Intl.DateTimeFormat(uiLanguage(), { weekday: 'long' }).format(new Date(2026, 0, 4 + d));
+}
+
+/**
+ * A holiday is added with its button, not when the date changes: typing a date changes it at each
+ * digit of the year (0002, 0020, 0202, 2026), and each change added a holiday.
+ */
+function HolidayAdd() {
+  const [day, setDay] = useState('');
+  const ok = /^\d{4}-\d{2}-\d{2}$/.test(day) && Number(day.slice(0, 4)) >= 1970;
+  const add = () => {
+    if (!ok) return;
+    edit((d) => (d.workday.holidays = [...new Set([...(d.workday.holidays ?? []), day])].sort()));
+    setDay('');
+  };
+  return (
+    <div class="row">
+      <input class="input" type="date" aria-label={tr('settings.holidays')} value={day} onInput={(e) => setDay((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+      <button type="button" class="btn ghost small" disabled={!ok} onClick={add}>
+        <Icon name="plus" size={14} /> {tr('settings.addHoliday')}
+      </button>
+    </div>
+  );
+}
+
 /** The rest of the working week: hours due, days with other hours, holidays. */
 function WorkdayMore({ days }: { days: string[] }) {
   const w = config.value!.workday;
@@ -999,7 +1028,7 @@ function WorkdayMore({ days }: { days: string[] }) {
             <input class="input" type="time" value={byDay[day]?.end ?? ''} onInput={(e) => setDay(day, 'end', (e.target as HTMLInputElement).value)} aria-label={tr('settings.to')} />
             <input class="input num" type="number" min={0} max={24} step={0.25} placeholder={String(w.hours ?? 8)} value={byDay[day]?.hours ?? ''} onInput={(e) => setDay(day, 'hours', (e.target as HTMLInputElement).value)} aria-label={tr('settings.hours')} />
             <span class="muted small">{tr('unit.hoursShort')}</span>
-            <button class="icon-btn danger" title={tr('common.delete')} onClick={() => edit((d) => {
+            <button class="icon-btn danger" title={tr('common.delete')} aria-label={t('common.deleteItem', { name: weekday(Number(day)) })} onClick={() => edit((d) => {
               const next = { ...(d.workday.byDay ?? {}) };
               delete next[day];
               d.workday.byDay = next;
@@ -1008,16 +1037,15 @@ function WorkdayMore({ days }: { days: string[] }) {
             </button>
           </div>
         ))}
-      <select class="input" value="" onChange={(e) => {
-        const day = (e.target as HTMLSelectElement).value;
-        (e.target as HTMLSelectElement).value = '';
-        if (day) edit((d) => (d.workday.byDay = { ...(d.workday.byDay ?? {}), [day]: {} }));
-      }}>
-        <option value="">{tr('settings.addDay')}</option>
-        {weekOrder().filter((d) => !(String(d) in byDay)).map((d) => (
-          <option value={String(d)}>{days[d]}</option>
-        ))}
-      </select>
+      {/* A menu, not a select that acts on change: arrows on a closed select change it (Chrome on Windows), and each change added a day. */}
+      {weekOrder().some((d) => !(String(d) in byDay)) && (
+        <MenuButton
+          label={tr('settings.addDay')}
+          icon="calendar-plus"
+          items={weekOrder().filter((d) => !(String(d) in byDay)).map((d) => ({ id: String(d), label: weekday(d), icon: 'calendar' }))}
+          onPick={(day) => edit((d) => (d.workday.byDay = { ...(d.workday.byDay ?? {}), [day]: {} }))}
+        />
+      )}
       <label class="field-label">{tr('settings.holidays')}</label>
       <p class="muted small">{tr('settings.holidaysHint')}</p>
       {holidays.length > 0 && (
@@ -1025,21 +1053,14 @@ function WorkdayMore({ days }: { days: string[] }) {
           {holidays.map((h) => (
             <span class="mini-chip">
               {h}
-              <button class="icon-btn" title={tr('common.delete')} onClick={() => edit((d) => (d.workday.holidays = (d.workday.holidays ?? []).filter((x) => x !== h)))}>
+              <button class="icon-btn" title={tr('common.delete')} aria-label={t('common.deleteItem', { name: h })} onClick={() => edit((d) => (d.workday.holidays = (d.workday.holidays ?? []).filter((x) => x !== h)))}>
                 <Icon name="x" size={12} />
               </button>
             </span>
           ))}
         </div>
       )}
-      <div class="row">
-        <input class="input" type="date" aria-label={tr('settings.addHoliday')} onChange={(e) => {
-          const el = e.target as HTMLInputElement;
-          const v = el.value;
-          el.value = '';
-          if (/^\d{4}-\d{2}-\d{2}$/.test(v)) edit((d) => (d.workday.holidays = [...new Set([...(d.workday.holidays ?? []), v])].sort()));
-        }} />
-      </div>
+      <HolidayAdd />
     </>
   );
 }
