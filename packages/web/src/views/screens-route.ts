@@ -1,0 +1,115 @@
+/**
+ * The Screens view's address and tabs (views/Screens.tsx), pure so they are tested without a page
+ * (demo/screens-route.test.ts):
+ * - `#/screens`: the list of screens (beside it, on a wide window, the one the editor has);
+ * - `#/screens/<id>/<tab>`: a screen, on one of its tabs;
+ * - `#/screens/network`: the network-screens server.
+ * There is one tab for the whole view, not one per screen: going to another screen keeps it, so the
+ * same settings can be compared from one screen to the next.
+ */
+import type { DeviceConfig, Screen } from '@kiosko/core/model';
+
+export const SCREEN_TABS = ['connection', 'picture', 'alerts', 'interludes', 'advanced'] as const;
+export type ScreenTab = (typeof SCREEN_TABS)[number];
+/** Where a new screen opens, and where a tab the address doesn't know goes. */
+export const FIRST_TAB: ScreenTab = 'connection';
+/**
+ * The network-screens entry. A screen whose id were this too is still reached: its address always
+ * carries a tab (`#/screens/network/connection`).
+ */
+export const NETWORK = 'network';
+export const LIST_HASH = '#/screens';
+export const NETWORK_HASH = `#/screens/${NETWORK}`;
+
+export type ScreensRoute = { kind: 'list' } | { kind: 'network' } | { kind: 'screen'; id: string; tab: ScreenTab | null };
+
+export function isScreenTab(x: string | undefined): x is ScreenTab {
+  return (SCREEN_TABS as readonly string[]).includes(x ?? '');
+}
+
+/** Where `route` (the address after `#/`, as the store's `route` has it) is in the Screens view. */
+export function parseScreensRoute(route: string): ScreensRoute {
+  const parts = (route.split('?')[0] ?? '').split('/').filter(Boolean);
+  if (parts[0] !== 'screens' || !parts[1]) return { kind: 'list' };
+  let id: string;
+  try {
+    id = decodeURIComponent(parts[1]);
+  } catch {
+    // A broken %-escape: not a screen anyone has.
+    return { kind: 'list' };
+  }
+  if (id === NETWORK && parts.length === 2) return { kind: 'network' };
+  return { kind: 'screen', id, tab: isScreenTab(parts[2]) ? parts[2] : null };
+}
+
+/** The address of a screen on a tab. */
+export function screenHash(id: string, tab: ScreenTab): string {
+  return `#/screens/${encodeURIComponent(id)}/${tab}`;
+}
+
+/**
+ * The groups of settings each tab holds for a kind of screen. Every kind has the five tabs (alerts,
+ * interludes and how frames are made apply to all of them); its driver adds parts of its own: a
+ * remote screen's backlight goes with the picture, a browser's sound with the alerts it plays.
+ */
+export type TabPart = 'link' | 'size' | 'look' | 'reading' | 'backlight' | 'care' | 'alerts' | 'sound' | 'interludes' | 'frames' | 'live';
+export function tabParts(driver: DeviceConfig['driver']): Record<ScreenTab, readonly TabPart[]> {
+  return {
+    connection: ['link', 'size'],
+    picture: driver === 'remote' ? ['look', 'reading', 'backlight', 'care'] : ['look', 'reading', 'care'],
+    alerts: driver === 'browser' ? ['alerts', 'sound'] : ['alerts'],
+    interludes: ['interludes'],
+    advanced: ['frames', 'live'],
+  };
+}
+
+/** The tabs a kind of screen has, in order. */
+export function tabsFor(driver: DeviceConfig['driver']): ScreenTab[] {
+  const parts = tabParts(driver);
+  return SCREEN_TABS.filter((t) => parts[t].length > 0);
+}
+
+/** The tab to show: the one asked for when this screen has it, else the first. */
+export function pickTab(want: ScreenTab | null | undefined, available: readonly ScreenTab[]): ScreenTab {
+  return want && available.includes(want) ? want : (available[0] ?? FIRST_TAB);
+}
+
+/**
+ * What changing a screen's connection to `to` (a driver, or a plugin's `plugin/device`) would lose,
+ * so it is asked first: `pairing` (a remote or browser screen forgets the device, its key and its
+ * own settings: getting it back means pairing again), `presence` (a frame file's folder and how it
+ * knows its panel is plugged in). `same`: the connection it already has (nothing to do). `null`:
+ * nothing that can't be typed again in a moment.
+ */
+export type DriverChange = 'same' | 'pairing' | 'presence' | null;
+export function driverChange(from: DeviceConfig, to: string): DriverChange {
+  if (from.driver === to || (from.driver.includes('/') && to.includes('/'))) return 'same';
+  if (from.driver === 'remote' || from.driver === 'browser') return 'pairing';
+  if (from.driver === 'file' && from.presence) return 'presence';
+  return null;
+}
+
+/** A screen's state as the server tells it (the parts of `Status['screens'][number]` used here). */
+export interface ScreenState {
+  paused?: boolean;
+  device: { ok: boolean; detected?: { width: number; height: number } | null; remote?: { online: boolean; firmwareOffer?: string | null } | null; browser?: { online: boolean; server: boolean } | null };
+}
+
+/**
+ * Why the Connection tab asks to be looked at (its badge), if it does: the panel isn't answering,
+ * the remote or browser screen isn't paired, there is firmware for it, or the panel reports another
+ * size (`wanted`: what it reports, turned as the screen is). A screen turned off, or paused because
+ * its panel is unplugged on purpose, asks for nothing.
+ */
+export type Attention = 'notPaired' | 'device' | 'firmware' | 'size' | 'networkOff';
+export function connectionAttention(s: Pick<Screen, 'enabled' | 'width' | 'height' | 'device'>, st: ScreenState | undefined, wanted: { width: number; height: number } | null): Attention[] {
+  const out: Attention[] = [];
+  const dev = s.device;
+  const paired = (dev.driver === 'remote' || dev.driver === 'browser') && !!dev.key;
+  if ((dev.driver === 'remote' || dev.driver === 'browser') && !paired) out.push('notPaired');
+  else if (s.enabled && st && !st.paused && !st.device.ok) out.push('device');
+  if (dev.driver === 'remote' && paired && st?.device.remote?.online && st.device.remote.firmwareOffer) out.push('firmware');
+  if (dev.driver === 'browser' && paired && st?.device.browser && !st.device.browser.server) out.push('networkOff');
+  if (wanted && (wanted.width !== s.width || wanted.height !== s.height)) out.push('size');
+  return out;
+}
