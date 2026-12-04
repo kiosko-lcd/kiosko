@@ -14,13 +14,14 @@ import { ALERT_CLOSE_MS, ALERT_THRESHOLDS, TEXT_SCALE, detectedPicture, screenAl
 import { copyName, duplicateScreen, freshIds, moveScreen } from './screens-edit.ts';
 import { useUndoKeys } from '../forms/UndoRedo.tsx';
 import { api } from '../api.ts';
-import { DurationInput, SchemaForm, Toggle } from '../forms/SchemaForm.tsx';
+import { DurationInput, SchemaForm, Toggle, humanize } from '../forms/SchemaForm.tsx';
 import { Help } from '../forms/Help.tsx';
 import { MenuButton } from '../forms/MenuButton.tsx';
+import { usePopover } from '../forms/popover.ts';
 import { Tabs, type TabItem } from '../forms/Tabs.tsx';
 import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
 import { Icon } from '../icons.tsx';
-import { clock, count, deviceText, errorText, labelled, listOf, remoteGuideUrl, t, tr } from '../i18n.ts';
+import { clock, count, deviceText, errorText, labelled, listOf, loc, remoteGuideUrl, t, tr } from '../i18n.ts';
 import { app, config, draftScreen, edit, go, lastFrame, notify, pageId, route, screen, screenId, selectedTile, status } from '../store.ts';
 import { DemoFrame, dt, exportScreen } from '../demo/ui.tsx';
 import { threadText } from './Others.tsx';
@@ -28,7 +29,7 @@ import { openWizard } from '../wizard/Wizard.tsx';
 import { FirmwareOffer, RemoteBacklight, RemoteFoundItem, RemoteSettings } from './Remote.tsx';
 import { AddBrowserItem, BrowserSettings, NetworkScreensCard, SoundSettings, useBrowserState } from './Browser.tsx';
 import type { BrowserState, JsonSchema, PluginDeviceInfo, RemoteFound, Status, TapOutcome, UsbSeen } from '../api.ts';
-import { FIRST_TAB, LIST_HASH, NETWORK_HASH, connectionAttention, driverChange, parseScreensRoute, pickTab, screenHash, tabParts, tabsFor, type Attention, type ScreenTab } from './screens-route.ts';
+import { FIRST_TAB, LIST_HASH, NETWORK_HASH, connectionAttention, driverChange, optionDefaults, parseScreensRoute, pickTab, pluginOptionsSet, screenHash, tabParts, tabsFor, type Attention, type ScreenTab } from './screens-route.ts';
 
 type ScreenStatus = Status['screens'][number];
 type SetScreen = (fn: (x: Screen) => void, key?: string) => void;
@@ -689,8 +690,10 @@ function ScreenSummary({ s, st, wanted, set, select }: { s: Screen; st: ScreenSt
   );
 }
 
+/** The models to add a screen for, the panels found on the machine and the network, and pairing a browser; Esc or a click elsewhere closes it. */
 function AddScreen({ onAdd }: { onAdd: (p?: { width: number; height: number; name: string; device?: DeviceConfig; rotate?: number }) => void }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, toggle, box, button, onKeyDown, onFocusOut } = usePopover();
+  const menu = useId();
   const [found, setFound] = useState<{ key: string; width: number; height: number }[] | null>(null);
   const [usbFound, setUsbFound] = useState<{ serial: string; key: string; width: number; height: number; rotate?: number; location: string; error?: string }[]>([]);
   const [remoteFound, setRemoteFound] = useState<RemoteFound[]>([]);
@@ -701,12 +704,12 @@ function AddScreen({ onAdd }: { onAdd: (p?: { width: number; height: number; nam
     openScreen(id, FIRST_TAB, { focusName: true });
   };
   return (
-    <div class="add-screen">
-      <button class="btn primary" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div ref={box} class="add-screen" onKeyDown={onKeyDown} onFocusOut={onFocusOut}>
+      <button ref={button} class="btn primary" aria-expanded={open} aria-controls={open ? menu : undefined} onClick={toggle}>
         <Icon name="plus" size={16} /> {tr('screens.add')}
       </button>
       {open && (
-        <div class="popover">
+        <div id={menu} class="popover">
           <div class="popover-title">{tr('screens.model')}</div>
           {app.value?.presets.map((p) => (
             <button class="menu-item" onClick={() => {
@@ -831,14 +834,23 @@ function ConnectionTab({ s, st, set, setDevice }: { s: Screen; st: ScreenStatus 
   const pluginDevices = (app.value?.catalog ?? []).flatMap((p) => (p.enabled ? (p.devices ?? []) : []));
   const fromPlugin = dev.driver.includes('/');
   const pluginDev = fromPlugin ? pluginDevices.find((d) => d.type === dev.driver) : undefined;
-  /** To another kind of connection: asked first when it loses a pairing or how a panel is known to be there. */
-  const change = (to: DeviceConfig) => {
-    const c = driverChange(dev, to.driver);
-    if (c === 'same') return;
+  /**
+   * To another kind of connection (a plugin's device too): asked first when it loses a pairing, how a
+   * panel is known to be there, or what was set for a plugin's device. False: it stays as it was.
+   */
+  const change = (to: DeviceConfig): boolean => {
+    const defaults = optionDefaults(pluginDev?.options);
+    const c = driverChange(dev, to.driver, defaults);
+    if (c === 'same') return false;
     const device = dev.driver === 'remote' || dev.driver === 'browser' ? dev.id || dev.uid : '';
-    if (c === 'pairing' && !confirm(t('screens.changePairing', { screen: s.name, device }))) return;
-    if (c === 'presence' && !confirm(t('screens.changePresence', { screen: s.name }))) return;
+    if (c === 'pairing' && !confirm(t('screens.changePairing', { screen: s.name, device }))) return false;
+    if (c === 'presence' && !confirm(t('screens.changePresence', { screen: s.name }))) return false;
+    if (c === 'options') {
+      const fields = pluginOptionsSet(dev, defaults).map((k) => loc(pluginDev?.options?.properties?.[k]?.['x-ui']?.label) || humanize(k));
+      if (!confirm(t('screens.changeOptions', { screen: s.name, device: pluginDev?.name ?? dev.driver, options: listOf(fields) }))) return false;
+    }
     setDevice(to);
+    return true;
   };
   const kinds = dev.driver === 'remote' || dev.driver === 'browser' ? (['virtual', 'usb', 'trcc', 'file', dev.driver] as const) : (['virtual', 'usb', 'trcc', 'file'] as const);
   return (
@@ -860,12 +872,13 @@ function ConnectionTab({ s, st, set, setDevice }: { s: Screen; st: ScreenStatus 
             </button>
           ))}
           {(pluginDevices.length > 0 || fromPlugin) && (
-            <button type="button" class={fromPlugin ? 'on' : ''} aria-pressed={fromPlugin} onClick={() => pluginDevices[0] && change(pluginDeviceConfig(pluginDevices[0]))}>
+            // Already one: which one is chosen below.
+            <button type="button" class={fromPlugin ? 'on' : ''} aria-pressed={fromPlugin} onClick={() => !fromPlugin && pluginDevices[0] && change(pluginDeviceConfig(pluginDevices[0]))}>
               <Icon name="puzzle" size={13} /> {tr('screens.pluginDevice')}
             </button>
           )}
         </div>
-        {fromPlugin && <PluginDeviceSettings dev={dev as Record<string, unknown> & { driver: string }} info={pluginDev} all={pluginDevices} setDevice={setDevice} />}
+        {fromPlugin && <PluginDeviceSettings dev={dev as Record<string, unknown> & { driver: string }} info={pluginDev} all={pluginDevices} setDevice={setDevice} change={change} />}
         {dev.driver === 'trcc' && (
           <div class="sub-form">
             <label class="field-label" for={`${id}-url`}>{tr('screens.trccUrl')}</label>
@@ -1411,9 +1424,7 @@ function ImportLayout() {
 
 /** A new screen config for a plugin's device: its driver and its options' defaults. */
 function pluginDeviceConfig(d: PluginDeviceInfo): DeviceConfig {
-  const props = (d.options as { properties?: Record<string, { default?: unknown }> } | null)?.properties ?? {};
-  const defaults = Object.fromEntries(Object.entries(props).flatMap(([k, v]) => (v.default === undefined ? [] : [[k, v.default]])));
-  return { ...defaults, driver: d.type as `${string}/${string}` };
+  return { ...optionDefaults(d.options), driver: d.type as `${string}/${string}` };
 }
 
 /** What a plugin's device shows, in words. */
@@ -1424,15 +1435,21 @@ function colorsText(c: NonNullable<PluginDeviceInfo['capabilities']>['color']): 
   return t('screens.colorsPalette', { n: c.colors.length });
 }
 
-/** A screen from a plugin: which kind, what it shows, and its options (the plugin's schema). */
-function PluginDeviceSettings({ dev, info, all, setDevice }: { dev: Record<string, unknown> & { driver: string }; info: PluginDeviceInfo | undefined; all: PluginDeviceInfo[]; setDevice: (d: DeviceConfig) => void }) {
+/**
+ * A screen from a plugin: which kind, what it shows, and its options (the plugin's schema). Another
+ * kind starts from its own defaults, so the change goes through `change`: it asks first when what
+ * was set for this one would be lost. That matters on a closed select too, whose arrow keys change
+ * it (Chrome on Windows): a "no" puts the select back.
+ */
+function PluginDeviceSettings({ dev, info, all, setDevice, change }: { dev: Record<string, unknown> & { driver: string }; info: PluginDeviceInfo | undefined; all: PluginDeviceInfo[]; setDevice: (d: DeviceConfig) => void; change: (to: DeviceConfig) => boolean }) {
   const { driver, ...options } = dev;
   const colors = colorsText(info?.capabilities?.color);
   return (
     <div class="sub-form">
       <select class="input" value={driver} aria-label={tr('screens.pluginDevice')} onChange={(e) => {
-        const d = all.find((x) => x.type === (e.target as HTMLSelectElement).value);
-        if (d) setDevice(pluginDeviceConfig(d));
+        const select = e.target as HTMLSelectElement;
+        const d = all.find((x) => x.type === select.value);
+        if (!d || !change(pluginDeviceConfig(d))) select.value = driver;
       }}>
         {!info && <option value={driver}>{driver}</option>}
         {all.map((d) => <option value={d.type}>{d.name}</option>)}

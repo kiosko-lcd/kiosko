@@ -3,6 +3,8 @@ import { autoPack, compact, rescale, suggestGrid, type Gravity } from '@kiosko/c
 import { newPage, type Page, type Screen } from '@kiosko/core/model';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
+import { MenuButton } from '../forms/MenuButton.tsx';
+import { usePopover } from '../forms/popover.ts';
 import { Icon } from '../icons.tsx';
 import { t, tr } from '../i18n.ts';
 import { app, canRedo, canUndo, widgets, draftPage, draftScreen, edit, go, lastFrame, liveMode, page, pageId, redo, screen, selectedTile, showGrid, status, trueSize, undo } from '../store.ts';
@@ -130,16 +132,24 @@ function PagesBar() {
   return (
     <div class="pages-bar">
       <span class="tb-label">{tr('pages.title')}</span>
+      {/*
+        A card per page. Its name is the button that shows the page on the stage (one Tab stop each, like
+        the screens' pills; Enter or Space); a click anywhere on the card does the same. The pin is a
+        button of its own, beside it. They are not tabs: nothing here is a tab list, and the pin can't
+        sit inside one.
+      */}
       <div class="pages">
         {s.pages.map((p) => (
           <div class={`page-card ${current?.id === p.id ? 'on' : ''} ${p.enabled === false ? 'off' : ''}`} onClick={() => {
             pageId.value = p.id;
             selectedTile.value = null;
-          }} role="tab" aria-selected={current?.id === p.id} tabIndex={0}>
+          }}>
             <PageThumb screen={s} pageId={p.id} />
             <div class="page-card-meta">
               {onPanel === p.id && <span class="dot live" title={tr('pages.onPanel')} />}
-              <span class="page-name">{p.name}</span>
+              <button type="button" class="page-name page-pick" aria-current={current?.id === p.id ? 'true' : undefined}>
+                {p.name}
+              </button>
               {!!p.showWhen?.length && <span class={`ctx-badge ${ctx?.page === p.id ? 'on' : ''}`} title={ctx?.page === p.id ? t('ctx.fixedBy', { why: contextWhy(ctx) }) : tr('ctx.badge')}><Icon name="zap" size={11} /></span>}
               <span class="page-count">{p.tiles.length}</span>
               <button class={`icon-btn tiny ${pinned === p.id ? 'pinned' : ''}`} title={pinned === p.id ? tr('pages.unpin') : tr('pages.pin')} onClick={(e) => {
@@ -229,34 +239,28 @@ function PageThumb({ screen: s, pageId: id }: { screen: Screen; pageId: string }
   );
 }
 
+/** "New page": a menu of what to start it from (forms/MenuButton.tsx): nothing is added until one is picked. */
 function AddPage({ onAdd }: { onAdd: (p: Page) => void }) {
-  const [open, setOpen] = useState(false);
   const s = screen.value!;
   const has = (t: string) => widgets.value.has(t);
   const titleOf = (t: string) => widgets.value.get(t)?.name;
+  const templates = allTemplates((app.value?.catalog ?? []).filter((p) => p.enabled), has);
+  const labelOf = (t: (typeof templates)[number]) => t.name ?? tr(`tpl.${t.id}` as Parameters<typeof tr>[0]);
   return (
-    <div class="add-page">
-      <button class="icon-btn" title={tr('pages.add')} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="plus" size={15} />
-      </button>
-      {open && (
-        <div class="popover up" onMouseLeave={() => setOpen(false)}>
-          <div class="popover-title">{tr('pages.template')}</div>
-          {allTemplates((app.value?.catalog ?? []).filter((p) => p.enabled), has).map((t) => {
-            const label = t.name ?? tr(`tpl.${t.id}` as Parameters<typeof tr>[0]);
-            return (
-              <button class="menu-item" onClick={() => {
-                const name = t.id === 'blank' ? `${tr('inspector.page')} ${s.pages.length + 1}` : label;
-                onAdd(t.id === 'blank' ? newPage(name, s.width, s.height) : pageFromTemplate(t, name, s.width, s.height, has, titleOf));
-                setOpen(false);
-              }}>
-                <Icon name={t.icon} size={16} /> <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <MenuButton
+      class="add-page"
+      iconOnly
+      up
+      label={tr('pages.add')}
+      heading={tr('pages.template')}
+      items={templates.map((t) => ({ id: t.id, label: labelOf(t), icon: t.icon }))}
+      onPick={(id) => {
+        const t = templates.find((x) => x.id === id);
+        if (!t) return;
+        const name = t.id === 'blank' ? `${tr('inspector.page')} ${s.pages.length + 1}` : labelOf(t);
+        onAdd(t.id === 'blank' ? newPage(name, s.width, s.height) : pageFromTemplate(t, name, s.width, s.height, has, titleOf));
+      }}
+    />
   );
 }
 
@@ -270,15 +274,16 @@ const KEYS: [string, Parameters<typeof tr>[0]][] = [
   ['Esc', 'keys.deselect'],
 ];
 
+/** The stage's keys, in a popover: Esc or a click elsewhere closes it (forms/popover.ts). */
 function Shortcuts() {
-  const [open, setOpen] = useState(false);
+  const { open, toggle, box, button, onKeyDown, onFocusOut } = usePopover();
   return (
-    <div class="add-page">
-      <button class="icon-btn" title={tr('keys.title')} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div ref={box} class="add-page" onKeyDown={onKeyDown} onFocusOut={onFocusOut}>
+      <button ref={button} class="icon-btn" title={tr('keys.title')} aria-expanded={open} onClick={toggle}>
         <Icon name="keyboard" size={16} />
       </button>
       {open && (
-        <div class="popover keys" onMouseLeave={() => setOpen(false)}>
+        <div class="popover keys">
           <div class="popover-title">{tr('keys.title')}</div>
           {KEYS.map(([k, label]) => (
             <div class="key-row">

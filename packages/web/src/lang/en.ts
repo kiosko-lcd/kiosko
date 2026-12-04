@@ -252,6 +252,7 @@ export const en = {
   'screens.attention': 'Needs a look',
   'screens.changePairing': 'Change how “{screen}” connects? It forgets {device}, its pairing and its own settings: to use it again, it has to be paired again.',
   'screens.changePresence': 'Change how “{screen}” connects? It forgets its frame folder and how it knows its panel is plugged in.',
+  'screens.changeOptions': 'Change how “{screen}” connects? It forgets what was set for {device}: {options}.',
   'screens.deleteConfirm.one': 'Delete “{name}” and its page?',
   'screens.deleteConfirm.other': 'Delete “{name}” and its {n} pages?',
   'plugins.title': 'Plugins',

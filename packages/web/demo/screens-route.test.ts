@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DeviceConfig, Screen } from '@kiosko/core/model';
-import { FIRST_TAB, LIST_HASH, NETWORK_HASH, SCREEN_TABS, connectionAttention, driverChange, parseScreensRoute, pickTab, screenHash, tabParts, tabsFor, type ScreenState } from '../src/views/screens-route.ts';
+import { FIRST_TAB, LIST_HASH, NETWORK_HASH, SCREEN_TABS, connectionAttention, driverChange, optionDefaults, parseScreensRoute, pickTab, pluginOptionsSet, screenHash, tabParts, tabsFor, type ScreenState } from '../src/views/screens-route.ts';
 
 /** The route as the store has it: the address after `#/`. */
 const at = (hash: string) => parseScreensRoute(hash.replace(/^#\/?/, ''));
@@ -88,7 +88,52 @@ test('changing the connection: asked first only when it loses a pairing or a pre
   assert.equal(driverChange({ driver: 'usb', serial: 'A1' }, 'usb'), 'same');
   assert.equal(driverChange(file, 'file'), 'same');
   assert.equal(driverChange(remote, 'remote'), 'same');
-  assert.equal(driverChange({ driver: 'acme/epaper' }, 'other/lcd'), 'same');
+  assert.equal(driverChange({ driver: 'acme/epaper', host: 'pi.local' }, 'acme/epaper'), 'same');
+});
+
+/** A plugin's device options, as its schema sends them to the editor. */
+const EPAPER = { type: 'object', properties: { host: { type: 'string', default: '' }, port: { type: 'integer', default: 7 }, gray: { type: 'boolean', default: true }, key: { type: 'string' } } };
+
+test('plugin device: its options\' defaults', () => {
+  assert.deepEqual(optionDefaults(EPAPER), { host: '', port: 7, gray: true });
+  // No schema, no properties, a property that is not an object: nothing.
+  assert.deepEqual(optionDefaults(null), {});
+  assert.deepEqual(optionDefaults(undefined), {});
+  assert.deepEqual(optionDefaults({ type: 'object' }), {});
+  assert.deepEqual(optionDefaults({ properties: { a: null, b: { default: [1] } } }), { b: [1] });
+});
+
+test('plugin device: what was set is what another kind would lose', () => {
+  const defaults = optionDefaults(EPAPER);
+  // As it came (its defaults), or emptied: nothing set.
+  assert.deepEqual(pluginOptionsSet({ driver: 'acme/epaper', host: '', port: 7, gray: true }, defaults), []);
+  assert.deepEqual(pluginOptionsSet({ driver: 'acme/epaper', key: '', list: [], extra: {}, gone: undefined, none: null }, defaults), []);
+  // Typed, changed, or not in the schema at all.
+  assert.deepEqual(pluginOptionsSet({ driver: 'acme/epaper', host: 'pi.local', port: 7, gray: false, key: 'k'.repeat(64) }, defaults), ['host', 'gray', 'key']);
+  assert.deepEqual(pluginOptionsSet({ driver: 'acme/epaper', zones: [{ x: 1 }] }, { zones: [{ x: 1 }] }), []);
+  assert.deepEqual(pluginOptionsSet({ driver: 'acme/epaper', zones: [{ x: 2 }] }, { zones: [{ x: 1 }] }), ['zones']);
+  // Its plugin not installed: no defaults to compare with, all of it is the person's.
+  assert.deepEqual(pluginOptionsSet({ driver: 'acme/epaper', port: 7 }, {}), ['port']);
+  // Kiosko's own kinds are not a plugin's (their rules are driverChange's).
+  assert.deepEqual(pluginOptionsSet({ driver: 'usb', serial: 'A1' }, {}), []);
+});
+
+test('changing a plugin device: asked first when what was set for it would be lost', () => {
+  const defaults = optionDefaults(EPAPER);
+  const set: DeviceConfig = { driver: 'acme/epaper', host: 'pi.local', port: 7 };
+  const fresh: DeviceConfig = { driver: 'acme/epaper', host: '', port: 7, gray: true };
+  // To another of the plugin's kinds (the select, its arrow keys too), or to one of Kiosko's.
+  for (const to of ['acme/lcd', 'other/panel', 'usb', 'virtual', 'file']) {
+    assert.equal(driverChange(set, to, defaults), 'options', `set → ${to}`);
+    assert.equal(driverChange(fresh, to, defaults), null, `fresh → ${to}`);
+  }
+  assert.equal(driverChange({ driver: 'acme/epaper' }, 'other/lcd'), null);
+  // Its plugin gone: whatever it has is asked about.
+  assert.equal(driverChange({ driver: 'gone/panel', path: '/dev/ttyUSB0' }, 'usb'), 'options');
+  // The same kind: nothing to do, whatever is set.
+  assert.equal(driverChange(set, 'acme/epaper', defaults), 'same');
+  // Kiosko's own kinds into a plugin's: their own rules.
+  assert.equal(driverChange({ driver: 'usb', serial: 'A1' }, 'acme/epaper', defaults), null);
 });
 
 const screen = (device: DeviceConfig, more: Partial<Screen> = {}) => ({ enabled: true, width: 480, height: 320, device, ...more });

@@ -97,7 +97,8 @@ function Help({ schema }: { schema: JsonSchema }) {
   return h ? <div class="field-help">{h}</div> : null;
 }
 
-const humanize = (s: string) => s.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+/** A field's name as words, for a field without a label: `maxAge` → `Max Age`. */
+export const humanize = (s: string) => s.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
 
 export function Field({ id, name, schema, value, onChange }: { id: string; name: string; schema: JsonSchema; value: Value; onChange: (v: Value) => void }) {
   const ui = schema['x-ui'] ?? {};
