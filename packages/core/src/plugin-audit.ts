@@ -573,10 +573,27 @@ export function auditFiles(files: Map<string, string>, declared: Permissions, o:
   return { findings, undeclared: [...new Set(findings.filter((f) => f.level === 'warn').map((f) => f.kind))], files: read, bytes };
 }
 
+/** Folders whose files travel with a package for people, not for Kiosko: scripts to copy into other programs, examples. */
+const DOC_DIR = /^(\.\/)?(docs?|examples?)(\/|$)/;
+
+/**
+ * Whether any of `code` loads a file from a documentation folder (a relative
+ * import or require through `docs/`, `examples/`…). Those folders are left
+ * out of an audit because Kiosko never runs them; once the plugin's own code
+ * loads one, it runs, and it is read like the rest.
+ */
+export function loadsDocs(code: Iterable<string>): boolean {
+  const spec = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"`])(\.{1,2}\/[^'"`]*)\1/g;
+  for (const text of code) {
+    for (const m of text.matchAll(spec)) if (/(^|\/)(docs?|examples?)\//.test(m[2]!)) return true;
+  }
+  return false;
+}
+
 /** The published files of a package folder: `files` of its package.json, else all but sources, tests and node_modules. */
 function packageFiles(root: string, pkg: Record<string, any>, budget: { files: number; bytes: number; skipped: string[] }): Map<string, string> {
   const out = new Map<string, string>();
-  const skipDir = /^(node_modules|\.git|\.github|src|test|tests|__tests__|docs|examples?|coverage|\.[^.].*)$/;
+  const skipDir = /^(node_modules|\.git|\.github|src|test|tests|__tests__|docs?|examples?|coverage|\.[^.].*)$/;
   const walk = (dir: string, top: boolean) => {
     let names: string[];
     try {
@@ -610,8 +627,9 @@ function packageFiles(root: string, pkg: Record<string, any>, budget: { files: n
   const listed = Array.isArray(pkg.files) ? (pkg.files as unknown[]).filter((x): x is string => typeof x === 'string') : null;
   if (listed) {
     for (const f of listed) {
-      // Documentation travels with the package (scripts to copy into other programs, examples): Kiosko never runs it.
-      if (/^(\.\/)?(docs?|examples?)(\/|$)/.test(f)) continue;
+      // Documentation travels with the package (scripts to copy into other programs, examples): Kiosko never runs it
+      // (auditPlugin reads it after all when the plugin's code loads from it).
+      if (DOC_DIR.test(f)) continue;
       const full = resolve(root, f.replace(/\/\*\*?.*$/, ''));
       if (!full.startsWith(root) || !existsSync(full)) continue;
       if (statSync(full).isDirectory()) {
@@ -665,6 +683,14 @@ export function auditPlugin(dir: string, o: { permissions?: Permissions } = {}):
   const declaredFrom: AuditReport['declaredFrom'] = o.permissions ? 'definition' : manifest?.permissions ? 'manifest' : 'none';
   const budget = { files: 0, bytes: 0, skipped: [] as string[] };
   const files = packageFiles(root, pkg, budget);
+  // Its documentation folders too, if its code loads from them (as auditTarball does).
+  if (loadsDocs(files.values())) {
+    for (const d of ['docs', 'doc', 'examples', 'example']) {
+      const full = join(root, d);
+      if (!existsSync(full) || !statSync(full).isDirectory()) continue;
+      for (const [k, v] of packageFiles(full, {}, budget)) files.set(`${d}/${k}`, v);
+    }
+  }
   const origins = new Map<string, string>();
   // Its runtime dependencies (not bundled, so installed beside it), and theirs.
   const seen = new Set<string>();
@@ -707,14 +733,17 @@ export function auditPlugin(dir: string, o: { permissions?: Permissions } = {}):
 export function auditTarball(tgz: Buffer, o: { permissions?: Permissions } = {}): AuditReport {
   const tar = readTarGz(tgz, (p) => /\.[cm]?js$/.test(p) || /^[^/]+\/(package|kiosko-manifest)\.json$/.test(p));
   const files = new Map<string, string>();
+  const docs = new Map<string, string>();
   let pkg: Record<string, any> = {};
   let manifest: Record<string, any> | null = null;
   for (const [path, bytes] of tar.files) {
     const rel = path.replace(/^[^/]+\//, '');
     if (rel === 'package.json') pkg = JSON.parse(bytes.toString('utf8')) as Record<string, any>;
     else if (rel === 'kiosko-manifest.json') manifest = JSON.parse(bytes.toString('utf8')) as Record<string, any>;
-    else if (!/(^|\/)(test|tests|__tests__|node_modules)\//.test(rel) && !/\.test\.[cm]?js$/.test(rel)) files.set(rel, bytes.toString('utf8'));
+    else if (!/(^|\/)(test|tests|__tests__|node_modules)\//.test(rel) && !/\.test\.[cm]?js$/.test(rel)) (DOC_DIR.test(rel) ? docs : files).set(rel, bytes.toString('utf8'));
   }
+  // Documentation folders as auditPlugin has them: left out, unless the plugin's code loads from them.
+  if (loadsDocs(files.values())) for (const [k, v] of docs) files.set(k, v);
   const declared: Permissions = o.permissions ?? (manifest?.permissions as Permissions | undefined) ?? {};
   const r = auditFiles(files, declared);
   return {

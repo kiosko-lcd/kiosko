@@ -179,9 +179,9 @@ anders aus.
   und der Store markiert solche Versionen. `kiosko plugins audit` macht das
   im Terminal.
 - **Hintergrundaufgaben**: Plugins können jetzt geplante Arbeit erledigen,
-  auch wenn kein Widget sie zeigt. Jede Aufgabe ist aus, bis du sie unter
-  **Einstellungen → Plugins** einschaltest; dort steht, wann sie zuletzt
-  lief, wie es ausging und wann sie das nächste Mal läuft.
+  auch wenn kein Widget sie zeigt. Jede Aufgabe ist aus, bis du sie auf
+  der Karte des Plugins auf der Seite **Plugins** einschaltest; dort steht,
+  wann sie zuletzt lief, wie es ausging und wann sie das nächste Mal läuft.
 - **Sieben weitere offizielle Plugins**: art, chess, clocks, electricity,
   network, runners und world gibt es jetzt auf der Seite Plugins als
   optionale offizielle Plugins, und der Store, der mit Kiosko kommt, führt

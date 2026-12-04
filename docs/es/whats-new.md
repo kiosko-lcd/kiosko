@@ -174,8 +174,9 @@ USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
   versiones. `kiosko plugins audit` lo hace desde una terminal.
 - **Trabajos en segundo plano**: los plugins ya pueden hacer trabajo
   programado aunque ningún widget lo muestre. Cada trabajo está apagado
-  hasta que lo enciendes en **Ajustes → Plugins**, que enseña cuándo se
-  ejecutó, cómo fue y cuándo toca el siguiente.
+  hasta que lo enciendes en la tarjeta de su plugin, en la página
+  **Plugins**; la tarjeta enseña cuándo se ejecutó, cómo fue y cuándo
+  toca el siguiente.
 - **Siete plugins oficiales más**: art, chess, clocks, electricity,
   network, runners y world se ofrecen ya en la página Plugins como plugins
   oficiales opcionales, y la tienda que viene con Kiosko lista los 31

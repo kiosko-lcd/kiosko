@@ -34,7 +34,11 @@ function permissionLines(def: PluginDefinition): string[] {
   if (p.exec?.length) out.push(`**Runs**: ${p.exec.map(what).join(', ')}.`);
   if (p.files?.length) out.push(`**Reads**: ${p.files.map(what).join(', ')}.`);
   if (p.devices?.length) out.push(`**Devices**: ${p.devices.join(', ')}.`);
+  if (p.env?.length) out.push(`**Environment**: ${p.env.map(what).join(', ')}.`);
   if (!out.length) out.push('Nothing outside Kiosko: no network, no programs, no files of yours.');
+  // Inside Kiosko, but said too, as the store says them.
+  if (p.sources?.length) out.push(`**Other plugins' data**: ${p.sources.map(what).join(', ')}.`);
+  if (p.screens?.length) out.push(`**Screens**: drives ${p.screens.map(what).join(', ')} screens.`);
   return out;
 }
 
