@@ -108,9 +108,11 @@ export function Stage() {
     if (f && !drag) tick.value = Math.floor(f.at / 4000);
   });
 
-  // Keyboard shortcuts.
+  // Keyboard shortcuts. Not a key something on the page already took (the arrows of a menu, of
+  // tabs or of a radio group move in it, not the selected tile; Esc closes a menu without letting go of it).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return;
       const mod = e.ctrlKey || e.metaKey;
