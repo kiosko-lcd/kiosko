@@ -11,8 +11,9 @@
  */
 import { EventEmitter } from 'node:events';
 import { availableParallelism, freemem, totalmem } from 'node:os';
-import { localize, themeById, validate, type AlertLevel, type DeviceInput, type PadEvent, type Theme } from '@kiosko/sdk';
+import { localize, themeById, validate, type AlertLevel, type DeviceInput, type PadEvent, type SoundCue, type Theme } from '@kiosko/sdk';
 import { AlertBoard, type ActiveAlert, type PluginAlert } from './alerts.ts';
+import { CueBoard, TEST_SAY, alertCueFor, cueFor, mayPlay, parseCue, screenSound } from './cues.ts';
 import { MAX_CONCURRENT } from './animation.ts';
 import { logClock } from './log-time.ts';
 import { composePage, composeWidget, type ComposeResult, type TileSize, tileState } from './compositor.ts';
@@ -137,6 +138,8 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   private alertsSig = '';
   /** A plugin's `alerts` failing, said once per message. */
   private alertErrors = new Map<string, string>();
+  /** Sounds on the screens that play them (cues.ts): what each has played. */
+  private readonly cueBoard = new CueBoard();
   /** Context pages (context.ts): what holds, over time, per screen. */
   private readonly contextEngine = new ContextEngine();
   private contextDirty = true;
@@ -630,8 +633,63 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
         const def = this.registry.source(type);
         if (def?.alerts) call(type, () => def.alerts!({ data: this.hub.data(key), options, now }), 'source');
       }
+      this.askCues(now, working);
     }
     this.alerts.sync(out, now, resolveLocale(this.config));
+  }
+
+  /**
+   * Asks the widgets of every enabled screen for their sounds (`cues`) and
+   * sends each screen the new ones it plays (cues.ts). A paused screen, or
+   * one with its sound off or in its quiet hours, only remembers them: it
+   * doesn't play them later.
+   */
+  private askCues(now: number, working: boolean): void {
+    const cfg = this.config;
+    const locale = resolveLocale(cfg);
+    for (const r of this.runners.values()) {
+      if (!r.screen.enabled) continue;
+      const cues: SoundCue[] = [];
+      for (const { widget } of widgetsOf(r.screen)) {
+        const def = this.registry.widget(widget.type);
+        if (!def?.cues || widget.disabled) continue;
+        try {
+          const options = def.options ? (validate(def.options, widget.options).value as Record<string, unknown>) : {};
+          const list = def.cues({ options, data: this.fetches.data(widget.id), sources: this.hub.pick(def.sources, cfg, widget.profile), now, working, workday: cfg.workday, ...(cfg.location ? { location: cfg.location } : {}) });
+          this.alertErrors.delete(`${widget.type} cues`);
+          if (Array.isArray(list)) for (const raw of list) {
+            const c = parseCue(raw);
+            if (c) cues.push({ ...c, id: `${widget.id}:${c.id}` });
+          }
+        } catch (err) {
+          const m = err instanceof Error ? err.message : String(err);
+          if (this.alertErrors.get(`${widget.type} cues`) !== m) this.log(widget.type, `cues failed: ${m}`);
+          this.alertErrors.set(`${widget.type} cues`, m);
+        }
+      }
+      const play = !r.paused && !!r.device.cue && mayPlay(r.screen, now, { off: r.off });
+      const { volume } = screenSound(r.screen);
+      for (const c of this.cueBoard.take(r.screen.id, cues, now, play)) {
+        const cue = cueFor(c, locale, volume);
+        if (cue) r.device.cue!(cue);
+      }
+    }
+    this.cueBoard.prune(now, new Set(this.runners.keys()));
+  }
+
+  /**
+   * A screen's sound test: a chime and "Sound test" in Kiosko's language, at
+   * its volume, whether its sound is on or not (its quiet hours too).
+   * `cannot`: its device plays no sound (not a browser screen);
+   * `noViewer`: no viewer that plays sound is showing it now.
+   */
+  testSound(screenId: string): 'ok' | 'noScreen' | 'cannot' | 'noViewer' {
+    const r = this.runners.get(screenId);
+    if (!r) return 'noScreen';
+    if (!r.device.cue) return 'cannot';
+    const locale = resolveLocale(this.config);
+    const cue = cueFor({ id: 'test', chime: 'dingdong', say: TEST_SAY }, locale, screenSound(r.screen).volume)!;
+    return r.device.cue(cue) ? 'ok' : 'noViewer';
   }
 
   /**
@@ -686,11 +744,15 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
   refreshAlerts(now = Date.now()): void {
     this.alerts.prune(now);
     const list = this.alerts.list(now);
+    const locale = resolveLocale(this.config);
     for (const r of this.runners.values()) {
       const shown = r.screen.enabled ? this.alerts.forScreen(r.screen, now, r.off) : null;
       r.setAlert(shown, now);
       // Screens with a light of their own (remote screens) show the alert there too.
       r.device.setLed?.(...ledFor(shown?.top.level ?? null));
+      // Screens that play sound: an alert with `sound` that has just taken it over.
+      const sound = this.cueBoard.top(r.screen.id, shown?.top ?? null, now);
+      if (sound && r.device.cue && !r.paused && mayPlay(r.screen, now, { off: r.off, critical: sound.level === 'critical' })) r.device.cue(alertCueFor(sound, locale, screenSound(r.screen).volume));
     }
     const sig = JSON.stringify(list);
     if (sig === this.alertsSig) return;

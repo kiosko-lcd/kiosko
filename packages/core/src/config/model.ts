@@ -70,7 +70,7 @@ export type DeviceConfig =
    * window (`HH:MM` local time, start after end across midnight) when the backlight goes to its
    * own `brightness` (0 = off), for as long as it lasts (firmware 0.1.4 on; see remote/backlight.ts).
    */
-  | { driver: 'remote'; uid: string; id?: string; key?: string; host?: string; port?: number; brightness?: number; night?: { start: string; end: string; brightness: number } }
+  | { driver: 'remote'; uid: string; id?: string; key?: string; pq?: boolean; host?: string; port?: number; brightness?: number; night?: { start: string; end: string; brightness: number } }
   /**
    * A browser (an old tablet, a phone) showing the screen full-screen over the LAN
    * (docs/browser-screens.md): it connects to the network-screens server with the
@@ -302,6 +302,8 @@ export interface Screen {
   alerts?: ScreenAlerts;
   /** What a tap on this screen does, if it has touch (see `ScreenTouch`). Missing: the defaults. */
   touch?: ScreenTouch;
+  /** Sound on this screen, if it can play it (see `ScreenSound`). Missing: off. */
+  sound?: ScreenSound;
   /**
    * Paint this screen in a thread of its own (`always`) or on the main
    * thread (`never`), whatever the config's `threads` says. Missing: as it
@@ -382,6 +384,18 @@ export interface ScreenTouch {
   feedback?: boolean;
 }
 
+/**
+ * Sound on a screen that can play it (a browser screen: a TV, a tablet; see
+ * the SDK's sound.ts): the chimes and sentences that alerts with `sound` and
+ * widgets' `cues` ask for. Never in the screen's quiet hours (`alerts.quiet`),
+ * except a critical alert. USB panels and Wi-Fi screens have no speaker.
+ */
+export interface ScreenSound {
+  on: boolean;
+  /** 0-100. */
+  volume: number;
+}
+
 export type TouchMode = 'off' | 'navigate' | 'all';
 export const TOUCH_MODES: readonly TouchMode[] = ['off', 'navigate', 'all'];
 
@@ -427,6 +441,13 @@ export interface NetworkScreens {
   port: number;
   /** HTTPS: the page and the WebSocket over TLS (see `NetworkScreensTls`). Absent = plain http. */
   tls?: NetworkScreensTls;
+  /**
+   * It also takes pushes (`POST /api/push/<name>`, each name's token) and
+   * serves the calling page (`/call/`), from other computers on the network:
+   * a reception desk, a queue system. Nothing else of the editor's API.
+   * Absent: off.
+   */
+  pushes?: boolean;
 }
 
 /** How the network-screens server encrypts its connections. */

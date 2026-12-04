@@ -58,7 +58,7 @@ test('frames of every shape, theme and language paint, and differ as the animati
         const g = c.getContext('2d');
         const frames = [0, 600, 1200, 1800, BOOT_MS - 200].map((ms) => {
           paintBoot(g, w, h, ms, { theme, locale, url: 'http://127.0.0.1:7420' });
-          return createHash('sha1').update(g.getImageData(0, 0, w, h).data).digest('hex');
+          return createHash('sha256').update(g.getImageData(0, 0, w, h).data).digest('hex');
         });
         assert.equal(new Set(frames).size, frames.length, `${w}×${h}: the animation moves`);
         paintCard(g, w, h, { theme, locale, url: 'http://127.0.0.1:7420' });

@@ -26,6 +26,8 @@ typedef struct {
     uint8_t bright;          // backlight, 0..100 (perceived); Kiosko or the setup page set it
     bool paired;
     uint8_t key[32];         // the pairing key (NVS; see the docs about NVS encryption)
+    bool pq;                 // the key came from a protocol 2 pairing, or had a protocol 2 session:
+                             // protocol 1 (no ML-KEM) is refused for it from then on
 } settings_t;
 extern settings_t app_settings;
 extern char app_uid[13];      // from the factory MAC: stable, 12 hex digits

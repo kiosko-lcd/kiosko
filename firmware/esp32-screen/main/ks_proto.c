@@ -1,6 +1,8 @@
-// Kiosko remote screen protocol v1: crypto and framing (see ks_proto.h).
+// Kiosko remote screen protocol (1 and 2): crypto and framing (see ks_proto.h).
 #include "ks_proto.h"
+#include <stdlib.h>
 #include <string.h>
+#include "kem.h"   // components/mlkem768: PQClean's ML-KEM-768
 #include "mbedtls/bignum.h"
 #include "mbedtls/chachapoly.h"
 #include "mbedtls/ecp.h"
@@ -68,6 +70,77 @@ void ks_auth_mac(const uint8_t key[KS_KEY_LEN], const char *label, const uint8_t
     mbedtls_md_free(&c);
 }
 
+static void sha256_of(const uint8_t *p, size_t n, uint8_t out[32]) { mbedtls_sha256(p, n, out, 0); }
+
+void ks_auth_mac2(const uint8_t key[KS_KEY_LEN], const char *label, const uint8_t nk[KS_NONCE_LEN],
+                  const uint8_t nd[KS_NONCE_LEN], const char *uid, const uint8_t ek[KS_KEM_EK_LEN],
+                  const uint8_t *ct, uint8_t out[32])
+{
+    uint8_t h[32];
+    mbedtls_md_context_t c;
+    mbedtls_md_init(&c);
+    mbedtls_md_setup(&c, sha256(), 1);
+    mbedtls_md_hmac_starts(&c, key, KS_KEY_LEN);
+    mbedtls_md_hmac_update(&c, (const uint8_t *)label, strlen(label));
+    mbedtls_md_hmac_update(&c, nk, KS_NONCE_LEN);
+    mbedtls_md_hmac_update(&c, nd, KS_NONCE_LEN);
+    mbedtls_md_hmac_update(&c, (const uint8_t *)uid, strlen(uid));
+    sha256_of(ek, KS_KEM_EK_LEN, h);
+    mbedtls_md_hmac_update(&c, h, 32);
+    if (ct) {
+        sha256_of(ct, KS_KEM_CT_LEN, h);
+        mbedtls_md_hmac_update(&c, h, 32);
+    }
+    mbedtls_md_hmac_finish(&c, out);
+    mbedtls_md_free(&c);
+}
+
+int ks_session_init2(ks_session_t *s, const uint8_t key[KS_KEY_LEN], const uint8_t ss[KS_KEM_SS_LEN],
+                     const uint8_t nk[KS_NONCE_LEN], const uint8_t nd[KS_NONCE_LEN],
+                     const uint8_t ek[KS_KEM_EK_LEN], const uint8_t ct[KS_KEM_CT_LEN], bool device)
+{
+    uint8_t ikm[KS_KEY_LEN + KS_KEM_SS_LEN], salt[2 * KS_NONCE_LEN + 64], okm[64];
+    memcpy(ikm, key, KS_KEY_LEN);
+    memcpy(ikm + KS_KEY_LEN, ss, KS_KEM_SS_LEN);
+    memcpy(salt, nk, KS_NONCE_LEN);
+    memcpy(salt + KS_NONCE_LEN, nd, KS_NONCE_LEN);
+    sha256_of(ek, KS_KEM_EK_LEN, salt + 2 * KS_NONCE_LEN);
+    sha256_of(ct, KS_KEM_CT_LEN, salt + 2 * KS_NONCE_LEN + 32);
+    static const char info[] = "KSv2 session";
+    int r = mbedtls_hkdf(sha256(), salt, sizeof(salt), ikm, sizeof(ikm), (const uint8_t *)info, sizeof(info) - 1, okm, sizeof(okm));
+    mbedtls_platform_zeroize(ikm, sizeof(ikm));
+    if (r) return r;
+    memcpy(device ? s->rx.key : s->tx.key, okm, 32);       // Kiosko -> screen
+    memcpy(device ? s->tx.key : s->rx.key, okm + 32, 32);  // screen -> Kiosko
+    s->rx.seq = s->tx.seq = 0;
+    mbedtls_platform_zeroize(okm, sizeof(okm));
+    return 0;
+}
+
+// ---- ML-KEM-768 -------------------------------------------------------------------
+
+// PQClean's non-deterministic entry points want this; only the _derand ones are called.
+int PQCLEAN_randombytes(uint8_t *out, size_t n)
+{
+    ks_random(out, n);
+    return 0;
+}
+
+int ks_kem_encaps(const uint8_t ek[KS_KEM_EK_LEN], const uint8_t *m, uint8_t ct[KS_KEM_CT_LEN], uint8_t ss[KS_KEM_SS_LEN])
+{
+    // FIPS 203 7.2: the key's 768 coefficients (12 bits each, before its 32-byte seed) are all < q.
+    for (size_t i = 0; i < 3 * 384; i += 3) {
+        uint16_t a = ek[i] | (uint16_t)(ek[i + 1] & 0x0f) << 8, b = ek[i + 1] >> 4 | (uint16_t)ek[i + 2] << 4;
+        if (a >= KYBER_Q || b >= KYBER_Q) return -1;
+    }
+    uint8_t coins[32];
+    if (m) memcpy(coins, m, 32);
+    else ks_random(coins, 32);
+    PQCLEAN_MLKEM768_CLEAN_crypto_kem_enc_derand(ct, ss, ek, coins);
+    mbedtls_platform_zeroize(coins, sizeof(coins));
+    return 0;
+}
+
 int ks_session_init(ks_session_t *s, const uint8_t key[KS_KEY_LEN], const uint8_t nk[KS_NONCE_LEN],
                     const uint8_t nd[KS_NONCE_LEN], bool device)
 {
@@ -124,13 +197,14 @@ int ks_open(ks_dir_t *d, const uint8_t hdr[4], uint8_t *buf, size_t len)
 
 void ks_spake_w(const char *uid, const char *code, uint8_t w[32])
 {
-    // w = SHA256("KSv1 pake w" || uid || ":" || code) mod n. The code is good for one attempt
-    // only, so a slow hash (the RFC's MHF) would add nothing: there is no offline guessing.
+    // w = SHA256("KSv2 pake w" || uid || ":" || code) mod n. The code is good for one attempt
+    // only, so a slow hash (the RFC's MHF) would add nothing: there is no offline guessing
+    // (and with ML-KEM's secret in the confirmations, not even for a future quantum computer).
     mbedtls_sha256_context c;
     uint8_t h[32];
     mbedtls_sha256_init(&c);
     mbedtls_sha256_starts(&c, 0);
-    mbedtls_sha256_update(&c, (const uint8_t *)"KSv1 pake w", 11);
+    mbedtls_sha256_update(&c, (const uint8_t *)"KSv2 pake w", 11);
     mbedtls_sha256_update(&c, (const uint8_t *)uid, strlen(uid));
     mbedtls_sha256_update(&c, (const uint8_t *)":", 1);
     mbedtls_sha256_update(&c, (const uint8_t *)code, strlen(code));
@@ -172,6 +246,7 @@ static void hmac(const uint8_t *k, size_t kl, const uint8_t *m, size_t ml, uint8
 #define CK(x) do { if ((r = (x)) != 0) goto out; } while (0)
 
 int ks_spake_respond(const uint8_t w[32], const uint8_t *y_in, const uint8_t X[KS_POINT_LEN], const char *uid,
+                     const uint8_t ek[KS_KEM_EK_LEN], const uint8_t ct[KS_KEM_CT_LEN], const uint8_t ss[KS_KEM_SS_LEN],
                      uint8_t Y[KS_POINT_LEN], uint8_t cB[32], uint8_t cA[32], uint8_t key[KS_KEY_LEN])
 {
     int r;
@@ -179,8 +254,12 @@ int ks_spake_respond(const uint8_t w[32], const uint8_t *y_in, const uint8_t X[K
     mbedtls_ecp_group g;
     mbedtls_ecp_point M, N, pX, pY, T, K, yG, wN;
     mbedtls_mpi mw, my, one, negw;
-    uint8_t Kb[KS_POINT_LEN], tmp[KS_POINT_LEN], h[32], kc[64], tt[8 * 6 + 6 + 64 + 3 * KS_POINT_LEN + 32];
+    uint8_t Kb[KS_POINT_LEN], tmp[KS_POINT_LEN], ikm[32 + KS_KEM_SS_LEN], kc[64];
+    // TT holds ML-KEM's key and ciphertext too (~2.5 KB): on the heap, not the connection's stack.
+    const size_t tt_max = 8 * 8 + 6 + 64 + 3 * KS_POINT_LEN + 32 + KS_KEM_EK_LEN + KS_KEM_CT_LEN;
     if (strlen(uid) > 64) return -1;
+    uint8_t *tt = malloc(tt_max);
+    if (!tt) return -1;
     mbedtls_ecp_group_init(&g);
     mbedtls_ecp_point_init(&M); mbedtls_ecp_point_init(&N); mbedtls_ecp_point_init(&pX); mbedtls_ecp_point_init(&pY);
     mbedtls_ecp_point_init(&T); mbedtls_ecp_point_init(&K); mbedtls_ecp_point_init(&yG); mbedtls_ecp_point_init(&wN);
@@ -216,7 +295,7 @@ int ks_spake_respond(const uint8_t w[32], const uint8_t *y_in, const uint8_t X[K
     if (mbedtls_ecp_is_zero(&K)) { r = -1; goto out; }
     CK(mbedtls_ecp_point_write_binary(&g, &K, MBEDTLS_ECP_PF_UNCOMPRESSED, &olen, Kb, KS_POINT_LEN));
 
-    // TT = idA, idB, X, Y, K, w; h = SHA256(TT).
+    // TT = idA, idB, X, Y, K, w, ek, ct; IKM = SHA256(TT) || ML-KEM secret.
     size_t n = 0;
     n = tt_put(tt, n, (const uint8_t *)KS_ID_A, strlen(KS_ID_A));
     n = tt_put(tt, n, (const uint8_t *)uid, strlen(uid));
@@ -224,18 +303,22 @@ int ks_spake_respond(const uint8_t w[32], const uint8_t *y_in, const uint8_t X[K
     n = tt_put(tt, n, Y, KS_POINT_LEN);
     n = tt_put(tt, n, Kb, KS_POINT_LEN);
     n = tt_put(tt, n, w, 32);
-    CK(mbedtls_sha256(tt, n, h, 0));
-    static const char ci[] = "KSv1 confirm", ki[] = "KSv1 pair key";
-    CK(mbedtls_hkdf(sha256(), NULL, 0, h, 32, (const uint8_t *)ci, sizeof(ci) - 1, kc, 64));
-    CK(mbedtls_hkdf(sha256(), NULL, 0, h, 32, (const uint8_t *)ki, sizeof(ki) - 1, key, KS_KEY_LEN));
+    n = tt_put(tt, n, ek, KS_KEM_EK_LEN);
+    n = tt_put(tt, n, ct, KS_KEM_CT_LEN);
+    CK(mbedtls_sha256(tt, n, ikm, 0));
+    memcpy(ikm + 32, ss, KS_KEM_SS_LEN);
+    static const char ci[] = "KSv2 confirm", ki[] = "KSv2 pair key";
+    CK(mbedtls_hkdf(sha256(), NULL, 0, ikm, sizeof(ikm), (const uint8_t *)ci, sizeof(ci) - 1, kc, 64));
+    CK(mbedtls_hkdf(sha256(), NULL, 0, ikm, sizeof(ikm), (const uint8_t *)ki, sizeof(ki) - 1, key, KS_KEY_LEN));
     hmac(kc, 32, tt, n, cA);
     hmac(kc + 32, 32, tt, n, cB);
     r = 0;
 out:
     mbedtls_platform_zeroize(kc, sizeof(kc));
-    mbedtls_platform_zeroize(h, sizeof(h));
+    mbedtls_platform_zeroize(ikm, sizeof(ikm));
     mbedtls_platform_zeroize(Kb, sizeof(Kb));
-    mbedtls_platform_zeroize(tt, sizeof(tt));
+    mbedtls_platform_zeroize(tt, tt_max);
+    free(tt);
     mbedtls_ecp_group_free(&g);
     mbedtls_ecp_point_free(&M); mbedtls_ecp_point_free(&N); mbedtls_ecp_point_free(&pX); mbedtls_ecp_point_free(&pY);
     mbedtls_ecp_point_free(&T); mbedtls_ecp_point_free(&K); mbedtls_ecp_point_free(&yG); mbedtls_ecp_point_free(&wN);

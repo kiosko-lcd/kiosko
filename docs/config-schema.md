@@ -56,6 +56,8 @@ Settings every widget or source shares, whatever its plugin:
 | top level | `bootAnimation` | `false` turns off the short animation of the Kiosko mark on every panel at start (on by default) |
 | a screen | `thread` | `"always"` or `"never"`: this screen in a thread of its own or on the main thread, whatever `threads` says |
 | a screen | `touch` | what a tap does on a screen with touch (a browser): `mode` (`"navigate"` default, `"off"`, `"all"`), `holdMs` (60000: how long a page or widget a tap chose stays), `wakeMs` (30000), `settleMs` (700: a tap right after what it lands on changed by itself brings back what was there; 0 off), `alerts` (`"dismiss"` or `"none"`), `feedback` (`true`: the screen marks the point). See [Browser screens](browser-screens.md#touch) |
+| a screen | `sound` | a browser screen's sound: `on` (`false` default) and `volume` (0-100, default 70). Chimes and sentences read aloud for alerts with `sound` and widgets that ask (a waiting room's calls); silent in the screen's quiet hours, except critical alerts. See [Browser screens](browser-screens.md#sound) |
+| `networkScreens` | `pushes` | `true` also takes pushes (`POST /api/push/<name>`, each name's token) and serves the reception page (`/call/`) on the network-screens server, from other computers; nothing else of the API. Default `false`; use it with `tls`. See [Pushes from another computer](rest-webhook.md#from-another-computer) |
 | `workday` | `days`, `start`, `end` | working days (0 = Sunday) and hours, for `"when": "work"`/`"off"` and for plugins |
 | `workday` | `hours` | hours due on a working day (timesheets), default 8 |
 | `workday` | `holidays` | days off, `"YYYY-MM-DD"` |

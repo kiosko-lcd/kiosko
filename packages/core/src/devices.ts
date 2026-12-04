@@ -15,7 +15,7 @@ import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LyPanel, MAX_FRAME_BYTES, PRODUCT_IDS, VENDOR_ID, DeviceLister, findPanels, loadUsb, modelFor, type SeenDevice } from '@loksly/usb-ly';
 import { connectPanel, detectPanel, pinFrame, sendFrame, serverAlive, type TrccOptions } from '@loksly/trcc-client';
-import type { BaseContext, DeviceDefinition, DeviceInput, InputKind, Permissions } from '@kiosko/sdk';
+import type { BaseContext, Chime, DeviceDefinition, DeviceInput, InputKind, Permissions } from '@kiosko/sdk';
 import type { DeviceConfig } from './config/model.ts';
 import { DefinedDevice } from './device-plugins.ts';
 import { expandPath } from './paths.ts';
@@ -99,6 +99,12 @@ export interface Device {
   pausedChanged?(paused: boolean): void;
   /** Panels that turn the picture themselves (remote screens): the screen's rotation changed. */
   setRotation?(rotate: number): void;
+  /**
+   * Screens that can play sound (browser screens whose viewer said so): a
+   * chime and a sentence to read aloud. Whether it went to a viewer that
+   * plays it (false: none connected, or an old one).
+   */
+  cue?(c: DeviceCue): boolean;
   /** Panels with a backlight Kiosko can dim (remote screens): 0-100 for now, null back to its own (remote/backlight.ts). */
   setDim?(level: number | null): void;
   /**
@@ -141,6 +147,17 @@ export interface Device {
 }
 
 /** What a touch screen's driver offers (see `Device.input`). */
+/** A sound for a screen (see `Device.cue`): already in the screen's language and at its volume. */
+export interface DeviceCue {
+  chime: Chime | null;
+  /** A sentence to read aloud; null for none. */
+  say: string | null;
+  /** The language the browser's speech should read it in (`es`, `zh-TW`). */
+  lang: string;
+  /** 0-100. */
+  volume: number;
+}
+
 export interface DeviceInputs {
   readonly kinds: readonly InputKind[];
   /** Calls `l` for each tap; returns what stops it. */

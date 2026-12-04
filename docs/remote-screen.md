@@ -24,7 +24,8 @@ kiosko doctor                           # also lists the remote screens it hears
 
 How to set one up, step by step: [remote-screens.md](remote-screens.md).
 
-This document is the protocol, version 1. The firmware
+This document is the protocol, version 2 (and what is left of version 1:
+see [Protocol versions](#protocol-versions)). The firmware
 (`firmware/esp32-screen/main/ks_proto.c`, `session.c`) and the driver
 (`packages/core/src/remote/`) implement it together. They share test vectors:
 `firmware/esp32-screen/test/vectors.h` comes from
@@ -49,7 +50,7 @@ A screen announces itself over mDNS/DNS-SD when it joins the Wi-Fi:
 | `w`, `h` | native size of the glass (172, 320) |
 | `rot` | the rotation it shows at now (0/90/180/270) |
 | `fw` | firmware version |
-| `proto` | `1` |
+| `proto` | the newest protocol it speaks: `2` (from firmware 0.1.6) |
 | `paired` | `1` if it holds a pairing key |
 
 Kiosko's browser (`remote/mdns.ts`) is plain Node over UDP, with no
@@ -64,7 +65,8 @@ without multicast.
 All traffic is one TCP connection to port 7428. Every message is a `u32`
 big-endian length `L` followed by `L` bytes. Kiosko rejects messages over 1 MiB.
 The screen rejects messages over its `max` (98 304 bytes on the C6), and over
-1 KiB before authentication.
+3 KiB before authentication (protocol 2's `AUTH` and `PAIR_X` carry an
+ML-KEM key).
 
 - **Plain** (before the session is up): `type` (1 byte), then UTF-8 JSON.
 - **Sealed** (after `AUTH_OK`): ChaCha20-Poly1305 over `type || payload`.
@@ -77,15 +79,15 @@ The screen rejects messages over its `max` (98 304 bytes on the C6), and over
 
 | type | name | dir | payload |
 |---|---|---|---|
-| 01 | HELLO | K→S | `{"proto":1,"nonce":hex32,"want":"session"\|"pair"\|"info"}` |
+| 01 | HELLO | K→S | `{"proto":1,"protos":[1,2],"nonce":hex32,"want":"session"\|"pair"\|"info"}` |
 | 02 | INFO | S→K | `{"proto","uid","id","model","w","h","rot","fw","max","nonce":hex32,"paired","pairing","patch"?,"input"?}` |
-| 03 | AUTH | K→S | `{"mac":hex32}` |
-| 04 | AUTH_OK | S→K | `{"mac":hex32}` (everything after this is sealed) |
+| 03 | AUTH | K→S | `{"mac":hex32,"ek":hex1184}` (protocol 1: no `ek`) |
+| 04 | AUTH_OK | S→K | `{"mac":hex32,"ct":hex1088}` (protocol 1: no `ct`); everything after this is sealed |
 | 05 | ERROR | S→K | `{"code","msg"}`; the screen then closes |
 | 06 | PAIR_START | K→S | `{"name":"Kiosko on <host>"}` |
 | 07 | PAIR_READY | S→K | `{"ttl":120}` (the code is on the glass) |
-| 08 | PAIR_X | K→S | `{"X":hex65}` |
-| 09 | PAIR_Y | S→K | `{"Y":hex65,"c":hex32}` (cB) |
+| 08 | PAIR_X | K→S | `{"X":hex65,"ek":hex1184}` |
+| 09 | PAIR_Y | S→K | `{"Y":hex65,"ct":hex1088,"c":hex32}` (cB) |
 | 0A | PAIR_CONFIRM | K→S | `{"c":hex32}` (cA) |
 | 0B | PAIR_OK | S→K | `{}` |
 | 10 | FRAME | K→S | `u32 BE frame number`, then a baseline JPEG |
@@ -108,6 +110,44 @@ The screen rejects messages over its `max` (98 304 bytes on the C6), and over
 ERROR codes: `proto`, `notPaired`, `badKey`, `busy` (pairing or update in
 progress), `pairingClosed`, `tooManyTries`, `badCode`.
 
+## Protocol versions
+
+Protocol 2 (firmware 0.1.6) adds **ML-KEM-768** (FIPS 203) to the pairing
+and to every session. SPAKE2 and the session handshake stand on P-256, which
+a large enough quantum computer would break: traffic recorded today could be
+opened then. With protocol 2, the keys also depend on an ML-KEM secret, so
+breaking P-256 alone opens nothing.
+
+- `HELLO` says `"proto":1` (all a screen from before 0.1.6 reads) and
+  `"protos":[1,2]`. A screen that speaks 2 answers `INFO` with `"proto":2`;
+  an older one, with `"proto":1`.
+- **Pairing is protocol 2 only** on firmware 0.1.6: an older Kiosko gets
+  `ERROR proto` and must be updated.
+- A **session** with protocol 1 is still taken on a key from before 0.1.6,
+  so a screen updated before Kiosko keeps working. Once the key has had a
+  protocol 2 session, or came from a protocol 2 pairing, the screen refuses
+  protocol 1 for it (`ERROR proto`), whatever `HELLO` says: something on the
+  network stripping `protos` can't force the old protocol.
+- Kiosko marks a screen it paired with protocol 2 (`device.pq: true` in its
+  config) and then refuses a session that falls back to protocol 1 with that
+  screen.
+- A key from a protocol 1 pairing is still SPAKE2 over P-256 alone. Each
+  protocol 2 session on it has its own ML-KEM secret, so sessions from then
+  on are safe, but a recording of that pairing could still give away the key.
+  Kiosko's log says so once per screen: **pair those screens again** (BOOT,
+  then *Pair*) to make their key quantum-safe too.
+
+**Protocol 1 is deprecated. Its support ends on 2027-02-03.** The first
+Kiosko and screen firmware released after that date drop it: a screen still
+on firmware before 0.1.6, or a Kiosko from before protocol 2, then stops
+connecting until it is updated. Until then each side warns in its log when it
+has to speak protocol 1.
+
+Kiosko makes the ML-KEM keys (a fresh one for each pairing and each
+session) and the screen only encapsulates to them. The screen's code is
+PQClean's (`firmware/esp32-screen/components/mlkem768/`); Kiosko's is
+`@noble/post-quantum`. The test vectors check one against the other.
+
 ## Pairing
 
 Pairing needs someone in front of the screen. A screen accepts a pairing
@@ -117,27 +157,37 @@ after a short press of its **BOOT** button.
 1. Kiosko sends `HELLO want=pair`, then `PAIR_START`. The screen picks a
    uniform random 6-digit code and shows it for 120 s. The LED blinks blue.
 2. The user types the code in Kiosko. Both sides run **SPAKE2 (RFC 9382)**
-   over P-256 with SHA-256. Kiosko is A (identity `kiosko`), the screen is B
-   (identity = its `uid`). M and N are the RFC's points.
-   - `w = SHA256("KSv1 pake w" || uid || ":" || code) mod n`.
+   over P-256 with SHA-256, together with **ML-KEM-768**. Kiosko is A
+   (identity `kiosko`), the screen is B (identity = its `uid`). M and N are
+   the RFC's points.
+   - `w = SHA256("KSv2 pake w" || uid || ":" || code) mod n`.
    - `X = x·G + w·M`, `Y = y·G + w·N`, `K = h·x·(Y − w·N) = h·y·(X − w·M)`.
-   - `TT = len‖"kiosko" ‖ len‖uid ‖ len‖X ‖ len‖Y ‖ len‖K ‖ len‖w`. Each
-     `len` is 8 bytes, little-endian. The points are SEC1 uncompressed and
+   - Kiosko sends `X` and a fresh ML-KEM-768 encapsulation key `ek`
+     (`PAIR_X`). The screen checks `ek` (FIPS 203's modulus check),
+     encapsulates to it and gets the ciphertext `ct` and the secret `ss`;
+     Kiosko gets `ss` from `ct`.
+   - `TT = len‖"kiosko" ‖ len‖uid ‖ len‖X ‖ len‖Y ‖ len‖K ‖ len‖w ‖ len‖ek ‖ len‖ct`.
+     Each `len` is 8 bytes, little-endian. The points are SEC1 uncompressed and
      `w` is 32 bytes big-endian.
-   - Key schedule, widened to 256 bits:
-     - `h = SHA256(TT)`
-     - `KcA‖KcB = HKDF(h, info "KSv1 confirm", 64)`
+   - Key schedule, with `IKM = SHA256(TT) ‖ ss`:
+     - `KcA‖KcB = HKDF(IKM, info "KSv2 confirm", 64)`
      - `cA = HMAC(KcA, TT)`, `cB = HMAC(KcB, TT)`
-     - **pairing key = `HKDF(h, info "KSv1 pair key", 32)`**
-3. The screen sends `Y` and `cB`. Kiosko checks `cB`, then sends `cA`. The
-   screen checks `cA`, stores the key in NVS and answers `PAIR_OK`. Kiosko
-   stores the key in the screen's config (`device.key`, marked `x-secret`).
-   The editor never shows it.
+     - **pairing key = `HKDF(IKM, info "KSv2 pair key", 32)`**
+3. The screen sends `Y`, `ct` and `cB`. Kiosko checks `cB`, then sends `cA`.
+   The screen checks `cA`, stores the key in NVS and answers `PAIR_OK`.
+   Kiosko stores the key in the screen's config (`device.key`, marked
+   `x-secret`), with `device.pq: true`. The editor never shows it.
+
+Protocol 1 was the same without `ek`, `ct` and `ss`: `w` with
+`"KSv1 pake w"`, `h = SHA256(TT)` and the labels `"KSv1 confirm"` and
+`"KSv1 pair key"`.
 
 What this protects against:
 
-- A passive listener learns nothing usable about the key or the code.
-- An active attacker gets **one guess per code**: 1 in 10⁶.
+- A passive listener learns nothing usable about the key or the code, now or
+  later with a quantum computer: the key also needs the ML-KEM secret.
+- An active attacker gets **one guess per code**: 1 in 10⁶. The confirmations
+  cover `ek` and `ct`, so changing either fails the pairing.
 - A wrong confirmation burns the code. Each failure makes the screen refuse
   pairings for longer: 5 s, 10 s, 20 s… up to 5 min.
 
@@ -147,12 +197,23 @@ The code is never sent, in clear or otherwise.
 
 1. Kiosko sends `HELLO want=session` with a fresh 32-byte nonce `nk`. The
    screen answers `INFO` with its own fresh nonce `nd`.
-2. Kiosko sends `AUTH` with `HMAC(key, "KSv1 auth kiosko" ‖ nk ‖ nd ‖ uid)`.
-   The screen checks it and answers `AUTH_OK` with
-   `HMAC(key, "KSv1 auth screen" ‖ nk ‖ nd ‖ uid)`, which Kiosko checks.
-   Each side has proved the key, with nonces never used before.
-3. Session keys: `HKDF(key, salt = nk‖nd, info "KSv1 session", 64)`. The
-   first 32 bytes seal Kiosko→screen, the last 32 screen→Kiosko.
+2. Kiosko makes a fresh ML-KEM-768 key for this session and sends `AUTH`
+   with its `ek` and
+   `HMAC(key, "KSv2 auth kiosko" ‖ nk ‖ nd ‖ uid ‖ SHA256(ek))`.
+   The screen checks it, encapsulates to `ek` (`ct`, `ss`) and answers
+   `AUTH_OK` with `ct` and
+   `HMAC(key, "KSv2 auth screen" ‖ nk ‖ nd ‖ uid ‖ SHA256(ek) ‖ SHA256(ct))`,
+   which Kiosko checks. Each side has proved the key, with nonces never used
+   before, and that the ML-KEM messages are the ones it sent.
+3. Session keys: `HKDF(ikm = key ‖ ss, salt = nk‖nd‖SHA256(ek)‖SHA256(ct),
+   info "KSv2 session", 64)`. The first 32 bytes seal Kiosko→screen, the last
+   32 screen→Kiosko. Neither side keeps the ML-KEM key or secret after the
+   handshake, so a session recorded today stays closed even to someone who
+   later gets the pairing key.
+
+Protocol 1: `AUTH` and `AUTH_OK` carry only the MAC, over
+`"KSv1 auth kiosko"`/`"KSv1 auth screen" ‖ nk ‖ nd ‖ uid`, and the keys are
+`HKDF(key, salt = nk‖nd, info "KSv1 session", 64)`.
 
 There is one session at a time. A new authenticated one (Kiosko back on a
 half-open link) replaces the old one. Nothing that changes state is reachable

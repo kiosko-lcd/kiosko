@@ -176,12 +176,31 @@ El último contenido de cada nombre, y un breve histórico para la curva (hasta
 configuración, así que un reinicio no deja en blanco una tesela que cambia
 una vez al día.
 
-### Solo en este ordenador
+### Desde otro ordenador
 
 El editor y la API de Kiosko escuchan en `127.0.0.1:7420`, solo en este
 ordenador, y los pushes entran por el mismo sitio. Para enviar desde otro
 lado:
 
+- **Push desde la red**: en **Pantallas → Pantallas por la red
+  (navegadores)**, activa **Push desde la red**. El servidor de pantallas
+  por la red (puerto 7429, [browser-screens.md](browser-screens.md)) acepta
+  entonces también `POST` (o `PUT`) `/api/push/<nombre>` desde otros
+  ordenadores, con los mismos tokens, límites y tamaño, y nada más de la
+  API: leer (`GET`) u olvidar (`DELETE`) un push, y todo lo demás, sigue en
+  este ordenador. Activa antes su
+  [HTTPS](browser-screens.md#https-páginas-cifradas): el token va en cada
+  push, y por http sin cifrar cualquiera en la red podría leerlo. La tarjeta
+  muestra la dirección y un `curl`:
+
+  ```sh
+  curl -X POST --cacert kiosko-ca.crt -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
+    -d '{"id": "A-042", "to": "Consulta 3"}' https://192.168.1.10:7429/api/push/waiting-room
+  ```
+
+  (`--cacert` con el certificado propio de Kiosko: descarga su autoridad en
+  la misma tarjeta.) Una dirección que manda diez tokens equivocados en un
+  minuto recibe `429` el resto del minuto.
 - **Ejecuta el script aquí**, donde corre Kiosko (cron, un temporizador de
   systemd, un hook de git, un runner de CI propio).
 - **O trae el puerto por un túnel**, desde la otra máquina:
@@ -189,8 +208,34 @@ lado:
   `http://127.0.0.1:7420/…`.
 - O un pequeño script aquí que vaya a buscar lo que necesita y lo envíe.
 
-No abras el puerto a tu red (`server.host: 0.0.0.0`) para esto: también
-quedaría abierto todo el editor.
+No abras el puerto del editor a tu red (`server.host: 0.0.0.0`) para esto:
+también quedaría abierto todo el editor.
+
+### Página de recepción
+
+`/call/` es una página pequeña para llamar al siguiente turno de una sala de
+espera (el [plugin de sala de espera](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room))
+sin escribir un script: en este ordenador en `http://127.0.0.1:7420/call/`
+y, con **Push desde la red** activado, desde cualquier ordenador en
+`https://<kiosko>:7429/call/`. **Ajustes → Push** y la tarjeta de las
+pantallas por la red enlazan a ella.
+
+- **Configuración**, una vez: el nombre del push (`waiting-room` por
+  defecto), su token, la cola si el panel muestra varias, la letra del
+  turno y el destino («Consulta 3»).
+- **Llamar al siguiente** manda `{"id": "A-042", "to": "Consulta 3",
+  "action": "call"}` y cuenta uno más (el siguiente turno se puede
+  sobrescribir); **Volver a llamar** manda `recall`; **Anular la llamada**,
+  `cancel`.
+- El token se queda en ese navegador: para la sesión, o en ese ordenador si
+  marcas **Recordar el token**. La página no tiene campo para nombres: solo
+  turnos y destinos, que toda la sala ve y oye.
+- En el idioma del navegador (español, inglés, alemán, chino), usable con
+  el teclado y con un lector de pantalla.
+
+Con el [sonido](browser-screens.md#sonido) de la pantalla activado, cada
+llamada suena y se lee en voz alta en las pantallas de navegador que
+muestran el panel.
 
 ### Por qué los pushes no necesitan `X-Kiosko: 1`
 

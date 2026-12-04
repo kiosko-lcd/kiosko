@@ -7,7 +7,7 @@
  * header.
  */
 import { createHash } from 'node:crypto';
-import { LABEL_AUTH_D, LABEL_AUTH_K, SpakeA, authMac, seal, sessionKeys, spakeRespond, spakeW } from './crypto.ts';
+import { LABEL2_AUTH_D, LABEL2_AUTH_K, LABEL_AUTH_D, LABEL_AUTH_K, PROTO_V1, SessionKem, SpakeA, authMac, authMac2, kemAnswer, seal, sessionKeys, sessionKeys2, spakeRespond, spakeW } from './crypto.ts';
 import { scalarBytes } from './p256.ts';
 import { encodePatch, readPatch, type Patch } from './patch.ts';
 
@@ -18,8 +18,8 @@ export function vectors(): Record<string, string> {
   const code = '073519';
   const x = BigInt('0x' + fixed('kiosko vector x').toString('hex')) % 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
   const y = BigInt('0x' + fixed('kiosko vector y').toString('hex')) % 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
-  const a = new SpakeA(uid, code, x);
-  const b = spakeRespond(uid, code, a.X, y);
+  const a = new SpakeA(uid, code, { proto: PROTO_V1, x });
+  const b = spakeRespond(uid, code, a.X, { y });
   const ka = a.finish(b.Y);
   if (!ka.key.equals(b.key)) throw new Error('SPAKE2 halves disagree');
   const key = b.key;
@@ -31,7 +31,7 @@ export function vectors(): Record<string, string> {
   return {
     UID: uid,
     CODE: code,
-    W: scalarBytes(spakeW(uid, code)).toString('hex'),
+    W: scalarBytes(spakeW(uid, code, PROTO_V1)).toString('hex'),
     Y_SCALAR: scalarBytes(y).toString('hex'),
     X: a.X.toString('hex'),
     Y: b.Y.toString('hex'),
@@ -45,7 +45,53 @@ export function vectors(): Record<string, string> {
     K2D_0: m0.toString('hex'),
     K2D_1: m1.toString('hex'),
     D2K_0: r0.toString('hex'),
+    ...v2Vectors(uid, code, x, y),
     ...patchVectors(),
+  };
+}
+
+/**
+ * Protocol 2 (V2_*): the same SPAKE2 with ML-KEM-768 in the pairing (Kiosko's
+ * `ek` with X, the screen's ciphertext with Y) and in the session (Kiosko's
+ * `ek` with AUTH, the screen's ciphertext with AUTH_OK). The ML-KEM inputs
+ * are fixed too (FIPS 203's KeyGen seed d || z and Encaps message m), so the
+ * firmware's ML-KEM must give these bytes exactly.
+ */
+function v2Vectors(uid: string, code: string, x: bigint, y: bigint): Record<string, string> {
+  const seed = Buffer.concat([fixed('kiosko vector kem d'), fixed('kiosko vector kem z')]);
+  const m = fixed('kiosko vector kem m');
+  const a = new SpakeA(uid, code, { x, kemSeed: seed });
+  const b = spakeRespond(uid, code, a.X, { ek: a.ek!, y, m });
+  const ka = a.finish(b.Y, b.ct!);
+  if (!ka.key.equals(b.key) || !ka.cA.equals(b.cA) || !ka.cB.equals(b.cB)) throw new Error('protocol 2 halves disagree');
+  const key = b.key;
+  const nk = fixed('kiosko vector v2 nk'), nd = fixed('kiosko vector v2 nd');
+  const kem = new SessionKem(Buffer.concat([fixed('kiosko vector session d'), fixed('kiosko vector session z')]));
+  const sm = fixed('kiosko vector session m');
+  const ans = kemAnswer(kem.ek, sm);
+  if (!kem.secret(ans.ct).equals(ans.ss)) throw new Error('the session ML-KEM halves disagree');
+  const s = sessionKeys2(key, ans.ss, nk, nd, kem.ek, ans.ct, 'kiosko');
+  const m0 = seal(s.tx, 0x15, Buffer.from('{}'));
+  const r0 = seal(s.rx, 0x13, Buffer.from('{"id":"desk"}'));
+  return {
+    V2_W: scalarBytes(spakeW(uid, code)).toString('hex'),
+    V2_X: a.X.toString('hex'),
+    V2_EK: a.ek!.toString('hex'),
+    V2_KEM_M: m.toString('hex'),
+    V2_Y: b.Y.toString('hex'),
+    V2_CT: b.ct!.toString('hex'),
+    V2_CA: b.cA.toString('hex'),
+    V2_CB: b.cB.toString('hex'),
+    V2_PAIR_KEY: key.toString('hex'),
+    V2_NK: nk.toString('hex'),
+    V2_ND: nd.toString('hex'),
+    V2_SESSION_EK: kem.ek.toString('hex'),
+    V2_SESSION_M: sm.toString('hex'),
+    V2_SESSION_CT: ans.ct.toString('hex'),
+    V2_AUTH_K: authMac2(key, LABEL2_AUTH_K, nk, nd, uid, kem.ek).toString('hex'),
+    V2_AUTH_D: authMac2(key, LABEL2_AUTH_D, nk, nd, uid, kem.ek, ans.ct).toString('hex'),
+    V2_K2D_0: m0.toString('hex'),
+    V2_D2K_0: r0.toString('hex'),
   };
 }
 

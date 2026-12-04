@@ -21,6 +21,8 @@ What you get:
   only.
 - **HTTPS when nothing may travel unencrypted**: with a certificate Kiosko
   makes, or your organization's. See [HTTPS](#https-encrypted-pages).
+- **Sound**, when you turn it on: a chime and a short sentence read aloud,
+  for a waiting room's calls or an alert. See [Sound](#sound).
 
 ## Turn on network screens
 
@@ -116,6 +118,43 @@ with the mouse and says what the tap did: handy to try it without a tablet.
 
 Only a paired browser can tap: taps travel encrypted, in the same session
 as the picture.
+
+## Sound
+
+A browser screen can play sound: a short chime and, when asked, a sentence
+read aloud by the browser's own voice, in Kiosko's language. It is what a
+waiting room needs: a call chimes, and the TV says "Ticket A 42, room 3".
+
+- **Turn it on per screen**: its card → **Sound: chimes and spoken calls**,
+  and its **Volume**. **Test the sound** plays a chime and "Sound test" on
+  it now, whether the switch is on or not.
+- **What plays**: an alert with `sound` when it takes the screen over
+  (`chime`, or `speak` to read its title too); and a widget that asks for
+  one: the [waiting room](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room)'s
+  calls (for plugins: [plugins.md](plugins.md#sound)). Each plays once per
+  screen, and nothing more than a minute old: a restart, or a screen that
+  comes back, doesn't repeat old calls.
+- **Quiet hours**: the screen's quiet hours (**Full-screen alerts**) silence
+  it too, except a critical alert. A screen switched off is silent.
+- **The first touch**: a browser plays nothing until someone has touched
+  the page (its autoplay rule). A screen with a sound waiting shows **Tap to
+  turn the sound on**; one tap and it plays (the last one, if it came less
+  than half a minute ago). Touch it once when you set the screen up, and
+  after a reload. The page's menu (hold) has **Turn the sound on** too, which
+  plays a chime to check. A kiosk browser set to allow autoplay (Chrome with
+  `--autoplay-policy=no-user-gesture-required`, Fully Kiosk's *Autoplay
+  videos*) needs no touch.
+- **The voice** is the device's: its text-to-speech voice for that language
+  (Android: Settings → System → Languages → Text-to-speech output). Without
+  one, the browser uses another or says nothing; the chime plays anyway.
+- **The chimes** are made by the page (no sound files): `ding`, `dingdong`
+  (calls, by default) and `soft`. Alerts: `soft` for info, `dingdong` for a
+  warning, `ding` for a critical one.
+- **Never names**: what is read aloud is tickets and destinations; the
+  waiting room never says a name, and a plugin must not either.
+- USB panels and Wi-Fi screens (ESP32) have no speaker: they ignore it. A
+  page opened before Kiosko 0.2.26 plays nothing: reload it (the screen's
+  card says so).
 
 ## Size and orientation
 
@@ -299,6 +338,12 @@ also warns two weeks before the certificate expires.
 - **A browser that refuses the certificate** (it breaks off the connection)
   shows up in the editor, with its address and when: a device still to set
   up.
+- **The key exchange is post-quantum** with a browser that offers it (recent
+  Chrome, Edge, Firefox and Safari do): X25519MLKEM768, so what is recorded
+  today can't be read later by breaking X25519. It needs a Node whose OpenSSL
+  is 3.5 or later (`node -p process.versions.openssl`); an older browser gets
+  X25519 as before. What a screen shows is sealed by its own protocol anyway
+  (protocol 2, with ML-KEM too); HTTPS covers the page itself.
 
 ### The rest of Kiosko on the network
 
@@ -311,7 +356,9 @@ For a network where nothing may travel unencrypted:
 - **Wi-Fi screens** (ESP32) encrypt every message after pairing
   (ChaCha20-Poly1305, see [remote-screens.md](remote-screens.md)).
 - **Pushes** from scripts go to the editor's port: on this computer, or
-  through an SSH tunnel ([rest-webhook.md](rest-webhook.md)).
+  through an SSH tunnel. With **Pushes from the network** on, other
+  computers push to this server instead, over its HTTPS
+  ([rest-webhook.md](rest-webhook.md#from-another-computer)).
 - **Home Assistant** over MQTT: give an `mqtts://` broker
   ([homeassistant.md](homeassistant.md)).
 - **Plugins** fetch their data from the addresses they are given (most are
@@ -505,7 +552,13 @@ What the network-screens server exposes, to anyone on your network:
 - a WebSocket where a browser either proves it has a pairing key or waits to
   be paired, showing a code;
 - with [Kiosko's own certificate](#kioskos-own-certificate), its authority's
-  certificate (`/ca.crt`), which holds no secret.
+  certificate (`/ca.crt`), which holds no secret;
+- only with **Pushes from the network** on (off by default): `POST` (or
+  `PUT`) `/api/push/<name>`, each with its push name's token and the same
+  limits as on the editor's port, and the reception page (`/call/`), which
+  holds no secret either ([rest-webhook.md](rest-webhook.md#from-another-computer)).
+  Reading or forgetting a push stays on the editor's port; an address that
+  sends ten wrong tokens in a minute waits for the rest of it.
 
 Everything else answers 404. It is a separate server, not the editor's with
 fewer permissions: it has no route to the editor, its API, the config, the
@@ -513,13 +566,18 @@ logs or the plugins, and the editor keeps listening on 127.0.0.1 only.
 
 How browsers are trusted:
 
-- **Pairing** is SPAKE2 (the same as the ESP32 screens'), on the code the
-  browser shows: someone must read it off the screen and type it in the
+- **Pairing** is SPAKE2 together with ML-KEM-768 (the same as the ESP32
+  screens', protocol 2), on the code the browser shows: someone must read it off the screen and type it in the
   editor. A wrong code gives nothing away, makes the browser draw a new one,
   and makes the next attempt wait (5 s, doubling up to a minute).
 - **Sessions**: on every connection both sides prove they have the key
-  over fresh nonces, then every message is sealed with ChaCha20-Poly1305
-  under keys made for that connection. A browser without a valid key gets
+  over fresh nonces and agree on a fresh ML-KEM-768 secret, then every
+  message is sealed with ChaCha20-Poly1305 under keys made from both for
+  that connection: what is recorded today can't be opened later by breaking
+  elliptic curves with a quantum computer. A browser paired before Kiosko
+  spoke protocol 2 keeps its key (its sessions get the ML-KEM secret too);
+  pair it again to make the key itself quantum-safe. A page from before
+  reloads itself to the new viewer. A browser without a valid key gets
   no frame; a message that doesn't open ends the session.
 - **Limits**: 32 connections at once, 4 WebSockets per address, 8 browsers
   waiting, 4 KB per message from a browser; a page from another site can't
@@ -566,6 +624,11 @@ What it does not protect against:
   ([Kiosko's own certificate](#kioskos-own-certificate)), or check that your
   certificate covers the address you open (the card lists the ones it
   doesn't, and the browsers that refused it).
+- **No sound**: is the screen's **Sound** on, and outside its quiet hours?
+  Touch the screen once (**Tap to turn the sound on**). **Test the sound**
+  on its card: "no page that plays sound" means an old page, reload it.
+  Still silent: the device's media volume, and a text-to-speech voice for
+  the language.
 
 The messages are in
 [packages/core/src/browser/protocol.ts](../packages/core/src/browser/protocol.ts):
@@ -574,4 +637,6 @@ WebSocket, with the browser connecting and speaking first. The viewer takes
 frames in parts, each shown at its moment on a clock shared with Kiosko
 ([Frames in parts](remote-screen.md#frames-in-parts)): a tablet gets only
 what changes (a ticking clock is a few KB, not a whole picture), and a
-reload shows the picture again at once.
+reload shows the picture again at once. A viewer that plays sound says
+`sound: 1` in its INFO, and gets CUE `{chime, say, lang, vol}`, sealed like
+the rest; older viewers never get it.

@@ -23,6 +23,9 @@ Was du bekommst:
 - **HTTPS, wo nichts unverschlüsselt übertragen werden darf**: mit einem
   Zertifikat, das Kiosko erstellt, oder dem deiner Organisation. Siehe
   [HTTPS](#https-verschlüsselte-seiten).
+- **Ton**, wenn du ihn einschaltest: ein Signalton und ein kurzer,
+  vorgelesener Satz, für die Aufrufe eines Wartezimmers oder einen Alarm.
+  Siehe [Ton](#ton).
 
 ## Netzwerk-Bildschirme einschalten
 
@@ -127,6 +130,49 @@ praktisch zum Ausprobieren ohne Tablet.
 
 Nur ein gekoppelter Browser kann tippen: Das Tippen reist verschlüsselt, in
 derselben Sitzung wie das Bild.
+
+## Ton
+
+Ein Browser-Bildschirm kann Ton abspielen: einen kurzen Signalton und, wenn
+verlangt, einen Satz, den die Stimme des Browsers selbst vorliest, in
+Kioskos Sprache. Das braucht ein Wartezimmer: Ein Aufruf klingt, und der
+Fernseher sagt „Nummer A 42, Raum 3“.
+
+- **Pro Bildschirm einschalten**: seine Karte → **Ton: Signaltöne und
+  gesprochene Aufrufe**, dazu die **Lautstärke**. **Ton testen** spielt
+  sofort einen Signalton und „Tontest“ darauf, ob der Schalter an ist oder
+  nicht.
+- **Was klingt**: ein Alarm mit `sound`, wenn er den Bildschirm übernimmt
+  (`chime`, oder `speak`, um auch seinen Titel vorzulesen); und ein Widget,
+  das einen verlangt: die Aufrufe des
+  [Wartezimmers](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room)
+  (für Plugins: [plugins.md](../plugins.md#sound)). Jedes klingt einmal pro
+  Bildschirm, und nichts, was älter als eine Minute ist: Ein Neustart oder
+  ein Bildschirm, der zurückkommt, wiederholt keine alten Aufrufe.
+- **Ruhezeiten**: die des Bildschirms (**Vollbild-Alarme**) machen ihn auch
+  still, außer bei einem kritischen Alarm. Ein ausgeschalteter Bildschirm
+  bleibt still.
+- **Die erste Berührung**: Ein Browser spielt nichts ab, bis jemand die
+  Seite berührt hat (seine Autoplay-Regel). Ein Bildschirm mit einem
+  wartenden Ton zeigt **Tippen, um den Ton einzuschalten**; ein Tippen, und
+  er spielt (den letzten, wenn er vor weniger als einer halben Minute kam).
+  Berühre ihn einmal beim Einrichten und nach dem Neuladen. Das Menü der
+  Seite (gedrückt halten) hat auch **Ton einschalten**, das zur Kontrolle
+  einen Signalton spielt. Ein Kiosk-Browser, der Autoplay erlaubt (Chrome
+  mit `--autoplay-policy=no-user-gesture-required`, *Autoplay videos* in
+  Fully Kiosk), braucht keine Berührung.
+- **Die Stimme** ist die des Geräts: seine Sprachausgabe für diese Sprache
+  (Android: Einstellungen → System → Sprachen → Sprachausgabe). Ohne eine
+  nimmt der Browser eine andere oder sagt nichts; der Signalton klingt
+  trotzdem.
+- **Die Signaltöne** macht die Seite selbst (keine Tondateien): `ding`,
+  `dingdong` (Aufrufe, Standard) und `soft`. Alarme: `soft` für Info,
+  `dingdong` für eine Warnung, `ding` für einen kritischen.
+- **Nie Namen**: Vorgelesen werden Nummern und Ziele; das Wartezimmer sagt
+  nie einen Namen, und ein Plugin darf es auch nicht.
+- USB-Panels und WLAN-Bildschirme (ESP32) haben keinen Lautsprecher: Sie
+  ignorieren es. Eine Seite, die vor Kiosko 0.2.26 geöffnet wurde, spielt
+  nichts: neu laden (die Karte des Bildschirms sagt es).
 
 ## Größe und Ausrichtung
 
@@ -326,6 +372,14 @@ Zertifikat abläuft.
 - **Ein Browser, der das Zertifikat ablehnt** (er bricht die Verbindung ab),
   erscheint im Editor, mit seiner Adresse und der Uhrzeit: ein Gerät, das noch
   einzurichten ist.
+- **Der Schlüsselaustausch ist post-quanten-sicher** mit einem Browser, der
+  ihn anbietet (aktuelle Versionen von Chrome, Edge, Firefox und Safari tun
+  das): X25519MLKEM768, damit heute Mitgeschnittenes später nicht durch das
+  Brechen von X25519 lesbar wird. Dafür braucht es ein Node mit OpenSSL 3.5
+  oder neuer (`node -p process.versions.openssl`); ein älterer Browser
+  bekommt wie bisher X25519. Was ein Bildschirm zeigt, versiegelt ohnehin sein
+  eigenes Protokoll (Protokoll 2, ebenfalls mit ML-KEM); HTTPS schützt die
+  Seite selbst.
 
 ### Der Rest von Kiosko im Netzwerk
 
@@ -339,7 +393,9 @@ Für ein Netzwerk, in dem nichts unverschlüsselt übertragen werden darf:
 - **WLAN-Bildschirme** (ESP32) verschlüsseln nach dem Koppeln jede Nachricht
   (ChaCha20-Poly1305, siehe [remote-screens.md](remote-screens.md)).
 - **Pushes** aus Skripten gehen an den Port des Editors: auf diesem Computer
-  oder durch einen SSH-Tunnel ([rest-webhook.md](rest-webhook.md)).
+  oder durch einen SSH-Tunnel. Mit **Pushes aus dem Netzwerk** schicken
+  andere Computer sie stattdessen an diesen Server, über sein HTTPS
+  ([rest-webhook.md](rest-webhook.md#von-einem-anderen-computer)).
 - **Home Assistant** über MQTT: gib einen `mqtts://`-Broker an
   ([homeassistant.md](../homeassistant.md)).
 - **Plugins** holen ihre Daten von den Adressen, die man ihnen gibt (meist
@@ -553,7 +609,15 @@ Was der Server für Netzwerk-Bildschirme jedem in deinem Netzwerk anbietet:
   wartet;
 - mit [Kioskos eigenem Zertifikat](#kioskos-eigenes-zertifikat) das
   Zertifikat seiner Zertifizierungsstelle (`/ca.crt`), das kein Geheimnis
-  enthält.
+  enthält;
+- nur mit **Pushes aus dem Netzwerk** (standardmäßig aus): `POST` (oder
+  `PUT`) `/api/push/<name>`, jeweils mit dem Token des Push-Namens und
+  denselben Grenzen wie am Port des Editors, und die Empfangsseite
+  (`/call/`), die auch kein Geheimnis enthält
+  ([rest-webhook.md](rest-webhook.md#von-einem-anderen-computer)). Einen
+  Push lesen oder vergessen geht weiter nur am Port des Editors; eine
+  Adresse, die in einer Minute zehn falsche Tokens schickt, wartet den Rest
+  der Minute.
 
 Alles andere antwortet mit 404. Es ist ein eigener Server, nicht der des
 Editors mit weniger Rechten: er hat keinen Weg zum Editor, seiner API, der
@@ -562,7 +626,8 @@ weiterhin nur auf 127.0.0.1.
 
 Wie Browsern vertraut wird:
 
-- **Koppeln** läuft über SPAKE2 (wie bei den ESP32-Bildschirmen), mit dem
+- **Koppeln** läuft über SPAKE2 zusammen mit ML-KEM-768 (wie bei den
+  ESP32-Bildschirmen, Protokoll 2), mit dem
   Code, den der Browser zeigt: jemand muss ihn vom Bildschirm ablesen und im
   Editor eingeben. Ein falscher Code verrät nichts, lässt den Browser einen
   neuen ziehen und den nächsten Versuch warten (5 s, verdoppelt bis zu einer
@@ -570,7 +635,12 @@ Wie Browsern vertraut wird:
 - **Sitzungen**: bei jeder Verbindung beweisen beide Seiten mit frischen
   Nonces, dass sie den Schlüssel haben; danach wird jede Nachricht mit
   ChaCha20-Poly1305 unter eigens für diese Verbindung erzeugten Schlüsseln
-  versiegelt. Ein Browser ohne gültigen Schlüssel bekommt kein Bild; eine
+  versiegelt, die aus dem Schlüssel und einem frischen ML-KEM-768-Geheimnis
+  entstehen: was heute mitgeschnitten wird, lässt sich später nicht durch
+  Brechen elliptischer Kurven mit einem Quantencomputer öffnen. Ein Browser,
+  der vor Protokoll 2 gekoppelt wurde, behält seinen Schlüssel (auch seine
+  Sitzungen bekommen das ML-KEM-Geheimnis); kopple ihn neu, damit auch der
+  Schlüssel selbst quantensicher ist. Ein Browser ohne gültigen Schlüssel bekommt kein Bild; eine
   Nachricht, die sich nicht öffnen lässt, beendet die Sitzung.
 - **Grenzen**: 32 Verbindungen gleichzeitig, 4 WebSockets pro Adresse, 8
   wartende Browser, 4 KB pro Nachricht eines Browsers; eine Seite einer
@@ -622,6 +692,11 @@ Wogegen es nicht schützt:
   ([Kioskos eigenes Zertifikat](#kioskos-eigenes-zertifikat)), oder prüfe, ob
   dein Zertifikat die Adresse abdeckt, die du öffnest (die Karte zeigt die,
   die es nicht abdeckt, und die Browser, die es abgelehnt haben).
+- **Kein Ton**: Ist der **Ton** des Bildschirms an, und außerhalb seiner
+  Ruhezeiten? Berühre den Bildschirm einmal (**Tippen, um den Ton
+  einzuschalten**). **Ton testen** auf seiner Karte: „keine Seite mit Ton“
+  heißt eine alte Seite, neu laden. Immer noch still: die
+  Medienlautstärke des Geräts und eine Sprachausgabe für die Sprache.
 
 Die Nachrichten stehen in
 [packages/core/src/browser/protocol.ts](../../packages/core/src/browser/protocol.ts):
@@ -631,4 +706,6 @@ spricht. Der Viewer bekommt die Bilder in Teilen, jeder zu seinem Zeitpunkt
 nach einer mit Kiosko geteilten Uhr angezeigt
 ([Frames in parts](../remote-screen.md#frames-in-parts)): Ein Tablet bekommt
 nur, was sich ändert (eine laufende Uhr sind ein paar KB, nicht das ganze
-Bild), und nach dem Neuladen ist das Bild sofort wieder da.
+Bild), und nach dem Neuladen ist das Bild sofort wieder da. Ein Viewer, der
+Ton abspielt, sagt `sound: 1` in seinem INFO und bekommt CUE `{chime, say,
+lang, vol}`, versiegelt wie der Rest; ältere Viewer bekommen es nie.

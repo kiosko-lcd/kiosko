@@ -54,7 +54,24 @@ function viewerOptions(outdir) {
     sourcemap: watch ? 'inline' : false,
     legalComments: 'linked',
     logLevel: 'info',
+    // Before anything else: its ML-KEM (@noble/post-quantum, via @noble/hashes) calls Object.hasOwn as it
+    // loads, which Chrome < 93 and Safari < 15.4 don't have (esbuild's target lowers syntax, not built-ins).
+    banner: { js: VIEWER_POLYFILLS },
   };
+}
+
+/** Built-ins the viewer's dependencies use that its oldest targets lack (see viewerOptions). */
+const VIEWER_POLYFILLS = 'Object.hasOwn||(Object.hasOwn=function(o,k){return Object.prototype.hasOwnProperty.call(o,k)});';
+
+/** The reception page (src/call): served at /call/ by the editor and, with pushes from the network on, by the network-screens server. */
+async function buildCall(out) {
+  const dir = join(out, 'call');
+  mkdirSync(dir, { recursive: true });
+  cpSync(join(here, 'src/call/index.html'), join(dir, 'index.html'));
+  cpSync(join(here, 'src/call/call.css'), join(dir, 'call.css'));
+  const options = { ...viewerOptions(dir), entryPoints: { call: join(here, 'src/call/call.ts') } };
+  if (watch) await (await context(options)).watch();
+  else await build(options);
 }
 
 async function buildViewer(out) {
@@ -80,6 +97,7 @@ if (args.includes('--site')) {
   cpSync(join(here, 'public'), out, { recursive: true });
   const options = editorOptions(join(out, 'assets'));
   await buildViewer(out);
+  await buildCall(out);
   if (watch) {
     const ctx = await context(options);
     await ctx.watch();

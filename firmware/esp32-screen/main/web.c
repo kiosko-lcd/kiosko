@@ -20,6 +20,7 @@
 #include "lwip/sockets.h"
 #include "app.h"
 #include "board.h"
+#include "ks_proto.h"
 
 static const char *TAG = "web";
 
@@ -80,7 +81,7 @@ static esp_err_t h_status(httpd_req_t *req)
     cJSON_AddStringToObject(j, "uid", app_uid);
     cJSON_AddStringToObject(j, "model", BOARD_MODEL);
     cJSON_AddStringToObject(j, "fw", esp_app_get_description()->version);
-    cJSON_AddNumberToObject(j, "proto", 1);
+    cJSON_AddNumberToObject(j, "proto", KS_PROTO);
     cJSON_AddNumberToObject(j, "w", display_width());
     cJSON_AddNumberToObject(j, "h", display_height());
     cJSON_AddNumberToObject(j, "rot", display_rotation());

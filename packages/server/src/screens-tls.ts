@@ -136,6 +136,12 @@ function readOrFail(path: string, what: 'cert' | 'key'): Buffer {
   }
 }
 
+/** A PEM private key that needs a passphrase: PKCS#8 encrypted, or the older PEM encryption. */
+function encryptedPem(buf: Buffer): boolean {
+  const s = buf.toString('latin1');
+  return s.includes('-----BEGIN ENCRYPTED PRIVATE KEY-----') || /Proc-Type:\s*4,ENCRYPTED/.test(s);
+}
+
 /** The user's certificate and key, checked: the options for node:tls and the certificate in them. */
 export function loadFiles(t: NetworkScreensTls): { options: SecureContextOptions; x: X509Certificate; stamp: string; paths: string[] } {
   if (!t.cert) throw new TlsProblem('noCert', 'no certificate file is set (networkScreens.tls.cert)');
@@ -153,6 +159,10 @@ export function loadFiles(t: NetworkScreensTls): { options: SecureContextOptions
       paths.push(keyPath);
     } else if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(certBuf.toString('latin1'))) keyBuf = certBuf;
     else throw new TlsProblem('noKey', 'no private key file is set (networkScreens.tls.key)');
+    // An encrypted key without its passphrase: said here, before OpenSSL, which would fall back
+    // to asking for it on the terminal (blocking where there is one, failing in its own words where
+    // there isn't).
+    if (encryptedPem(keyBuf) && !t.passphrase) throw new TlsProblem('passphrase', 'the private key is encrypted and no passphrase is set (networkScreens.tls.passphrase)');
     options = { cert: certBuf, key: keyBuf, ...pass };
   } else {
     // Not PEM: a PKCS#12 bundle (.pfx, .p12), the certificate and its key together.

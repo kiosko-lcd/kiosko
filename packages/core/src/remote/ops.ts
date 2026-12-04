@@ -4,18 +4,18 @@
  * if this Kiosko can talk to it afterwards), its recent log, unpairing.
  */
 import { createHash } from 'node:crypto';
-import { ScreenError, T, nextSealed, openSession, sendSealed } from './link.ts';
+import { ScreenError, T, nextSealed, openSession, sendSealed, type SessionOptions } from './link.ts';
 
 const CHUNK = 16 * 1024;
 
-async function session(host: string, port: number, key: Buffer, uid: string) {
+async function session(host: string, port: number, key: Buffer, uid: string | SessionOptions) {
   const s = await openSession(host, port, key, uid);
   const st = await nextSealed(s.wire, s.session);
   if (st.type !== T.STATE) throw new Error('the screen did not say its state');
   return s;
 }
 
-export async function otaUpdate(host: string, port: number, key: Buffer, uid: string, image: Buffer, progress?: (sent: number, total: number) => void): Promise<void> {
+export async function otaUpdate(host: string, port: number, key: Buffer, uid: string | SessionOptions, image: Buffer, progress?: (sent: number, total: number) => void): Promise<void> {
   // An ESP-IDF app image starts with 0xE9: anything else is surely not a firmware.
   if (image[0] !== 0xe9) throw new ScreenError('notFirmware', 'not an ESP32 firmware image (.bin)');
   const { wire, session: s } = await session(host, port, key, uid);
@@ -49,7 +49,7 @@ export async function otaUpdate(host: string, port: number, key: Buffer, uid: st
   }
 }
 
-export async function screenLogs(host: string, port: number, key: Buffer, uid: string): Promise<string> {
+export async function screenLogs(host: string, port: number, key: Buffer, uid: string | SessionOptions): Promise<string> {
   const { wire, session: s } = await session(host, port, key, uid);
   try {
     sendSealed(wire, s, T.LOGS, {});
@@ -63,7 +63,7 @@ export async function screenLogs(host: string, port: number, key: Buffer, uid: s
 }
 
 /** Tells the screen to forget its key (it then takes a new pairing). */
-export async function unpairScreen(host: string, port: number, key: Buffer, uid: string): Promise<void> {
+export async function unpairScreen(host: string, port: number, key: Buffer, uid: string | SessionOptions): Promise<void> {
   const { wire, session: s } = await session(host, port, key, uid);
   try {
     sendSealed(wire, s, T.UNPAIR, {});

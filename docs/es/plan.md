@@ -1669,10 +1669,17 @@ Lo que cambia en el camino:
     repetir y anular; filtro por zona o servicio por pantalla, rótulos en
     dos idiomas; solo códigos (nunca nombres sin activarlo), enmascarables,
     y las llamadas caducan. Llegan por la API de push de Kiosko, MQTT o la
-    lista JSON de un sistema de turnos. Falta, en el núcleo: push desde otro
-    equipo de la red (en el servidor de pantallas, con interruptor propio),
-    sonido en las pantallas de navegador (campanilla o voz) y una página de
-    recepción para llamar.
+    lista JSON de un sistema de turnos. Lo del núcleo, hecho (2026-12-03,
+    para 0.2.26): push desde otro equipo de la red (en el servidor de
+    pantallas, con interruptor propio, solo POST/PUT, HTTPS recomendado),
+    sonido en las pantallas de navegador (aviso generado en la página y voz
+    del navegador; alertas con `sound`, widgets con `cues`, capacidad
+    `sound`; volumen y horas de silencio por pantalla) y una página de
+    recepción para llamar (`/call/`, en el editor y, con el interruptor, en
+    la red). Falta: que el plugin pida el sonido (`cues` en su widget,
+    0.2.0, que requiera `sound`), probarlo con una tele y una tableta reales
+    (desbloqueo del audio, voces de cada idioma) y elegir si la página de
+    recepción lleva varias colas a la vez.
 
 ### Decisiones abiertas para ti
 
