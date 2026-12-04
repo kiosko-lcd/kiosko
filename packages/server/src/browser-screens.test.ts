@@ -10,11 +10,12 @@ import type { Canvas } from '@kiosko/sdk';
 
 const { createCanvas, loadImage } = CANVAS;
 
-import core from '@kiosko/plugin-core';
-import { ViewerClient, type KeyStore, type ViewerState, type WsLike } from '../../web/src/viewer/client.ts';
+import core, { pushes } from '@kiosko/plugin-core';
+import { ViewerClient, type KeyStore, type ViewerCue, type ViewerState, type WsLike } from '../../web/src/viewer/client.ts';
 import { followViewer } from './browser-api.ts';
 import { startServer } from './server.ts';
 import { freePort, portOf } from './listening.test-helper.ts';
+import { PUSH_FAILURES_PER_MINUTE } from './screens-server.ts';
 import { starterConfig } from './starter.ts';
 
 process.env.KIOSKO_QUIET = '1';
@@ -41,8 +42,8 @@ class MemStore implements KeyStore {
   }
 }
 
-/** A Kiosko with the network-screens server on (or not), and a way to call the editor's API. */
-async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: Parameters<typeof startServer>[0]['sandbox']) {
+/** A Kiosko with the network-screens server on (or not), and a way to call the editor's API; `more` goes into its config. */
+async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: Parameters<typeof startServer>[0]['sandbox'], more: Record<string, unknown> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kiosko-browser-'));
   mkdirSync(join(dir, 'viewer'));
   writeFileSync(join(dir, 'viewer', 'index.html'), '<!doctype html><title>viewer</title>');
@@ -51,12 +52,13 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
   writeFileSync(join(dir, 'secret.txt'), 'editor file');
   const reg = new Registry();
   reg.add(core);
-  const cfg = normalize({ ...starterConfig(reg, { locale: 'en' }), ...(net ? { networkScreens: net } : {}) });
+  const cfg = normalize({ ...starterConfig(reg, { locale: 'en' }), ...(net ? { networkScreens: net } : {}), ...more });
   const rt = new Runtime(reg, cfg);
   rt.browsers.setOptions({ waitMs: 300, maxWaitMs: 2000 });
   const configPath = join(dir, 'config.json');
   writeFileSync(configPath, JSON.stringify(cfg));
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false, ...(sandbox !== undefined ? { sandbox } : {}) });
+  // Its own folder (the pushes' file, the log), never the user's.
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, home: dir, version: '0', checkUpdates: false, homeassistant: false, ...(sandbox !== undefined ? { sandbox } : {}) });
   // The editor on a port the system picks; the network screens on the config's (or, off, one nothing listens on).
   const p = { editor: await portOf(srv.server), net: net?.port ?? (await freePort()) };
   rt.start();
@@ -77,8 +79,10 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
    * takes PATCHes too and keeps the picture they build, as the page does
    * (each step drawn at its time).
    */
-  const viewer = (store = new MemStore(), size = { w: 1280, h: 800 }, parts = false, touch = false) => {
+  const viewer = (store = new MemStore(), size = { w: 1280, h: 800 }, parts = false, touch = false, sound = false) => {
     const v = {
+      /** The sounds Kiosko sent (CUE), to a viewer that plays them (`sound`). */
+      cues: [] as ViewerCue[],
       store,
       size,
       /** What Kiosko said of taps (SET), to a viewer that sends them (`touch`). */
@@ -118,6 +122,7 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
       },
       ...(parts ? { onPatch, now: () => performance.now() } : {}),
       ...(touch ? { input: true, onSet: (x: { input?: boolean; ring?: boolean }) => v.sets.push(x) } : {}),
+      ...(sound ? { onCue: (c: ViewerCue) => v.cues.push(c) } : {}),
       retryMs: 50,
       maxRetryMs: 200,
     });
@@ -310,8 +315,8 @@ test('followViewer: turns on a change of orientation, resizes on a real change o
 });
 
 /** A viewer on `k`'s network-screens server. */
-function viewer(k: Awaited<ReturnType<typeof kiosko>>, store?: MemStore, size?: { w: number; h: number }, parts = false, touch = false) {
-  return k.viewer(store, size, parts, touch);
+function viewer(k: Awaited<ReturnType<typeof kiosko>>, store?: MemStore, size?: { w: number; h: number }, parts = false, touch = false, sound = false) {
+  return k.viewer(store, size, parts, touch, sound);
 }
 
 test('browser screens in parts: a viewer that says `patch` gets the picture in PATCHes, knows its clock, and what it rebuilds is the screen', async (t) => {
@@ -487,4 +492,113 @@ test('browser screens: a page left open across an update hears that Kiosko serve
   await turn(false);
   await turn(true);
   await until(() => updates === 1);
+});
+
+const PUSH_TOKEN = 'wr_0123456789abcdefABCDEF';
+
+test('network screens: pushes from the network only when switched on, POST only, with the push name\'s token; the reception page with them; nothing else of the API', async (t) => {
+  const port = await freePort();
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port }, undefined, { push: { hooks: [{ name: 'waiting-room', token: PUSH_TOKEN }] } });
+  t.after(() => pushes.configure([]));
+  mkdirSync(join(k.dir, 'call'));
+  writeFileSync(join(k.dir, 'call', 'index.html'), '<!doctype html><title>call page</title>');
+  writeFileSync(join(k.dir, 'call', 'call.js'), 'console.log("call")');
+  await k.srv.networkScreensReady();
+  const at = (path: string, init?: RequestInit) => fetch(`http://127.0.0.1:${port}${path}`, init);
+  const post = (body: unknown, token = PUSH_TOKEN, path = '/api/push/waiting-room', method = 'POST') => at(path, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+
+  // Off (the default): neither the pushes nor the page are there.
+  assert.equal((await post({ id: 'A-001', to: 'Room 1' })).status, 404);
+  assert.equal((await at('/call/')).status, 404);
+
+  // Switched on: no restart needed.
+  k.rt.apply(normalize({ ...k.rt.config, networkScreens: { ...k.rt.config.networkScreens!, pushes: true } }));
+  const ok = await post({ id: 'A-042', to: 'Room 3', action: 'call' });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json() as { name: string }).name, 'waiting-room');
+  assert.match(ok.headers.get('content-security-policy') ?? '', /default-src 'none'/);
+  assert.deepEqual(pushes.get('waiting-room')?.payload, { id: 'A-042', to: 'Room 3', action: 'call' });
+  // PUT and `?token=` too, as on the editor's port.
+  assert.equal((await at(`/api/push/waiting-room?token=${PUSH_TOKEN}`, { method: 'PUT', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'id=A-043&to=Room+3' })).status, 200);
+  assert.deepEqual(pushes.get('waiting-room')?.payload, { id: 'A-043', to: 'Room 3' });
+  // What a push holds is read on the editor's port only; forgetting it too.
+  for (const method of ['GET', 'DELETE', 'PATCH']) {
+    const r = await at('/api/push/waiting-room', { method, headers: { authorization: `Bearer ${PUSH_TOKEN}` } });
+    assert.equal(r.status, 405, method);
+    assert.equal(r.headers.get('allow'), 'POST, PUT');
+  }
+  assert.deepEqual(pushes.get('waiting-room')?.payload, { id: 'A-043', to: 'Room 3' }, 'not forgotten');
+  // The same size limit.
+  assert.equal((await post({ big: 'x'.repeat(70 * 1024) })).status, 413);
+  // Nothing else of the API, with or without the token.
+  for (const path of ['/api/state', '/api/config', '/api/push', '/api/push/', '/api/push/waiting-room/x', '/api/pushes/waiting-room', '/api/browser', '/api/screens/x/test-sound', '/api/alerts', '/secret.txt', '/call/../secret.txt', '/call/secret.txt']) {
+    for (const method of ['GET', 'POST']) {
+      const r = await at(path, { method, headers: { authorization: `Bearer ${PUSH_TOKEN}`, 'x-kiosko': '1', 'content-type': 'application/json' }, ...(method === 'POST' ? { body: '{}' } : {}) });
+      assert.equal(r.status, 404, `${method} ${path}`);
+      assert.doesNotMatch(await r.text(), /editor|"config"|version|secret/, `${method} ${path}`);
+    }
+  }
+  // The reception page, with the viewer's headers; on the editor's port as well.
+  const page = await at('/call/');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /call page/);
+  assert.match(page.headers.get('content-security-policy') ?? '', /script-src 'self'/);
+  assert.equal((await at('/call/call.js')).status, 200);
+  const editorPage = await fetch(`http://127.0.0.1:${k.port.editor}/call/`);
+  assert.match(await editorPage.text(), /call page/);
+
+  // A wrong token: 401 like an unknown name; an address that keeps trying waits, even with the right one.
+  assert.equal((await post({ id: 'B-001' }, 'wrong-token-0123456789')).status, 401);
+  assert.equal((await post({ id: 'B-001' }, PUSH_TOKEN, '/api/push/nobody')).status, 401);
+  for (let i = 2; i < PUSH_FAILURES_PER_MINUTE; i++) assert.equal((await post({ id: 'B-001' }, `wrong-token-${i}-0123456789`)).status, 401);
+  const wait = await post({ id: 'B-001' });
+  assert.equal(wait.status, 429);
+  assert.ok(Number(wait.headers.get('retry-after')) > 0);
+  // The editor's port is not affected.
+  const local = await fetch(`http://127.0.0.1:${k.port.editor}/api/push/waiting-room`, { method: 'POST', headers: { authorization: `Bearer ${PUSH_TOKEN}` }, body: '{"id":"B-002"}' });
+  assert.equal(local.status, 200);
+
+  // Switched off again: gone at once.
+  k.rt.apply(normalize({ ...k.rt.config, networkScreens: { ...k.rt.config.networkScreens!, pushes: false } }));
+  assert.equal((await at('/call/')).status, 404);
+  assert.equal((await post({ id: 'C-001' })).status, 404);
+});
+
+test('browser screens with sound: a viewer that plays sound gets the test, an alert\'s and in its language; an older one gets nothing', async (t) => {
+  const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() }, undefined, { locale: 'en' });
+  await k.srv.networkScreensReady();
+  const v = viewer(k, undefined, undefined, false, false, true);
+  await until(() => state(v).kind === 'pairing');
+  const paired = await k.call('POST', '/api/browser/pair', { uid: v.client.uid, code: (state(v) as { code: string }).code });
+  assert.equal(paired.status, 200, JSON.stringify(paired.body));
+  const id = paired.body.screenId as string;
+  await until(() => state(v).kind === 'live');
+  await until(async () => (await k.call('GET', '/api/state')).body.status.screens.find((x: any) => x.id === id)?.device.browser?.sound === true);
+
+  // The test plays whether the screen's sound is on or not.
+  const test1 = await k.call('POST', `/api/screens/${id}/test-sound`);
+  assert.deepEqual(test1.body, { ok: true, result: 'ok' });
+  await until(() => v.cues.length === 1);
+  assert.deepEqual(v.cues[0], { chime: 'dingdong', say: 'Sound test', lang: 'en', volume: 70 });
+
+  // Sound on, at 40 %: an alert that speaks, as it takes the screen over.
+  k.rt.apply(normalize({ ...k.rt.config, screens: k.rt.config.screens.map((s) => (s.id === id ? { ...s, sound: { on: true, volume: 40 } } : s)) }));
+  const posted = await k.call('POST', '/api/alerts', { id: 'door', level: 'warn', title: 'Front door open', sound: 'speak', screens: [id] });
+  assert.equal(posted.status, 200, JSON.stringify(posted.body));
+  await until(() => v.cues.length === 2);
+  assert.deepEqual(v.cues[1], { chime: 'dingdong', say: 'Front door open', lang: 'en', volume: 40 });
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(v.cues.length, 2, 'once');
+
+  // A page from before sound (it doesn't say so): nothing is sent to it, and the test says why.
+  v.client.stop();
+  const old = viewer(k, v.store);
+  await until(() => state(old).kind === 'live');
+  await until(async () => (await k.call('GET', '/api/state')).body.status.screens.find((x: any) => x.id === id)?.device.browser?.online === true);
+  const test2 = await k.call('POST', `/api/screens/${id}/test-sound`);
+  assert.deepEqual(test2.body, { ok: false, result: 'noViewer' });
+  assert.equal((await k.call('POST', '/api/screens/nope/test-sound')).status, 404);
+  // A screen with no speaker (not a browser): said so.
+  const usb = k.rt.config.screens.find((s) => s.device.driver !== 'browser');
+  if (usb) assert.deepEqual((await k.call('POST', `/api/screens/${usb.id}/test-sound`)).body, { ok: false, result: 'cannot' });
 });

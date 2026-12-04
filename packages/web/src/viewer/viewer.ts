@@ -2,11 +2,12 @@
  * The browser screen's page (docs/browser-screens.md), served by the
  * network-screens server at http://<kiosko>:7429/: a code to pair it, then the
  * screen full-bleed. Tap for full screen, hold (or the corner) for the menu.
- * The talking is client.ts; this draws, keeps the screen awake and follows
- * the window's size.
+ * The talking is client.ts; this draws, keeps the screen awake, follows
+ * the window's size and plays sounds (sound.ts).
  */
 import { MAX_SIDE, type Patch } from '@kiosko/core/viewer-kit';
 import { ViewerClient, type ViewerState, type WsLike } from './client.ts';
+import { SoundPlayer, type AudioLike, type SpeechLike, type UtteranceLike } from './sound.ts';
 import { StepQueue } from './steps.ts';
 import { textsFor, viewerLang } from './texts.ts';
 
@@ -40,12 +41,17 @@ corner.setAttribute('aria-label', tx.menu);
 const menu = el('div', 'menu');
 menu.hidden = true;
 const fullBtn = el('button', '', tx.full);
+const soundBtn = el('button', '', tx.sound);
 const forgetBtn = el('button', '', tx.forget);
 const closeBtn = el('button', '', tx.close);
 const awake = el('p', 'awake');
 const hint = el('p', 'hint', tx.hint);
-menu.append(fullBtn, forgetBtn, closeBtn, awake, hint);
-document.body.append(canvas, card, dot, corner, menu);
+menu.append(fullBtn, soundBtn, forgetBtn, closeBtn, awake, hint);
+/** "Tap to turn the sound on": while a sound waits for a touch (the browser's autoplay rule). */
+const soundHint = el('button', 'sound-hint', tx.soundTap);
+soundHint.hidden = true;
+soundHint.setAttribute('aria-live', 'polite');
+document.body.append(canvas, card, dot, corner, menu, soundHint);
 
 let hasFrame = false;
 
@@ -246,6 +252,46 @@ function show(s: ViewerState): void {
   }
 }
 
+// ---- sound: chimes and sentences from Kiosko (CUE) -----------------------------------------------
+
+/** Someone turned the sound on here before: after a reload the page asks for a touch again at once. */
+const SOUND_WISH = 'kiosko.sound';
+const sound = new SoundPlayer({
+  audio: () => {
+    const A = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    return A ? (new A() as unknown as AudioLike) : null;
+  },
+  speech: 'speechSynthesis' in window ? (window.speechSynthesis as unknown as SpeechLike) : null,
+  Utterance: typeof SpeechSynthesisUtterance === 'function' ? (SpeechSynthesisUtterance as unknown as new (text: string) => UtteranceLike) : null,
+  onLocked: (locked) => (soundHint.hidden = !locked),
+});
+const wished = (): boolean => {
+  try {
+    return localStorage.getItem(SOUND_WISH) === '1';
+  } catch {
+    return false;
+  }
+};
+const unlockSound = (wish: boolean) => {
+  sound.unlock();
+  soundHint.hidden = true;
+  if (!wish) return;
+  try {
+    localStorage.setItem(SOUND_WISH, '1');
+  } catch {
+    /* private mode: asked again next time */
+  }
+};
+// Any touch or key opens the sound (the browser counts these as the person's own).
+for (const type of ['pointerup', 'keydown'] as const) document.addEventListener(type, () => unlockSound(false), { capture: true });
+soundHint.addEventListener('click', () => unlockSound(true));
+soundBtn.addEventListener('click', () => {
+  unlockSound(true);
+  openMenu(false);
+  sound.play({ chime: 'soft', say: null, lang: 'en', volume: 60 });
+});
+if (wished() && sound.locked) soundHint.hidden = false;
+
 const client = new ViewerClient({
   url: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
   store: localStorage,
@@ -257,6 +303,7 @@ const client = new ViewerClient({
   now: () => performance.now(),
   input: true,
   onSet: touchSet,
+  onCue: (c) => sound.play(c),
   onUpdate: () => reloadWhenIdle(),
   onFrame: (n, bytes, done) => {
     // Hidden (another tab, the tablet asleep): taken, not drawn; it asks for the picture again when back.
@@ -451,7 +498,7 @@ const openMenu = (open: boolean) => {
 let pressTimer: ReturnType<typeof setTimeout> | null = null;
 let longPress = false;
 document.addEventListener('pointerdown', (e) => {
-  if (menu.contains(e.target as Node) || e.target === corner) return;
+  if (menu.contains(e.target as Node) || e.target === corner || e.target === soundHint) return;
   longPress = false;
   pressTimer = setTimeout(() => {
     longPress = true;
@@ -462,7 +509,7 @@ const cancelPress = () => pressTimer && clearTimeout(pressTimer);
 document.addEventListener('pointercancel', cancelPress);
 document.addEventListener('pointerup', (e) => {
   cancelPress();
-  if (longPress || menu.contains(e.target as Node) || e.target === corner) return;
+  if (longPress || menu.contains(e.target as Node) || e.target === corner || e.target === soundHint) return;
   if (!menu.hidden) return openMenu(false);
   fullScreen();
   void keepAwake();
@@ -553,7 +600,7 @@ document.addEventListener('pointerdown', (e) => {
   // Full screen was asked for and didn't come: this browser can't (or won't); taps go anyway.
   if (askedFull && !isFull()) fullFailed = true;
   askedFull = false;
-  if (menu.contains(e.target as Node) || e.target === corner) return void (down = null);
+  if (menu.contains(e.target as Node) || e.target === corner || e.target === soundHint) return void (down = null);
   down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), n: glassN, at: framePoint(e.clientX, e.clientY), full: isFull(), menu: !menu.hidden };
 });
 const slop = () => Math.max(TAP_SLOP_PX, TAP_SLOP * Math.min(window.innerWidth, window.innerHeight));

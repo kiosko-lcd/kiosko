@@ -179,12 +179,31 @@ oder 64 KB) liegen im Speicher und in `push.json` neben der
 Konfigurationsdatei, sodass ein Neustart eine Kachel, die sich einmal am Tag
 ändert, nicht leert.
 
-### Nur auf diesem Computer
+### Von einem anderen Computer
 
 Kioskos Editor und API lauschen auf `127.0.0.1:7420`, nur auf diesem
 Computer, und Pushes kommen auf demselben Weg herein. Um von woanders zu
 pushen:
 
+- **Pushes aus dem Netzwerk**: unter **Bildschirme → Netzwerk-Bildschirme
+  (Browser)** **Pushes aus dem Netzwerk** einschalten. Der Server für
+  Netzwerk-Bildschirme (Port 7429, [browser-screens.md](browser-screens.md))
+  nimmt dann auch `POST` (oder `PUT`) `/api/push/<name>` von anderen
+  Computern an, mit denselben Tokens, Grenzen und Größen, und sonst nichts
+  von der API: einen Push lesen (`GET`) oder vergessen (`DELETE`), und alles
+  andere, bleibt auf diesem Computer. Schalte vorher sein
+  [HTTPS](browser-screens.md#https-verschlüsselte-seiten) ein: Das Token
+  geht mit jedem Push mit, und über unverschlüsseltes http könnte es jeder
+  im Netzwerk mitlesen. Die Karte zeigt die Adresse und ein `curl`:
+
+  ```sh
+  curl -X POST --cacert kiosko-ca.crt -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' \
+    -d '{"id": "A-042", "to": "Raum 3"}' https://192.168.1.10:7429/api/push/waiting-room
+  ```
+
+  (`--cacert` mit Kioskos eigenem Zertifikat: Seine Zertifizierungsstelle
+  gibt es auf derselben Karte.) Eine Adresse, die in einer Minute zehn
+  falsche Tokens schickt, bekommt den Rest der Minute `429`.
 - **Lass das Skript hier laufen**, wo Kiosko läuft (Cron, ein systemd-Timer,
   ein Git-Hook, ein selbst gehosteter CI-Runner).
 - **Oder hol den Port über einen Tunnel**, vom anderen Rechner aus:
@@ -192,8 +211,34 @@ pushen:
   `http://127.0.0.1:7420/…`.
 - Oder ein kleines Skript hier, das holt, was es braucht, und es pusht.
 
-Öffne den Port dafür nicht für dein Netzwerk (`server.host: 0.0.0.0`): Dann
-wäre auch der ganze Editor offen.
+Öffne den Port des Editors dafür nicht für dein Netzwerk
+(`server.host: 0.0.0.0`): Dann wäre auch der ganze Editor offen.
+
+### Empfangsseite
+
+`/call/` ist eine kleine Seite, um die nächste Nummer eines Wartezimmers
+aufzurufen (das [Wartezimmer-Plugin](https://github.com/kiosko-lcd/kiosko-plugin-waiting-room)),
+ohne ein Skript zu schreiben: auf diesem Computer unter
+`http://127.0.0.1:7420/call/` und, mit **Pushes aus dem Netzwerk**, von
+jedem Computer unter `https://<kiosko>:7429/call/`. **Einstellungen →
+Push** und die Karte der Netzwerk-Bildschirme verlinken sie.
+
+- **Einrichtung**, einmal: der Push-Name (standardmäßig `waiting-room`),
+  sein Token, die Warteschlange, wenn die Anzeige mehrere zeigt, der
+  Buchstabe der Nummer und das Ziel („Raum 3“).
+- **Nächste aufrufen** schickt `{"id": "A-042", "to": "Raum 3", "action":
+  "call"}` und zählt weiter (die nächste Nummer lässt sich überschreiben);
+  **Erneut aufrufen** schickt `recall`; **Aufruf zurücknehmen** `cancel`.
+- Das Token bleibt in diesem Browser: für die Sitzung, oder auf diesem
+  Computer, wenn du **Token auf diesem Computer merken** ankreuzt. Die Seite
+  hat kein Feld für Namen: nur Nummern und Ziele, die der ganze Raum sieht
+  und hört.
+- In der Sprache des Browsers (Deutsch, Englisch, Spanisch, Chinesisch),
+  mit Tastatur und Screenreader bedienbar.
+
+Mit eingeschaltetem [Ton](browser-screens.md#ton) des Bildschirms klingt
+jeder Aufruf und wird auf den Browser-Bildschirmen vorgelesen, die die
+Anzeige zeigen.
 
 ### Warum Pushes kein `X-Kiosko: 1` brauchen
 

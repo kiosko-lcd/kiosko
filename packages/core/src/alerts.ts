@@ -23,7 +23,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { ALERT_LEVELS, localize, type Alert, type AlertLevel } from '@kiosko/sdk';
+import { ALERT_LEVELS, localize, type Alert, type AlertLevel, type AlertSound } from '@kiosko/sdk';
 import { inQuietHours, screenAlerts, type Screen } from './config/model.ts';
 
 export type AlertOrigin = 'widget' | 'source' | 'api' | 'test';
@@ -51,6 +51,8 @@ export interface ActiveAlert {
   screens?: string[];
   /** Hidden until then (snoozed). */
   snoozedUntil?: number;
+  /** Sounds when it takes a screen over, on screens with sound (cues.ts). */
+  sound?: AlertSound;
 }
 
 /** What takes a screen over: the highest alert, and how many more there are. */
@@ -119,6 +121,7 @@ export function parseAlert(raw: unknown, now: number, locale: string): Omit<Acti
     ...(source ? { source } : {}),
     ...(detail ? { detail } : {}),
     ...(icon ? { icon } : {}),
+    ...(a.sound === 'chime' || a.sound === 'speak' ? { sound: a.sound } : {}),
     expiresAt,
     dismissible: a.dismissible !== false,
   };

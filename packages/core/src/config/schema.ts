@@ -332,6 +332,7 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
               redirect: { type: 'boolean', default: false, description: 'Plain http:// on the same port answers with a redirect to https:// and nothing else. Off: plain http gets nothing at all.' },
             },
           },
+          pushes: { type: 'boolean', default: false, description: 'Also take pushes (POST /api/push/<name>, with each name\'s token) and serve the calling page (/call/) from other computers on the network: a reception desk, a queue system. Nothing else of the editor\'s API. Prefer it with HTTPS (tls): a token sent over plain http can be read on the network.', 'x-risk': 'network' },
         },
       },
       threads: {
@@ -691,6 +692,15 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
               settleMs: { type: 'integer', minimum: 0, maximum: 3_000, default: 700, description: 'A tap this soon after what it lands on changed by itself (a stack turned, the page changed, an alert came) does not act on it: it brings back what was there, or does nothing. 0: off.' },
               alerts: { enum: ['dismiss', 'none'], default: 'dismiss', description: 'dismiss: a tap dismisses an alert that can be, everywhere (a critical one takes a second tap within 3 s). none: alerts ignore taps.' },
               feedback: { type: 'boolean', default: true, description: 'The screen marks where it was touched at once (a ring that fades), before the new frame comes.' },
+            },
+          },
+          sound: {
+            type: 'object',
+            additionalProperties: false,
+            description: 'Sound on this screen, when it can play it (a browser showing it: a TV, a tablet): the chimes and sentences read aloud that alerts with "sound" and widgets (a waiting room\'s calls) ask for. Never in its quiet hours (alerts.quiet), except a critical alert. USB panels and Wi-Fi screens have no speaker. Missing: off.',
+            properties: {
+              on: { type: 'boolean', default: false },
+              volume: { type: 'integer', minimum: 0, maximum: 100, default: 70 },
             },
           },
           alerts: {

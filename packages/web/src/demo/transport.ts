@@ -185,6 +185,9 @@ export const api: typeof httpApi = {
   testAlert: async () => {
     throw notHere();
   },
+  testSound: async () => {
+    throw notHere();
+  },
   refreshWidget: async () => ({ ok: true }),
   discover: async () => ({ trcc: [], usb: [] }),
   usbDevices: async () => ({ ok: true, devices: [] }),

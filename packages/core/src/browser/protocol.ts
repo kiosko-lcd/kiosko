@@ -14,7 +14,7 @@
  * P-256 later. Kiosko speaks no other: a page from before it gets ERROR
  * {code: "proto"} and loads again.
  *
- *   viewer → INFO {proto: 2, uid, id, w, h, want: "pair" | "session", nonce: nd, patch?, input?: ["tap"]}
+ *   viewer → INFO {proto: 2, uid, id, w, h, want: "pair" | "session", nonce: nd, patch?, input?: ["tap"], sound?: 1}
  *   Kiosko → HELLO {proto: 2, nonce: nk, ek?, viewer}
  *            `ek`: an ML-KEM-768 key for this session (want "session" only)
  *            `viewer`: a tag of the viewer code the server serves; a page
@@ -31,7 +31,10 @@
  *                           PATCH (parts of a frame, remote/patch.ts) and
  *                           TIME {k} (its clock, remote/clock.ts);
  *                           to one that said `input`: SET {input, ring}
- *                           (send taps or not, mark them or not)
+ *                           (send taps or not, mark them or not);
+ *                           to one that said `sound`: CUE {chime, say, lang,
+ *                           vol} (a chime and a sentence to read aloud; old
+ *                           viewers never get it, and would ignore it)
  *                  viewer → STATE {w, h}, ACK {n, ok, dec}, PONG, PING,
  *                           TIME {k, d: performance.now()},
  *                           INPUT {k: "tap", x, y, n, age} (a tap: where,
@@ -70,7 +73,12 @@ export const BT = {
   INPUT: 0x1e,
   PATCH: 0x1f,
   TIME: 0x20,
+  /** A sound to play (browser screens only: Wi-Fi screens have no speaker). */
+  CUE: 0x21,
 } as const;
+
+/** The sound version this viewer plays (CUE), said in its INFO as `sound`. */
+export const SOUND_VERSION = 1;
 
 /** The parts protocol this viewer speaks (PATCH and TIME), said in its INFO as `patch`. */
 export const PATCH_VERSION = 1;

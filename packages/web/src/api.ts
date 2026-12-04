@@ -316,6 +316,8 @@ export interface BrowserLink {
   dropped: number;
   since: number | null;
   server: boolean;
+  /** Its viewer plays sounds (older ones don't). */
+  sound?: boolean;
 }
 
 /** A browser waiting to be paired (it shows a code). */
@@ -574,6 +576,8 @@ export const api = {
   snoozeAlert: (id: string, minutes: number) => fetch(`/api/alerts/${encodeURIComponent(id)}/snooze`, { method: 'POST', headers: H, body: JSON.stringify({ minutes }) }).then((r) => ok<{ ok: true; alerts: AlertInfo[] }>(r)),
   /** How an alert looks on that screen, for a while. */
   testAlert: (screenId: string, level: AlertInfo['level']) => fetch(`/api/screens/${encodeURIComponent(screenId)}/test-alert`, { method: 'POST', headers: H, body: JSON.stringify({ level }) }).then((r) => ok<{ ok: true; alert: AlertInfo }>(r)),
+  /** A browser screen's sound test: whether a viewer that plays sound got it, and if not why. */
+  testSound: (screenId: string) => fetch(`/api/screens/${encodeURIComponent(screenId)}/test-sound`, { method: 'POST', headers: H, body: '{}' }).then((r) => ok<{ ok: boolean; result: 'ok' | 'cannot' | 'noViewer' }>(r)),
   refreshWidget: (id: string) => fetch(`/api/widgets/${encodeURIComponent(id)}/refresh`, { method: 'POST', headers: H, body: '{}' }).then((r) => ok(r)),
   discover: (url?: string) => fetch(`/api/devices/discover${url ? `?url=${encodeURIComponent(url)}` : ''}`).then((r) => ok<{ trcc: { key: string; width: number; height: number }[]; usb: { serial: string; key: string; width: number; height: number; rotate?: number; location: string; error?: string }[]; remote?: RemoteFound[] }>(r)),
   /** USB devices with this VID:PID plugged in now, with their serials (read only), for a Frame file screen's presence. */

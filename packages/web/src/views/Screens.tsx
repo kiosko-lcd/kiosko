@@ -289,7 +289,7 @@ function ScreenCard({ s }: { s: Screen }) {
             </div>
           )}
           {dev.driver === 'remote' && <RemoteSettings s={s} link={st?.device.remote} setDevice={setDevice} />}
-          {dev.driver === 'browser' && <BrowserSettings s={s} link={st?.device.browser} setDevice={setDevice} />}
+          {dev.driver === 'browser' && <BrowserSettings s={s} link={st?.device.browser} setDevice={setDevice} set={set} />}
           {dev.driver === 'file' && (
             <div class="sub-form">
               <label class="field-label">{tr('screens.dir')}</label>

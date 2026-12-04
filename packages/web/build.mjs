@@ -63,6 +63,17 @@ function viewerOptions(outdir) {
 /** Built-ins the viewer's dependencies use that its oldest targets lack (see viewerOptions). */
 const VIEWER_POLYFILLS = 'Object.hasOwn||(Object.hasOwn=function(o,k){return Object.prototype.hasOwnProperty.call(o,k)});';
 
+/** The reception page (src/call): served at /call/ by the editor and, with pushes from the network on, by the network-screens server. */
+async function buildCall(out) {
+  const dir = join(out, 'call');
+  mkdirSync(dir, { recursive: true });
+  cpSync(join(here, 'src/call/index.html'), join(dir, 'index.html'));
+  cpSync(join(here, 'src/call/call.css'), join(dir, 'call.css'));
+  const options = { ...viewerOptions(dir), entryPoints: { call: join(here, 'src/call/call.ts') } };
+  if (watch) await (await context(options)).watch();
+  else await build(options);
+}
+
 async function buildViewer(out) {
   const dir = join(out, 'viewer');
   mkdirSync(dir, { recursive: true });
@@ -86,6 +97,7 @@ if (args.includes('--site')) {
   cpSync(join(here, 'public'), out, { recursive: true });
   const options = editorOptions(join(out, 'assets'));
   await buildViewer(out);
+  await buildCall(out);
   if (watch) {
     const ctx = await context(options);
     await ctx.watch();

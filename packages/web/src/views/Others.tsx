@@ -894,6 +894,12 @@ function PushCard() {
       </h3>
       <p class="muted small">{tr('settings.pushHint')}</p>
       <p class="muted small">{t('settings.pushLocal', { host: location.host })}</p>
+      <p class="muted small">
+        {tr('settings.pushCall')}{' '}
+        <a class="mono" href={`${origin}/call/`} target="_blank" rel="noreferrer">
+          {`${origin}/call/`}
+        </a>
+      </p>
       {!hooks.length && <p class="muted small">{tr('settings.pushNone')}</p>}
       {hooks.map((h) => {
         const at = seen.find((x) => x.name === h.name)?.at ?? null;
