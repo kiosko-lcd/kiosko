@@ -49,6 +49,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   return reply({ error: `not in this test: ${url}` }, 404);
 }) as typeof fetch;
 
+const { api } = await import('../src/api.ts');
 const store = await import('../src/store.ts');
 
 /** A fresh start: the tab follows the server, with nothing to save nor shown. */
@@ -59,6 +60,24 @@ async function fresh(): Promise<void> {
   server.slowMs = 0;
   store.toast.value = null;
 }
+
+test('an edit waiting to be saved goes before a plugin switched off: both kept, and no "another tab"', async () => {
+  await fresh();
+  // Spanish chosen in Settings, and a plugin switched off before its save left (half a second).
+  store.edit((d) => void (d.locale = 'es'));
+  assert.equal(store.saving.value, 'pending');
+  await store.serverChange(() => api.setPluginEnabled('cats', false));
+  assert.equal(server.config.locale, 'es', 'the edit reached the server before the plugin change');
+  assert.deepEqual(server.config.plugins.disabled, ['cats']);
+  assert.equal(store.config.value?.locale, 'es', 'the editor kept the edit');
+  assert.deepEqual(store.config.value?.plugins.disabled, ['cats']);
+  // The next edit saves on the plugin change's revision.
+  store.edit((d) => void (d.theme = 'paper'));
+  await store.saveNow();
+  assert.deepEqual(server.puts.map((p) => p.conflict), [false, false]);
+  assert.equal(store.saving.value, 'saved');
+  assert.equal(store.toast.value, null);
+});
 
 test('a save sent while another is under way waits for its revision', async () => {
   await fresh();

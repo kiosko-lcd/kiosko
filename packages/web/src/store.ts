@@ -164,6 +164,27 @@ async function saveOnce(): Promise<void> {
 }
 
 /**
+ * Something that changes the config on the server's side (a plugin switched
+ * on or off, a job, an install or an update): the edit still waiting here is
+ * saved first, so the change builds on it, then this tab takes the state the
+ * server answers with, revision included. Taking only its config dropped
+ * that edit, and its save, a revision behind, came back as "changed in
+ * another tab".
+ */
+export async function serverChange<T extends AppState | { state: AppState }>(run: () => Promise<T>): Promise<T> {
+  await saveNow();
+  const r = await run();
+  const st = 'state' in r ? (r as { state: AppState }).state : (r as AppState);
+  rev = st.rev;
+  batch(() => {
+    app.value = st;
+    config.value = st.config;
+    status.value = st.status;
+  });
+  return r;
+}
+
+/**
  * Applies a change to a deep copy of the config. `mutate` may change the
  * draft in place. `coalesce` merges quick successive edits (typing in a
  * field) into one undo step.
