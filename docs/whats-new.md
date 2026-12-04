@@ -10,6 +10,17 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.27: the Screens page, one screen at a time
+
+- **Screens shows one screen at a time**: your screens listed on the left
+  with their state, and the chosen one on the right with its live picture,
+  a summary and five tabs (**Connection**, **Picture**, **Alerts**,
+  **Interludes**, **Advanced**). The tab stays when you pick another
+  screen, so the same setting is one click away on each. With five screens
+  it went from about 11,500 px of scrolling to one window.
+- **Changing how a paired Wi-Fi or browser screen connects asks first**,
+  since it forgets the pairing. Deleting a screen says which one.
+
 ## 0.2.26: screens that call aloud, plugins that say what they cost
 
 - **A browser screen can call aloud**: a chime, or a chime and the call

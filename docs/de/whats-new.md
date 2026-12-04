@@ -13,6 +13,19 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.27: die Seite Bildschirme, ein Bildschirm nach dem anderen
+
+- **Bildschirme zeigt einen Bildschirm nach dem anderen**: links die
+  Liste deiner Bildschirme mit ihrem Zustand, rechts der gewählte mit
+  Livebild, Übersicht und fünf Reitern (**Verbindung**, **Bild**,
+  **Alarme**, **Zwischenspiele**, **Erweitert**). Der Reiter bleibt, wenn du
+  einen anderen Bildschirm wählst, so ist dieselbe Einstellung bei jedem
+  einen Klick entfernt. Bei fünf Bildschirmen waren es rund 11.500 px zum
+  Scrollen, jetzt passt alles ins Fenster.
+- **Die Verbindung eines gekoppelten WLAN- oder Browser-Bildschirms zu
+  ändern, fragt vorher nach**, weil die Kopplung dabei verloren geht. Beim
+  Löschen eines Bildschirms steht da, welcher es ist.
+
 ## 0.2.26: Bildschirme, die laut aufrufen, und Plugins, die sagen, was sie kosten
 
 - **Ein Browser-Bildschirm kann laut aufrufen**: ein Signalton, oder
