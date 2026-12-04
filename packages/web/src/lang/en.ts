@@ -325,6 +325,16 @@ export const en = {
   'settings.sourcesHint': 'Shared by every widget that uses them.',
   'settings.sourcesBackgroundHint': 'Those that can watch for alerts can also run with no widget, if you turn it on.',
   'settings.sourceBackgroundOn': 'Watching for alerts without a widget',
+  // Settings in sections (views/Settings.tsx): the tabs, and the data sources' filter
+  'settings.section.panels': 'Panels',
+  'settings.section.place': 'Location and hours',
+  'settings.section.integrations': 'Integrations',
+  'settings.section.general': 'General',
+  'settings.sourcesFilter': 'Find a source',
+  'settings.sourcesNoMatch': 'No source matches “{q}”.',
+  'settings.sourcesEmpty': 'No plugin that is on has a data source to set up.',
+  'settings.sourcesFailing.one': '{n} source failing',
+  'settings.sourcesFailing.other': '{n} sources failing',
   'profiles.title': 'Profiles',
   'profiles.default': 'Default',
   'profiles.defaultHint': 'The default profile: what every widget reads unless it picks another.',
@@ -1047,6 +1057,6 @@ export const en = {
 export type Key = keyof typeof en;
 
 /** Texts with a count: en.ts has their `.one` and `.other`; a language may add the forms its rules have. */
-export type PluralKey = 'screens.frames' | 'screens.interludesOn' | 'screens.deleteConfirm' | 'plugins.widgets' | 'plugins.sources' | 'plugins.interludes' | 'profiles.usedBy' | 'profiles.count';
+export type PluralKey = 'screens.frames' | 'screens.interludesOn' | 'screens.deleteConfirm' | 'plugins.widgets' | 'plugins.sources' | 'plugins.interludes' | 'profiles.usedBy' | 'profiles.count' | 'settings.sourcesFailing';
 /** A dictionary: every key, plus any of `.zero` `.two` `.few` `.many` its plural rules use (Polish, Arabic…). */
 export type Dictionary = Record<Key, string> & Partial<Record<`${PluralKey}.${'zero' | 'two' | 'few' | 'many'}`, string>>;
