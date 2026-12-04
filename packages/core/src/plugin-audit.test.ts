@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import type { Permissions } from '@kiosko/sdk';
 import { tokenize } from './js-tokens.ts';
-import { auditFiles, auditPlugin, auditTarball, formatAudit, scanCode, type AuditFinding, type AuditKind } from './plugin-audit.ts';
+import { auditFiles, auditPlugin, auditTarball, formatAudit, loadsDocs, scanCode, type AuditFinding, type AuditKind } from './plugin-audit.ts';
 import { makeTgz } from './store/fixtures/tar.ts';
 
 const audit = (code: string, declared: Permissions = {}, file = 'dist/index.js') => auditFiles(new Map([[file, code]]), declared);
@@ -170,6 +170,42 @@ test('auditPlugin: its published code and runtime dependencies, not its sources,
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('docs and examples: left out of both audits, unless the plugin\'s code loads from them', () => {
+  const pkg = JSON.stringify({ name: 'kiosko-plugin-z', version: '0.1.0', files: ['dist', 'docs'] });
+  const manifest = JSON.stringify({ id: 'z', permissions: {} });
+  const hook = 'const dir = process.env.SOME_TOOL_DIR;';
+  const quiet = 'export default {};';
+  const loads = 'import { x } from "../docs/hook.js"; export default x;';
+  const tar = (index: string) => auditTarball(makeTgz([
+    { path: 'package/package.json', body: pkg },
+    { path: 'package/kiosko-manifest.json', body: manifest },
+    { path: 'package/dist/index.js', body: index },
+    { path: 'package/docs/hook.js', body: hook },
+  ]));
+  // The store (the tarball) and `kiosko plugins check` (the folder) say the same.
+  assert.deepEqual(tar(quiet).undeclared, []);
+  assert.deepEqual(tar(loads).undeclared, ['env']);
+  for (const [index, undeclared] of [[quiet, []], [loads, ['env']]] as const) {
+    const dir = pluginDir({ 'package.json': pkg, 'kiosko-manifest.json': manifest, 'dist/index.js': index, 'docs/hook.js': hook });
+    try {
+      assert.deepEqual(auditPlugin(dir).undeclared, undeclared);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('loadsDocs: a relative import or require through a docs or examples folder', () => {
+  assert.equal(loadsDocs(['import a from "../docs/a.js";']), true);
+  assert.equal(loadsDocs(['const h = require("./examples/hook.cjs");']), true);
+  assert.equal(loadsDocs(['await import(\'../doc/x.mjs\')']), true);
+  assert.equal(loadsDocs(['import "./docs/side-effect.js";']), true);
+  assert.equal(loadsDocs(['export { hook } from "./examples/hook.js";']), true);
+  assert.equal(loadsDocs(['import a from "./docsify/a.js";']), false);
+  assert.equal(loadsDocs(['import a from "./dist/a.js"; const u = "https://x.dev/docs/a";']), false);
+  assert.equal(loadsDocs(['import docs from "docs-lib";']), false);
 });
 
 test('auditTarball: read in memory, what npm would install', () => {

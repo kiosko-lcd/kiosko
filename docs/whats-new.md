@@ -157,8 +157,9 @@ ESP32 screen and about 30 plugins; yours will differ.
   programs, files or environment variables they don't declare, and the store
   flags such releases. `kiosko plugins audit` does it from a terminal.
 - **Background jobs**: plugins can now do scheduled work while no widget
-  shows it. Each job is off until you turn it on in **Settings → Plugins**,
-  which shows when it last ran, how it went and when it runs next.
+  shows it. Each job is off until you switch it on from its plugin's card
+  on the **Plugins** page, which shows when it last ran, how it went and
+  when it runs next.
 - **Seven more official plugins**: art, chess, clocks, electricity, network,
   runners and world are now offered on the Plugins page as optional
   official plugins, and the store that comes with Kiosko lists all 31

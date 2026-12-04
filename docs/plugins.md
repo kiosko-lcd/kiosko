@@ -869,8 +869,8 @@ keeping a copy of a calendar for offline days, pruning a cache, keeping a
 week of history for a chart. That is the opposite of Kiosko's rule that
 nothing runs while nobody looks, so jobs follow three rules:
 
-- **Opt-in**: every job is off until the user turns it on, in Settings →
-  Plugins, on the plugin's card. A plugin can't turn its own on.
+- **Opt-in**: every job is off until the user switches it on from the
+  plugin's card on the **Plugins** page. A plugin can't turn its own on.
 - **Visible**: the card shows each job's schedule, its last run (when, and
   how it went: its result line or its error) and its next run.
 - **Cheap**: at most once a minute, one run at a time, a timeout, and
