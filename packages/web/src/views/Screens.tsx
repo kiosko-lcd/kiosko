@@ -17,6 +17,7 @@ import { api } from '../api.ts';
 import { DurationInput, SchemaForm, Toggle, humanize } from '../forms/SchemaForm.tsx';
 import { Help } from '../forms/Help.tsx';
 import { MenuButton } from '../forms/MenuButton.tsx';
+import { usePopover } from '../forms/popover.ts';
 import { Tabs, type TabItem } from '../forms/Tabs.tsx';
 import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
 import { Icon } from '../icons.tsx';
@@ -689,8 +690,10 @@ function ScreenSummary({ s, st, wanted, set, select }: { s: Screen; st: ScreenSt
   );
 }
 
+/** The models to add a screen for, the panels found on the machine and the network, and pairing a browser; Esc or a click elsewhere closes it. */
 function AddScreen({ onAdd }: { onAdd: (p?: { width: number; height: number; name: string; device?: DeviceConfig; rotate?: number }) => void }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, toggle, box, button, onKeyDown, onFocusOut } = usePopover();
+  const menu = useId();
   const [found, setFound] = useState<{ key: string; width: number; height: number }[] | null>(null);
   const [usbFound, setUsbFound] = useState<{ serial: string; key: string; width: number; height: number; rotate?: number; location: string; error?: string }[]>([]);
   const [remoteFound, setRemoteFound] = useState<RemoteFound[]>([]);
@@ -701,12 +704,12 @@ function AddScreen({ onAdd }: { onAdd: (p?: { width: number; height: number; nam
     openScreen(id, FIRST_TAB, { focusName: true });
   };
   return (
-    <div class="add-screen">
-      <button class="btn primary" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div ref={box} class="add-screen" onKeyDown={onKeyDown} onFocusOut={onFocusOut}>
+      <button ref={button} class="btn primary" aria-expanded={open} aria-controls={open ? menu : undefined} onClick={toggle}>
         <Icon name="plus" size={16} /> {tr('screens.add')}
       </button>
       {open && (
-        <div class="popover">
+        <div id={menu} class="popover">
           <div class="popover-title">{tr('screens.model')}</div>
           {app.value?.presets.map((p) => (
             <button class="menu-item" onClick={() => {

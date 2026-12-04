@@ -3,6 +3,7 @@ import { autoPack, compact, rescale, suggestGrid, type Gravity } from '@kiosko/c
 import { newPage, type Page, type Screen } from '@kiosko/core/model';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
+import { usePopover } from '../forms/popover.ts';
 import { Icon } from '../icons.tsx';
 import { t, tr } from '../i18n.ts';
 import { app, canRedo, canUndo, widgets, draftPage, draftScreen, edit, go, lastFrame, liveMode, page, pageId, redo, screen, selectedTile, showGrid, status, trueSize, undo } from '../store.ts';
@@ -270,15 +271,16 @@ const KEYS: [string, Parameters<typeof tr>[0]][] = [
   ['Esc', 'keys.deselect'],
 ];
 
+/** The stage's keys, in a popover: Esc or a click elsewhere closes it (forms/popover.ts). */
 function Shortcuts() {
-  const [open, setOpen] = useState(false);
+  const { open, toggle, box, button, onKeyDown, onFocusOut } = usePopover();
   return (
-    <div class="add-page">
-      <button class="icon-btn" title={tr('keys.title')} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div ref={box} class="add-page" onKeyDown={onKeyDown} onFocusOut={onFocusOut}>
+      <button ref={button} class="icon-btn" title={tr('keys.title')} aria-expanded={open} onClick={toggle}>
         <Icon name="keyboard" size={16} />
       </button>
       {open && (
-        <div class="popover keys" onMouseLeave={() => setOpen(false)}>
+        <div class="popover keys">
           <div class="popover-title">{tr('keys.title')}</div>
           {KEYS.map(([k, label]) => (
             <div class="key-row">

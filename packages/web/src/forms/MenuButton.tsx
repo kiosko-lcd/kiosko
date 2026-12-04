@@ -26,8 +26,9 @@ export function MenuButton({ label, icon = 'plus', items, onPick }: { label: str
     if (!open) return;
     entries()[0]?.focus();
     const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
+    // Captured: a press that something stops on its way (the stage's tiles) is still elsewhere.
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
   }, [open]);
   const keys = (e: KeyboardEvent) => {
     const all = entries();
