@@ -202,6 +202,8 @@ test('loadsDocs: a relative import or require through a docs or examples folder'
   assert.equal(loadsDocs(['const h = require("./examples/hook.cjs");']), true);
   assert.equal(loadsDocs(['await import(\'../doc/x.mjs\')']), true);
   assert.equal(loadsDocs(['import "./docs/side-effect.js";']), true);
+  assert.equal(loadsDocs(['export { hook } from "./examples/hook.js";']), true);
+  assert.equal(loadsDocs(['import a from "./docsify/a.js";']), false);
   assert.equal(loadsDocs(['import a from "./dist/a.js"; const u = "https://x.dev/docs/a";']), false);
   assert.equal(loadsDocs(['import docs from "docs-lib";']), false);
 });
