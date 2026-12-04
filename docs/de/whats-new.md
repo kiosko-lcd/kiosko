@@ -13,6 +13,26 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.26: Bildschirme, die laut aufrufen, und Plugins, die sagen, was sie kosten
+
+- **Ein Browser-Bildschirm kann laut aufrufen**: ein Signalton, oder
+  Signalton und vorgelesener Aufruf („A 42, Raum 3“), wenn ein Alarm ihn
+  übernimmt oder ein Widget darum bittet, wie die Aufrufe eines
+  Wartezimmers. **Ton: Signaltöne und gesprochene Aufrufe** auf der Karte
+  des Bildschirms einschalten und den Bildschirm einmal berühren: Browser
+  spielen vor einer Berührung nichts ab.
+- **Die nächste Nummer von einem anderen Computer aufrufen**: Mit
+  **Pushes aus dem Netzwerk** erreichen die Empfangsseite (`/call/`) und
+  Pushes von anderen Computern im Netzwerk Kiosko, jeweils mit eigenem
+  Token.
+- **Plugins sagen, was sie kosten**: Speicher und Prozessor auf der Karte
+  jedes Plugins, und eine Warnung beim Hinzufügen eines Widgets, nur wenn
+  diesem Rechner davon zu wenig bleibt. Ein isoliertes Plugin bekommt eine
+  passende Speichergrenze statt 256 MB für alle: Der Bilderrahmen startet
+  bei großen Bildern nicht mehr ständig neu.
+- **Die Besuche von Home Assistant** bleiben nach einem Neustart des
+  Rechners nicht mehr bei „Lese den Verlauf…“ stehen.
+
 ## 0.2.25: Bildschirme, sicher vor den Quantencomputern von morgen
 
 - **Was an deine ESP32- und Browser-Bildschirme geht, bleibt privat**, auch

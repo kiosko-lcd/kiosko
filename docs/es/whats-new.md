@@ -12,6 +12,25 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.26: pantallas que llaman en voz alta y plugins que dicen lo que gastan
+
+- **Una pantalla de navegador puede llamar en voz alta**: un aviso sonoro, o
+  el aviso y la llamada leída («A 42, consulta 3»), cuando una alerta la
+  ocupa o un widget lo pide, como las llamadas de una sala de espera. Activa
+  **Sonido: avisos sonoros y llamadas habladas** en la tarjeta de la
+  pantalla y toca la pantalla una vez: el navegador no suena antes de un
+  toque.
+- **Llama al siguiente turno desde otro ordenador**: con **Push desde la
+  red** activado, la página de recepción (`/call/`) y los push de otros
+  ordenadores de tu red llegan a Kiosko, cada uno con su token.
+- **Los plugins dicen lo que gastan**: memoria y procesador en la tarjeta
+  de cada plugin, y un aviso al añadir un widget, solo si a este equipo le
+  falta. Un plugin aislado recibe un tope de memoria a su medida en vez de
+  256 MB para todos: el Marco de fotos ya no se reinicia una y otra vez con
+  fotos grandes.
+- **Las Visitas de Home Assistant** ya no se quedan en «Leyendo su
+  histórico…» después de reiniciar el equipo.
+
 ## 0.2.25: pantallas a salvo de los ordenadores cuánticos de mañana
 
 - **Lo que mandas a tus pantallas ESP32 y de navegador queda en privado**
