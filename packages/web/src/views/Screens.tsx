@@ -325,11 +325,17 @@ function ScreenDetail({ s, tab, narrow }: { s: Screen; tab: ScreenTab; narrow: b
   }));
   return (
     <section class="card screen-detail" aria-labelledby={`${NAME_ID}-h`}>
-      {narrow && <BackToList />}
+      {narrow && (
+        // On a phone the way back and the screen's actions share a line, so the tabs show on entering.
+        <div class="screen-topline">
+          <BackToList />
+          <ScreenActions s={s} compact />
+        </div>
+      )}
       <h2 ref={heading} id={`${NAME_ID}-h`} class="sr-only" tabIndex={-1}>
         {s.name}
       </h2>
-      <ScreenHead s={s} st={st} set={set} />
+      <ScreenHead s={s} st={st} set={set} narrow={narrow} />
       <ScreenSummary s={s} st={st} wanted={wanted} set={set} select={select} />
       <Tabs idPrefix={TABS_ID} label={t('screens.settingsOf', { name: s.name })} tabs={tabs} active={tab} onSelect={select} />
       <div class="card-foot">
@@ -355,36 +361,65 @@ function attentionText(a: Attention, s: Screen, st: ScreenStatus | undefined, wa
   return `${tr('screens.detected')}: ${wanted?.width}×${wanted?.height}`;
 }
 
-/** Name, state, the editor, export, on/off. */
-function ScreenHead({ s, st, set }: { s: Screen; st: ScreenStatus | undefined; set: SetScreen }) {
+/**
+ * Name, state, the editor, export, on/off. On a phone (`narrow`) the editor and export go up beside
+ * the way back (ScreenDetail) and on/off beside the name: two lines fewer before the tabs.
+ */
+function ScreenHead({ s, st, set, narrow }: { s: Screen; st: ScreenStatus | undefined; set: SetScreen; narrow: boolean }) {
   const state = stateOf(s, st);
+  const onOff = (
+    <span class="switch-label">
+      <Toggle id={`${NAME_ID}-on`} checked={s.enabled} onChange={(v) => set((x) => (x.enabled = v))} />
+      <label for={`${NAME_ID}-on`}>{tr('screens.enabled')}</label>
+    </span>
+  );
+  const pill = (
+    <span class={`status-pill ${st?.paused || !s.enabled ? 'paused' : st?.device.ok ? 'ok' : 'bad'}`} title={st?.paused ? (st.presence?.why ?? state.text) : state.text}>
+      <span class="dot" /> {state.text}
+    </span>
+  );
   return (
     <div class="card-head screen-head">
       <PanelGlyph w={s.width} h={s.height} />
       <input id={NAME_ID} class="title-input" value={s.name} {...typed((text) => set((x) => (x.name = text), `sname-${s.id}`))} aria-label={tr('screens.name')} />
-      <span class={`status-pill ${st?.paused || !s.enabled ? 'paused' : st?.device.ok ? 'ok' : 'bad'}`} title={st?.paused ? (st.presence?.why ?? state.text) : state.text}>
-        <span class="dot" /> {state.text}
-      </span>
-      <div class="screen-head-actions">
-        <button class="btn ghost small" onClick={() => {
-          choose(s.id);
-          go('editor');
-        }}>
-          <Icon name="pencil-ruler" size={14} /> {tr('nav.editor')}
-        </button>
-        {KIOSKO_DEMO ? (
-          <button class="btn ghost small" onClick={() => exportScreen(s.id)}>
-            <Icon name="download" size={14} /> {tr('screens.export')}
-          </button>
-        ) : <a class="btn ghost small" href={`/api/screens/export?id=${encodeURIComponent(s.id)}`} download>
-          <Icon name="download" size={14} /> {tr('screens.export')}
-        </a>}
-        <span class="switch-label">
-          <Toggle id={`${NAME_ID}-on`} checked={s.enabled} onChange={(v) => set((x) => (x.enabled = v))} />
-          <label for={`${NAME_ID}-on`}>{tr('screens.enabled')}</label>
-        </span>
-      </div>
+      {narrow ? (
+        <>
+          {onOff}
+          <div class="screen-head-status">{pill}</div>
+        </>
+      ) : (
+        <>
+          {pill}
+          <div class="screen-head-actions">
+            <ScreenActions s={s} />
+            {onOff}
+          </div>
+        </>
+      )}
     </div>
+  );
+}
+
+/** To the editor with this screen, and exporting its layout. `compact`: export as an icon (its name still read out). */
+function ScreenActions({ s, compact = false }: { s: Screen; compact?: boolean }) {
+  const exportLabel = compact ? <span class="sr-only">{tr('screens.export')}</span> : tr('screens.export');
+  const exportClass = `btn ghost small${compact ? ' icon-only' : ''}`;
+  return (
+    <span class="screen-actions">
+      <button class="btn ghost small" onClick={() => {
+        choose(s.id);
+        go('editor');
+      }}>
+        <Icon name="pencil-ruler" size={14} /> {tr('nav.editor')}
+      </button>
+      {KIOSKO_DEMO ? (
+        <button class={exportClass} title={compact ? tr('screens.export') : undefined} onClick={() => exportScreen(s.id)}>
+          <Icon name="download" size={14} /> {exportLabel}
+        </button>
+      ) : <a class={exportClass} title={compact ? tr('screens.export') : undefined} href={`/api/screens/export?id=${encodeURIComponent(s.id)}`} download>
+        <Icon name="download" size={14} /> {exportLabel}
+      </a>}
+    </span>
   );
 }
 

@@ -999,3 +999,25 @@ ul.plain .pill { margin-left: 6px; }
   .screen-summary .live-thumb { width: min(440px, calc(180px * var(--ar, 1.6))); }
   .screen-head-actions { margin-left: 0; }
 }
+
+/* ---------- Screens on a phone: the tabs in sight on entering a screen, and the strip at the very top while scrolling ---------- */
+.screen-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.btn.icon-only { padding-inline: 8px; }
+.screens-view { --pad-top: 26px; }
+/* A sticky box stops at the view's padding: pulled up by it, the strip sits flush under the top bar instead of 26 px lower with the tab's content showing above it. */
+.screen-detail .tabs { top: calc(-1 * var(--pad-top)); }
+@media (max-width: 1020px) {
+  .screens-view.drilled { --pad-top: 14px; padding-top: var(--pad-top); }
+  /* The way back and the screen's actions on one line; on/off beside the name; the state under them. */
+  .screen-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px -6px 8px; }
+  .screen-topline .screens-back { margin: 0; }
+  .screen-head { gap: 6px 10px; }
+  .screen-head .title-input { flex: 1 1 120px; min-width: 0; }
+  .screen-head-status { flex: 1 0 100%; min-width: 0; }
+  /* The picture at most 120 px tall, each fact on a line (its tab has the whole of it). */
+  .screen-summary { gap: 10px; margin-top: 10px; }
+  .screen-summary .live-thumb { margin: 4px 7px; width: min(440px, calc(120px * var(--ar, 1.6))); }
+  .facts { gap: 3px 12px; }
+  .facts dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen-detail .tabs { margin-top: 10px; }
+}
