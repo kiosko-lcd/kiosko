@@ -11,11 +11,12 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, openSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { tmpdir } from 'node:os';
+import { homedir, hostname, release, tmpdir, userInfo } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize as normPath, resolve } from 'node:path';
 import { THEMES } from '@kiosko/sdk';
 import { CATEGORIES } from '@kiosko/sdk';
+import { buildReport, type Report } from './report.ts';
 import { OFFICIAL_PLUGINS } from './builtin.ts';
 import { PluginAudits } from './plugin-audits.ts';
 import { IntegrityError, PlatformError, installPlugin, packageName, reloadPlugin, removePlugin } from './plugins-manage.ts';
@@ -364,6 +365,71 @@ export function startServer(o: ServerOptions) {
     };
   }
 
+  /**
+   * "Report a problem" (report.ts): the technical part of a GitHub issue, from
+   * what this Kiosko is and how it is doing, hidden what must be. Only for
+   * the editor to show and the person to send, or not.
+   */
+  function problemReport(): Report {
+    const st = fullStatus();
+    const byId = new Map(st.screens.map((s) => [s.id, s]));
+    let user = '';
+    try {
+      user = userInfo().username;
+    } catch {
+      /* no user name here (some containers) */
+    }
+    const failing = (list: string[]) => [...new Set(list)];
+    const problems = [
+      // A profile's name is the person's own words ("Family"): only that it is one.
+      ...failing(st.sources.filter((x) => !x.ok && x.error).map((x) => `source ${x.type}${x.profile ? ' (a profile)' : ''}: ${x.error}`)),
+      ...failing(st.fetches.filter((x) => !x.ok && x.error).map((x) => `widget ${x.type}: ${x.error}`)),
+      ...st.jobs.filter((j) => j.enabled && j.failures > 0).map((j) => `job ${j.type}: ${j.failures} failure${j.failures === 1 ? '' : 's'} in a row${j.lastRun?.error ? `, ${j.lastRun.error}` : ''}`),
+      ...st.jobs.filter((j) => j.problem).map((j) => `job ${j.type}: ${j.problem}`),
+    ];
+    return buildReport({
+      version: o.version,
+      platform: process.platform,
+      arch: process.arch,
+      osRelease: release(),
+      node: process.version,
+      locale: resolveLocale(runtime.config),
+      install: { kind: install.kind, service: install.service },
+      sandbox: !!sandboxInfo,
+      demo: runtime.demoMode,
+      plugins: runtime.registry.catalog('en').map((p) => ({
+        id: p.id,
+        version: p.version,
+        official: p.builtin || officialIds.has(p.id),
+        origin: p.origin,
+        enabled: p.enabled,
+        ...(p.isolation ? { isolation: { state: p.isolation.state, lastError: p.isolation.lastError ?? null } } : {}),
+      })),
+      refused: runtime.registry.refused.map((r) => ({ id: r.id ?? 'a plugin', why: r.reason })),
+      loadProblems: runtime.registry.problems.map((x) => x.message),
+      screens: runtime.config.screens.map((c) => {
+        const s = byId.get(c.id);
+        return {
+          driver: c.device.driver,
+          width: c.width,
+          height: c.height,
+          ...(c.rotate ? { rotate: c.rotate } : {}),
+          enabled: c.enabled !== false,
+          ...(s?.presence ? { presence: s.presence.state } : {}),
+          ...(s?.device ? { deviceOk: s.device.ok, deviceCode: s.device.code ?? undefined, deviceMessage: s.device.message ?? undefined } : {}),
+          ...(s ? { paused: !!s.paused, thread: !!s.thread?.on } : {}),
+          ...(s?.frames ? { fps: s.frames.fps } : {}),
+        };
+      }),
+      problems,
+      alerts: runtime.listAlerts().map((a) => ({ plugin: (a.from ?? a.id).split('/')[0]!.split(':')[0]! })),
+      logs: runtime.logs,
+      home: homedir(),
+      user,
+      hostname: hostname(),
+    });
+  }
+
   const remote = remoteApi({
     runtime,
     version: o.version,
@@ -691,6 +757,7 @@ export function startServer(o: ServerOptions) {
     }
 
     if (p === '/api/logs' && m === 'GET') return json(res, 200, runtime.logs.slice(-200));
+    if (p === '/api/report' && m === 'GET') return json(res, 200, problemReport());
 
     // Values to offer for an option, from a source's live data (or its demo data before there is any):
     // of the widget's source profile (`profile`), when it reads one.
