@@ -206,7 +206,8 @@ export function normalizeThemeSchedule(raw: unknown): { themeSchedule?: ThemePoi
  * fields of the wrong kind, are left out; no rules left, no `showWhen` (the
  * page rotates as it always did). `inRotation` is kept only with rules. A
  * rule with keys this version doesn't know (a newer Kiosko's condition) is
- * kept even with nothing here to check: it never holds here (`evalRule`).
+ * kept even with nothing here to check, and counts as no rule: it never
+ * holds, and the page rotates as without it (`pageHasRules`).
  */
 export function normalizeShowWhen(raw: unknown, inRotation: unknown): { showWhen?: ShowWhenRule[]; inRotation?: boolean } {
   if (!Array.isArray(raw)) return {};
