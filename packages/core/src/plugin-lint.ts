@@ -54,11 +54,15 @@ const isSecret = (f: Field) => {
   return s.kind === 'string' && !!s.secret;
 };
 
-/** Names of a server: whole, or as the last word of a longer name (`apiUrl`, `mqtt_broker`, `API_HOST`). */
-const SERVER_NAME = /^(host(name)?|ur[il]|server|endpoint|broker|address|base_?url)$/i;
+/**
+ * Names of a server: whole, or as the last word of a longer name (`apiUrl`,
+ * `mqtt_broker`, `API_HOST`). `address` only whole: as a last word it is as
+ * often an e-mail's or a MAC's (`emailAddress`, `macAddress`) as a server's.
+ */
+const SERVER_NAME = /^(host(name)?|ur[il]|server|endpoint|broker|base_?url)$/i;
 function serverName(name: string): boolean {
   const words = name.replace(/([a-z\d])([A-Z])/g, '$1_$2').split(/[_-]+/);
-  return SERVER_NAME.test(name) || SERVER_NAME.test(words.at(-1) ?? '') || SERVER_NAME.test(words.slice(-2).join(''));
+  return /^address$/i.test(name) || SERVER_NAME.test(name) || SERVER_NAME.test(words.at(-1) ?? '') || SERVER_NAME.test(words.slice(-2).join(''));
 }
 
 /**
