@@ -2,7 +2,7 @@
  * The official plugins (official.ts) as the store offers them: each has a
  * manifest, a category, its texts in every language Kiosko speaks and a
  * picture, in the catalogue that comes with Kiosko (assets/store-index.json,
- * refreshed with scripts/store/build-index.ts --snapshot) and, where the
+ * refreshed from the site with scripts/store/snapshot.ts) and, where the
  * plugin repos are cloned next to Kiosko (../kiosko-plugins), in each repo.
  */
 import assert from 'node:assert/strict';
@@ -37,7 +37,7 @@ test('the catalogue that comes with Kiosko has every official plugin: manifest, 
   for (const o of OFFICIAL_PLUGINS) {
     const p = index.plugins.find((x) => x.package === o.npm);
     if (!p) {
-      problems.push(`${o.id}: not in assets/store-index.json (refresh it: node --conditions=source scripts/store/build-index.ts --out tmp/store --snapshot packages/server/assets/store-index.json)`);
+      problems.push(`${o.id}: not in assets/store-index.json (refresh it from the site: node --conditions=source scripts/store/snapshot.ts)`);
       continue;
     }
     if (p.tier !== 'official') problems.push(`${o.id}: tier ${p.tier}`);

@@ -5,8 +5,8 @@
 //   plugin-process.js an isolated plugin's process (see core/isolation/)
 //   sdk.js, kit.js…   what third-party plugins import (see core/sdk-resolver.ts)
 //   web/              the editor
-//   assets/           the plugin store's catalogue at release time (refresh it first:
-//                     node --conditions=source scripts/store/build-index.ts --out tmp/store --snapshot packages/server/assets/store-index.json)
+//   assets/           the plugin store's catalogue at release time (refresh it first, from the site:
+//                     node --conditions=source scripts/store/snapshot.ts)
 //   package.json      `kiosko` binary; only native/data packages stay as dependencies
 //
 //   node scripts/build-dist.mjs && cd dist/kiosko && npm pack
