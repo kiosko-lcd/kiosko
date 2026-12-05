@@ -17,12 +17,12 @@
 import { randomBytes } from 'node:crypto';
 import { hostname } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Pairing, REMOTE_PROTO, RemoteDevice, ScreenError, downloadFirmware, firmwareOffer, newScreen, otaUpdate, remoteBrowser, screenLogs, starterPage, unpairScreen, type Config, type Registry, type Rotation, type Runtime, type Screen } from '@kiosko/core';
+import { Pairing, REMOTE_PROTO, RemoteDevice, ScreenError, downloadFirmware, firmwareOffer, newScreen, otaUpdate, remoteBrowser, screenLogs, starterPage, unpairScreen, type Config, type ConfigCommitter, type Registry, type Rotation, type Runtime, type Screen } from '@kiosko/core';
 
 export interface RemoteApiContext {
   runtime: Runtime;
-  /** Saves and applies a new config (and tells the editors). */
-  commit(cfg: Config): void;
+  /** Saves and applies a new config (and tells the editors), saying who changed it. */
+  commit(cfg: Config, by: ConfigCommitter): void;
   json(res: ServerResponse, status: number, data: unknown): void;
   body(req: IncomingMessage, limit?: number): Promise<unknown>;
   /** Tests: where a screen is, instead of mDNS. */
@@ -142,7 +142,7 @@ export function remoteApi(ctx: RemoteApiContext) {
         s = remoteScreen(ctx.runtime.registry, info, hex, ctx.runtime.config.locale === 'auto' ? 'en' : ctx.runtime.config.locale, undefined, pq);
         cfg.screens.push(s);
       }
-      ctx.commit(cfg);
+      ctx.commit(cfg, { kind: 'pairing', driver: 'remote', change: 'pair', screen: s.id });
       return ctx.json(res, 200, { ok: true, screenId: s.id }), true;
     }
 
@@ -174,7 +174,7 @@ export function remoteApi(ctx: RemoteApiContext) {
           const cfg = structuredClone(ctx.runtime.config);
           const s = cfg.screens.find((x) => x.id === id)!;
           if (s.device.driver === 'remote') delete s.device.key;
-          ctx.commit(cfg);
+          ctx.commit(cfg, { kind: 'pairing', driver: 'remote', change: 'unpair', screen: id });
           return ctx.json(res, 200, { ok: true, told }), true;
         }
         if (!key) return ctx.json(res, 409, { error: 'not paired', code: 'remote.notPaired' }), true;

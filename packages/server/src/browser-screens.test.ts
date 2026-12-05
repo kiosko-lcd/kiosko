@@ -4,7 +4,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { CANVAS, Registry, Runtime, normalize, type Config } from '@kiosko/core';
+import { CANVAS, Registry, Runtime, normalize, onConfigCommit, type Config, type ConfigCommitter } from '@kiosko/core';
 import type { Patch } from '@kiosko/core/viewer-kit';
 import type { Canvas } from '@kiosko/sdk';
 
@@ -203,6 +203,8 @@ test('network screens: only the viewer is served there; the editor and its API a
 test('browser screens: pair with the code it shows (a wrong one first), frames, turning, reload, revoke', async (t) => {
   const k = await kiosko(t, { enabled: true, host: '127.0.0.1', port: await freePort() });
   await k.srv.networkScreensReady();
+  const commits: ConfigCommitter[] = [];
+  t.after(onConfigCommit((c) => c.path === k.configPath && commits.push(c.by)));
   const v = viewer(k);
   await until(() => state(v).kind === 'pairing');
   const first = (state(v) as { code: string }).code;
@@ -281,6 +283,12 @@ test('browser screens: pair with the code it shows (a wrong one first), frames, 
   const frames = again.frames.length;
   await new Promise((r) => setTimeout(r, 400));
   assert.equal(again.frames.length, frames, 'no frame after revoking');
+  // Each change was a commit, saying who made it: the pairing, the screen following its browser once, the revoking.
+  assert.deepEqual(commits, [
+    { kind: 'pairing', driver: 'browser', change: 'pair', screen: s.id },
+    { kind: 'follow', screen: s.id },
+    { kind: 'pairing', driver: 'browser', change: 'unpair', screen: s.id },
+  ]);
 });
 
 test('browser screens: a key Kiosko does not have gets nothing, and the viewer goes back to pairing', async (t) => {
