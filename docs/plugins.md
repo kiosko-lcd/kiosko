@@ -323,11 +323,12 @@ value before applying a config someone else (or an AI) wrote. Switches that
 turn on a fixed tool (read git status) don't need it.
 
 Keep a secret in the same object as the field that says where it is sent,
-marked `'network'`: `kiosko config import` keeps a secret a file leaves empty
-only while that field stays the same, so a token never follows a changed URL
-to another server. `kiosko plugins check` warns of a secret with no such field
-next to it (a key for one fixed service has none to have: the warning only
-reminds you).
+and mark that field `'network'`: `kiosko config import` keeps a secret a file
+leaves empty only while that field stays the same, so a token never follows a
+changed URL to another server, and it lists the field before applying.
+`kiosko plugins check` warns of a field named like a server (`host`, `url`,
+`broker`, `apiUrl`…) or with `format: 'url'`, next to a secret and not marked
+`'network'`. A key for one fixed service, with no server next to it, is fine.
 
 ## Lists
 
