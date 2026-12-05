@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { definePlugin, defineWidget } from '@kiosko/sdk';
-import { normalize } from './config/store.ts';
-import { whenMatches, type Page, type Screen, type ShowWhenRule } from './config/model.ts';
-import { ContextEngine, choosePage, compareValue, evalRule, inTimeWindow, matchApp, matchingPages, needsApps, ruleSources, valueAt, type ContextEnv } from './context.ts';
+import { loadConfig, normalize, saveConfig } from './config/store.ts';
+import { pageHasRules, whenMatches, type Page, type Screen, type ShowWhenRule } from './config/model.ts';
+import { ContextEngine, choosePage, compareValue, evalRule, inRotation, inTimeWindow, matchApp, matchingPages, needsApps, ruleSources, valueAt, type ContextEnv } from './context.ts';
 import { pickPage } from './layout/stack.ts';
 import { Registry } from './registry.ts';
 import { Runtime } from './runtime.ts';
@@ -243,6 +245,47 @@ test('context: normalize keeps good rules, drops empty ones, and leaves pages wi
   assert.equal('showWhen' in s.pages[1]!, false, 'no rule left: no showWhen');
   assert.equal('inRotation' in s.pages[1]!, false);
   assert.deepEqual(s.context, { holdMs: 1234 });
+});
+
+test('context: a page whose only rule has conditions this version does not know keeps it, and rotates exactly as a page without rules', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-context-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'config.json');
+  const future = { futureCondition: { network: 'home' } } as ShowWhenRule;
+  const pages = (rule: boolean): Partial<Page>[] => [
+    { id: 'a', durationMs: 20_000 },
+    { id: 'f', durationMs: 30_000, ...(rule ? { showWhen: [future] } : {}) },
+    { id: 'w', durationMs: 25_000, when: 'work', ...(rule ? { showWhen: [{ ...future, label: 'Later' }] } : {}) },
+    { id: 'g', durationMs: 40_000, showWhen: [{ app: 'g' }] },
+  ];
+  const screen = (rule: boolean) => ({ id: 's', name: 'S', width: 320, height: 240, pages: pages(rule) });
+  saveConfig(normalize({ screens: [screen(true)] }), file);
+  const s = loadConfig(file).config.screens[0]!;
+  const plain = normalize({ screens: [screen(false)] }).screens[0]!;
+  assert.deepEqual(s.pages[1]!.showWhen, [future], 'kept through a save and a load');
+  assert.deepEqual(s.pages[2]!.showWhen, [{ ...future, label: 'Later' }]);
+  assert.equal(pageHasRules(s.pages[1]!), false);
+  assert.equal(inRotation(s.pages[1]!), true);
+  assert.equal(pageHasRules(s.pages[3]!), true);
+  // It never brings its page up; the page that has a real rule still comes.
+  assert.deepEqual(matchingPages(s, env({ apps: ['g'] }), false).map((m) => m.page.id), ['g']);
+  assert.deepEqual(matchingPages(s, env(), true), []);
+  let checked = 0;
+  for (const working of [true, false]) {
+    for (const pinned of [null, 'a', 'w']) {
+      for (const context of [null, 'g']) {
+        for (let now = 1_700_000_000_000; now < 1_700_000_000_000 + 3_600_000; now += 7_000) {
+          assert.equal(choosePage(s, now, working, pinned, context)?.id, choosePage(plain, now, working, pinned, context)?.id);
+          checked++;
+        }
+      }
+    }
+  }
+  assert.ok(checked > 6000);
+  // Next to pages that only come up on their own, it is still the rotation.
+  const lone = (rule: boolean) => normalize({ screens: [{ id: 'l', pages: [{ id: 'f', ...(rule ? { showWhen: [future] } : {}) }, { id: 'g', showWhen: [{ app: 'g' }] }] }] }).screens[0]!;
+  for (let now = 0; now < 600_000; now += 13_000) assert.equal(choosePage(lone(true), now, false, null, null)?.id, choosePage(lone(false), now, false, null, null)?.id);
+  assert.equal(choosePage(lone(true), 0, false, null, null)?.id, 'f');
 });
 
 // ---------------------------------------------------------------- with the runtime

@@ -18,7 +18,7 @@ import { MAX_CONCURRENT } from './animation.ts';
 import { logClock } from './log-time.ts';
 import { composePage, composeWidget, type ComposeResult, type TileSize, tileState } from './compositor.ts';
 import { ThemeClock, themeChoice } from './config/theme-schedule.ts';
-import { isWorking, screenTouch, widgetsOf, type Config, type Page, type Screen, type WidgetInstance, whenMatches } from './config/model.ts';
+import { isWorking, pageHasRules, screenTouch, widgetsOf, type Config, type Page, type Screen, type WidgetInstance, whenMatches } from './config/model.ts';
 import { ContextEngine, matchingPages, needsApps, reachablePages, ruleSources, type ContextEnv, type ContextPick, type ContextReason } from './context.ts';
 import { parseSourceKey, resolveSourceKey, sourceKeysOf } from './config/profiles.ts';
 import { backgroundSources } from './config/sources.ts';
@@ -756,7 +756,7 @@ export class Runtime extends EventEmitter implements RunnerHost, ThreadOwner {
     };
     this.contextEngine.retain(new Set(this.config.screens.map((s) => s.id)));
     for (const r of this.runners.values()) {
-      const has = r.screen.enabled && !r.paused && r.screen.pages.some((p) => p.showWhen?.length);
+      const has = r.screen.enabled && !r.paused && r.screen.pages.some(pageHasRules);
       const pick = has ? this.contextEngine.step(r.screen, matchingPages(r.screen, env, working), now) : null;
       const was = r.context;
       r.setContext(pick);
