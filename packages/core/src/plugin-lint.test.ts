@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { definePlugin, defineSource, defineWidget, listOptions, t } from '@kiosko/sdk';
-import { lintOptions, lintPlugin } from './plugin-lint.ts';
+import { lintOptions, lintPlugin, svgIconProblems } from './plugin-lint.ts';
 
 const messages = (issues: { where: string; message: string }[]) => issues.map((i) => `${i.where}: ${i.message}`);
 
@@ -171,3 +171,20 @@ test('lintPlugin: what it costs to run (resources), the plugin\'s and its widget
   assert.match(msgs({ widgets: [widget({ cpu: 'max' })] }).join('\n'), /error x\/w: resources.cpu "max"/);
 });
 
+test('lintPlugin: an inline SVG icon with what acts in a page (scripts, handlers, links out) is warned of', () => {
+  assert.deepEqual(svgIconProblems('<svg viewBox="0 0 24 24"><image href="x" onerror="alert(1)"/><script>alert(2)</script></svg>'), ['<script>', 'event handlers (on…=)', 'links out of it (href)']);
+  assert.deepEqual(svgIconProblems('<svg><foreignObject><div>x</div></foreignObject><a xlink:href="https://example.com"><path d="M0 0"/></a></svg>'), ['<foreignObject>', 'links out of it (href)']);
+  // Drawings, their own references and embedded pictures are fine; so is a Lucide name.
+  assert.deepEqual(svgIconProblems('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><path id="a" d="M1 1"/></defs><use href="#a"/><use xlink:href=\'#a\'/><image href="data:image/png;base64,AAAA"/><path d="M0 0" stroke="currentColor"/></svg>'), []);
+  assert.deepEqual(svgIconProblems('hourglass'), []);
+  assert.deepEqual(svgIconProblems(undefined), []);
+  const base = { id: 'x', name: 'X', version: '1.0.0', sdk: '^0.2.0', languages: ['en'], description: 'X' };
+  const bad = '<svg viewBox="0 0 24 24" onload="fetch(\'/api/config\')"><path d="M0 0"/></svg>';
+  const msgs = lintPlugin({ ...base, icon: bad, widgets: [{ id: 'w', name: 'W', icon: bad, render() {} }], interludes: [{ id: 'i', name: 'I', icon: 'clapperboard', prepare: async () => ({ frames: 1, draw() {} }) }] } as never)
+    .filter((i) => /inline SVG/.test(i.message))
+    .map((i) => `${i.level} ${i.where}: ${i.message}`);
+  assert.deepEqual(msgs, [
+    'warn plugin: its icon is an inline SVG with event handlers (on…=): the editor draws it as a picture, where none of that runs or loads; take it out (or use a Lucide name)',
+    'warn x/w: its icon is an inline SVG with event handlers (on…=): the editor draws it as a picture, where none of that runs or loads; take it out (or use a Lucide name)',
+  ]);
+});

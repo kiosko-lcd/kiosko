@@ -88,18 +88,41 @@ function knownLanguage(tag: string): boolean {
   }
 }
 
+/**
+ * What an inline SVG icon has that acts when SVG is a page's markup: scripts,
+ * event handlers, embedded HTML, links out of it (`href` to anything but `#…`
+ * or `data:`). The editor draws such an icon as a picture, where none of them
+ * runs or loads: they only make the plugin look like it tries.
+ */
+export function svgIconProblems(icon: string | undefined): string[] {
+  if (!icon?.trim().startsWith('<')) return [];
+  const out: string[] = [];
+  if (/<script\b/i.test(icon)) out.push('<script>');
+  if (/\son[a-z]+\s*=/i.test(icon)) out.push('event handlers (on…=)');
+  if (/<foreignObject\b/i.test(icon)) out.push('<foreignObject>');
+  const links = [...icon.matchAll(/\s(?:xlink:)?href\s*=\s*["']?\s*([^"'\s>]*)/gi)].map((m) => m[1]!);
+  if (links.some((h) => !h.startsWith('#') && !/^data:/i.test(h))) out.push('links out of it (href)');
+  return out;
+}
+
 /** A widget, source or interlude without its options, for the languages of its own texts. */
 const bare = <T extends { options?: unknown }>(x: T): T => ({ ...x, options: undefined });
 
 export function lintPlugin(def: PluginDefinition): LintIssue[] {
   const out: LintIssue[] = [];
   const add = (level: LintIssue['level'], where: string, message: string) => out.push({ level, where, message });
+  // An inline SVG icon is drawn as a picture: what would act in a page does nothing there.
+  const checkIcon = (where: string, icon: string | undefined) => {
+    const found = svgIconProblems(icon);
+    if (found.length) add('warn', where, `its icon is an inline SVG with ${found.join(', ')}: the editor draws it as a picture, where none of that runs or loads; take it out (or use a Lucide name)`);
+  };
   if (!ID.test(def.id ?? '')) add('error', 'plugin', `id ${JSON.stringify(def.id)}: lowercase letters, digits and dashes`);
   if (!/^\d+\.\d+\.\d+/.test(def.version ?? '')) add('error', 'plugin', `version ${JSON.stringify(def.version)} is not semver`);
   if (!def.sdk) add('warn', 'plugin', 'say which plugin API it is written for: `sdk: "^0.2.0"` (and `kiosko.sdk` in package.json, so an incompatible Kiosko never runs it)');
   const reaches = (def.sources ?? []).length > 0 || (def.widgets ?? []).some((w) => w.fetch);
   if (reaches && !def.permissions) add('warn', 'plugin', 'it reads data: declare `permissions` (hosts, programs, files, devices) so people know before installing');
   if (!def.description) add('warn', 'plugin', 'a description, for the Plugins page and the store');
+  checkIcon('plugin', def.icon);
   // What the store reads: the licence, where it is useful, how it is sold.
   if (def.license) {
     try {
@@ -134,6 +157,7 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
       add('error', where, 'a device id: lowercase letters, digits and dashes');
       continue;
     }
+    checkIcon(where, d.icon);
     if (!screens.has(d.id)) add('error', where, `declare it in \`permissions.screens: ['${d.id}']\`: Kiosko leaves out a screen a plugin doesn't declare`);
     if (typeof d.open !== 'function') add('error', where, 'it needs `open(ctx)`');
     try {
@@ -236,6 +260,7 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
     out.push(...lintOptions(where, w.options, 'widget'));
     if (!w.demo) add('warn', where, 'no `demo`: the gallery, the editor and the store show it empty');
     if (!w.icon) add('warn', where, 'an icon (a Lucide name)');
+    checkIcon(where, w.icon);
     const min = w.size?.min, pref = w.size?.preferred;
     if (min && pref && (min.w > pref.w || min.h > pref.h)) add('error', where, `size.min ${min.w}×${min.h} is bigger than size.preferred ${pref.w}×${pref.h}`);
     if (!pref) add('warn', where, 'a size.preferred, what it is dropped at');
@@ -272,6 +297,7 @@ export function lintPlugin(def: PluginDefinition): LintIssue[] {
   for (const i of def.interludes ?? []) {
     const where = part('interlude', i as InterludeDefinition<any>);
     out.push(...lintOptions(where, i.options, 'interlude'));
+    checkIcon(where, i.icon);
   }
   for (const tp of def.templates ?? []) {
     const where = `${def.id}/${tp.id} template`;
