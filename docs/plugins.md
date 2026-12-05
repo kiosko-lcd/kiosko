@@ -322,6 +322,14 @@ the value (an image path or URL). They become `x-risk` in the
 value before applying a config someone else (or an AI) wrote. Switches that
 turn on a fixed tool (read git status) don't need it.
 
+Keep a secret in the same object as the field that says where it is sent,
+and mark that field `'network'`: `kiosko config import` keeps a secret a file
+leaves empty only while that field stays the same, so a token never follows a
+changed URL to another server, and it lists the field before applying.
+`kiosko plugins check` warns of a field named like a server (`host`, `url`,
+`broker`, `apiUrl`…) or with `format: 'url'`, next to a secret and not marked
+`'network'`. A key for one fixed service, with no server next to it, is fine.
+
 ## Lists
 
 A widget that lists things (pipelines, reviews, tasks, disks…) uses the
