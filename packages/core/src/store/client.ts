@@ -92,6 +92,19 @@ export function searchText(p: StorePlugin): string {
   return [p.id, p.package, all(p.name), all(p.description), p.tags.join(' '), p.categories.join(' '), ...p.widgets.map((w) => all(w.name)), ...p.interludes.map((i) => all(i.name))].join(' ').toLowerCase();
 }
 
+/**
+ * Every picture and clip a plugin's entry points at (widget shots, interlude
+ * posters and clips, its cover), as paths from the site's root, sorted and
+ * without repeats: what has to answer on the site for its card to show.
+ */
+export function picturePaths(p: Pick<StorePlugin, 'widgets' | 'interludes' | 'cover'>): string[] {
+  const all = new Set<string>();
+  for (const w of p.widgets) for (const f of Object.values(w.shots ?? {})) all.add(f);
+  for (const i of p.interludes) for (const f of [i.poster, i.video]) if (f) all.add(f);
+  if (p.cover) all.add(p.cover);
+  return [...all].sort();
+}
+
 /** Whether every word of a query is in the plugin's text. */
 export function matches(p: StorePlugin, query: string, text = searchText(p)): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
