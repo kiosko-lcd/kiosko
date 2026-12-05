@@ -1721,6 +1721,12 @@ Lo que cambia en el camino:
       ejecuta o lee rutas (`x-risk: exec | path`) y lo que ata a la máquina
       (`x-scope: device`, nuevo) no se cambia desde la nube; equipos
       vinculados con un código (RFC 8628) y su propia clave.
+    - *Alta*: instalado en modo nube (casilla del instalador, `--cloud` o
+      `provision.json`), el propio panel enseña el código, la URL corta
+      (`kioskolcd.dev/v`) y un QR; se entra, se inicia sesión y se da de
+      alta como nuevo o como sustituto de otro (la reinstalación recupera
+      la configuración). También desde la terminal (`kiosko cloud link`,
+      el mismo código, con QR y `--json`) y desde el editor local.
     - *Base*: `kiosko config import` (secretos que no siguen a una URL
       cambiada, valores con riesgo) y el transporte de la demo del editor.
     - *Hallazgo*: `homeassistant.broker` no está marcado como `network` y
@@ -1729,9 +1735,10 @@ Lo que cambia en el camino:
       instalación, D1, todo en jurisdicción UE) y Auth0 con datos en la UE;
       0–5 $/mes al empezar, 6–11 $/mes con 10.000 instalaciones. Servidor
       también en Node + SQLite para desarrollar, probar y autoalojar.
-    - *Orden*: F0 cimientos, F1 copia, F2 edición remota y despliegue, F3
-      secretos y fusión (todo sin contratar nada), F4 puesta en marcha, F5
-      servicio (organizaciones, flotas, despliegues firmados).
+    - *Orden*: F0 cimientos, F1 alta y copia, F2 edición remota y
+      despliegue, F3 secretos y fusión (todo sin contratar nada), F4
+      puesta en marcha, F5 servicio (organizaciones, flotas, despliegues
+      firmados).
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como

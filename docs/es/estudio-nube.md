@@ -2,7 +2,8 @@
 
 Fecha: 2026-12-05. Abre el punto 79 del [plan](plan.md#pendiente). Es un
 estudio: no hay código todavía, y nada de lo que propone exige contratar un
-servidor hasta la fase F4 (§15).
+servidor hasta la fase F4 (§15). Ampliado el mismo día con el alta desde el
+propio panel en modo nube (§5.3) y desde la terminal (§5.5).
 
 **Objetivo:** que quien quiera pueda guardar la configuración de su Kiosko en
 la nube, verla y cambiarla desde cualquier sitio con su cuenta (OpenID
@@ -71,11 +72,14 @@ cambiado se lleva la contraseña (§4.5).
    los tokens no tocan el JavaScript del navegador; una cookie de sesión
    `HttpOnly`. Cualquier proveedor que cumpla el estándar; la identidad es
    `(iss, sub)`.
-7. **Equipos vinculados con un código** (concesión de dispositivo,
-   RFC 8628): el editor local enseña un código y un QR, el usuario lo aprueba
-   en la web con su cuenta. El equipo se identifica con una clave propia
-   (Ed25519); la nube solo guarda la pública. Cada equipo solo ve su propia
-   instalación.
+7. **Equipos dados de alta con un código** (concesión de dispositivo,
+   RFC 8628). Si se instaló en **modo nube**, el propio panel enseña el
+   código, la URL corta (`kioskolcd.dev/v`) y un QR: se entra, se inicia
+   sesión y el Kiosko queda dado de alta, sin tocar la máquina. También
+   desde la terminal (`kiosko cloud link`: el mismo código, con su QR), y en
+   el editor local para un Kiosko que ya funcionaba. El equipo se identifica
+   con una clave propia (Ed25519); la nube solo guarda la pública. Cada
+   equipo solo ve su propia instalación.
 8. **Revisiones inmutables** con un borrador en la nube y un botón
    «Desplegar». El equipo informa de qué revisión aplicó y cómo fue. Los
    conflictos (cambios a la vez en casa y en la nube) se detectan y se
@@ -90,14 +94,14 @@ cambiado se lleva la contraseña (§4.5).
     no pasa nada) y D1 para el índice de cuentas, en jurisdicción UE. Coste
     de arranque: de 0 a 5 $/mes; con 10.000 instalaciones, unos 6–11 $/mes.
     La identidad, gratis en esos números (Auth0 con datos en la UE: los
-    equipos no cuentan como usuarios). Lo caro es el tiempo: 21–34 jornadas
+    equipos no cuentan como usuarios). Lo caro es el tiempo: 22–36 jornadas
     hasta abrirlo, y la operación (§12).
 11. **Sin atarse:** el servidor se escribe contra una interfaz de
     almacenamiento con dos adaptadores, Cloudflare y Node + SQLite. El de
     Node sirve para desarrollar y probar en local, en la CI sin secretos y
     para quien quiera alojar su propia nube (empresas que no pueden usar una
     ajena).
-12. **Plan:** F0 cimientos, F1 copia de seguridad, F2 edición remota y
+12. **Plan:** F0 cimientos, F1 alta y copia de seguridad, F2 edición remota y
     despliegue, F3 secretos, todo en local con un servidor de desarrollo y
     un OIDC de pruebas en Docker. **Solo F4 contrata algo** (Cloudflare y el
     proveedor de identidad). F5 es el servicio: organizaciones, flotas,
@@ -165,6 +169,11 @@ Lo que la nube reaprovecha, y lo que cambia su diseño:
 - **Ya hay un Worker de Cloudflare** en `kioskolcd.dev` (el que elige el
   idioma de la portada), desplegado a mano con un token temporal. El dominio
   y el correo entrante ya están en Cloudflare.
+- **El panel ya saluda la primera vez**: `welcome.ts` pinta una tarjeta con
+  cómo abrir el editor hasta que se termina la configuración, en cada
+  pantalla y en su idioma. Es donde iría el código de alta (§5.3). Los
+  plugins Share y Telegram ya pintan QR nítidos en los paneles (generador
+  de Nayuki, MIT); el núcleo todavía no.
 - **El editor local no tiene usuario ni contraseña**: escucha en
   `127.0.0.1:7420` y se protege de CSRF (cabecera `X-Kiosko: 1`) y de *DNS
   rebinding* (lista de `Host`). Por eso esta propuesta no expone el editor
@@ -183,8 +192,9 @@ Lo que la nube reaprovecha, y lo que cambia su diseño:
 - R1. Kiosko autónomo sigue siendo lo normal. Sin enlace, no se carga nada
   de la nube ni se abre ninguna conexión (el principio de no gastar en lo
   que no se usa).
-- R2. Vincular un Kiosko a una cuenta en menos de un minuto, sin copiar
-  tokens a mano.
+- R2. Dar de alta un Kiosko en una cuenta en menos de un minuto, sin copiar
+  tokens a mano y, si se instaló en modo nube, sin tocar la máquina: con el
+  código que enseña el panel.
 - R3. Cada guardado en casa sube a la nube (copia), con historial y
   restauración.
 - R4. Editar en la web y desplegar: el equipo aplica en segundos si está
@@ -207,11 +217,12 @@ acceso remoto al editor local por un túnel (§3.2); facturación.
 |---|---|---|
 | Autónomo | Lo de hoy. Nada sale del equipo. | Por defecto |
 | Copia | Cada guardado sube a la nube. En la web se ve el historial y se prepara una restauración, pero la nube no cambia nada en casa sin que el equipo lo traiga. | Vincular |
-| Edición remota | Además, lo que se despliega desde la web se aplica solo. | Un interruptor en el editor local: «Aceptar cambios desde la nube» |
+| Edición remota | Además, lo que se despliega desde la web se aplica solo. | Instalar en modo nube (§5.3), o un interruptor en el editor local: «Aceptar cambios desde la nube» |
 | Gestionado (F5) | La nube manda; el editor local queda en solo lectura. Para flotas. | El equipo, al vincularse a una organización |
 
-El interruptor de la edición remota vive en el equipo a propósito: quien
-tiene el equipo decide si acepta órdenes de fuera.
+El permiso para la edición remota se da en el equipo a propósito: quien
+tiene el equipo decide si acepta órdenes de fuera, al instalarlo o después,
+y lo puede quitar en cualquier momento.
 
 ---
 
@@ -377,24 +388,35 @@ config import`; con la nube sería peor. Arreglo: `'x-risk': 'network'` en
 
 ### 5.2 Equipos: vincular con un código
 
-El flujo de la concesión de dispositivo (RFC 8628), adaptado:
+El flujo de la concesión de dispositivo (RFC 8628), adaptado. Lo que se da
+de alta es el **Kiosko** (la máquina), con todas sus pantallas: un Kiosko
+mueve varios paneles (USB, ESP32, navegadores) y todos pasan a la cuenta a
+la vez.
 
-1. En el editor local, *Ajustes → Nube → Conectar* (o `kiosko cloud link`).
-   Kiosko crea sus claves en `<home>/cloud/` (0600): una Ed25519 para
+1. Kiosko crea sus claves en `<home>/cloud/` (0600): una Ed25519 para
    firmar y una de cifrado híbrida X25519 + ML-KEM-768 para recibir
    secretos (§8.2).
-2. Kiosko pide un código a la nube y manda las claves públicas, su nombre,
-   versión y plataforma. Recibe `user_code` (`WDJB-MJHT`), la URL
-   (`https://app.kioskolcd.dev/vincular`) y la URL con el código dentro.
-3. El editor local enseña el código y un QR de esa URL (el núcleo no pinta
-   QR en los paneles; más adelante, el asistente de la primera vez podría
-   enseñarlo también en el panel).
+2. Pide un código a la nube y manda las claves públicas, su nombre, versión,
+   plataforma y las pantallas que tiene (tipo y tamaño). Recibe `user_code`
+   (`WDJB-MJHT`), la URL corta y la URL con el código dentro.
+3. Enseña el código: **en los propios paneles** si se instaló en modo nube
+   (§5.3); **en la terminal**, siempre que se pida (§5.5); y en el editor
+   local si es un Kiosko que ya funcionaba (§5.4).
 4. En el móvil o el ordenador: inicio de sesión, y la nube enseña qué pide
-   vincularse («Kiosko de casa · Linux · 0.3.0 · hace 20 s, desde
-   Sevilla, aprox.»), el código para compararlo, y si es una instalación
-   nueva o sustituye a una que ya existe (equipo nuevo, reinstalación).
-5. Kiosko pregunta a la nube cada 5 s (lo que diga `interval`); al aprobarse
-   recibe el id de su instalación. Caduca a los 10 minutos.
+   darse de alta («Linux · 0.3.0 · 2 pantallas, 1920×462 y 172×320 · hace
+   20 s · desde Sevilla, aprox.»), el código para compararlo, un nombre
+   («Recepción») y si es una instalación **nueva** o **sustituye** a una que
+   ya existe (equipo nuevo, reinstalación: §9).
+5. Al aprobarse, el equipo recibe el id de su instalación. Mientras espera no
+   pregunta cada 5 s como dice el RFC: tiene abierto el WebSocket (firmado
+   con la clave que ya tiene) y la nube le avisa al momento, y también le da
+   un código nuevo cada 10 minutos. El sondeo cada 5 s queda para cuando el
+   WebSocket no pasa.
+
+**El código:** ocho caracteres de las 20 consonantes que propone el RFC (sin
+vocales, así no forma palabras, y sin 0/O ni 1/I/L), en dos grupos de
+cuatro: unos 35 bits. Caduca a los 10 minutos y la nube limita los intentos
+por IP y por cuenta: adivinarlo no es viable.
 
 **Sin tokens de larga duración:** el equipo se presenta firmando con su
 clave privada un JWT corto (5 minutos, con `jti` para que no se reutilice,
@@ -408,7 +430,129 @@ nube.
 `<home>/cloud/`, nunca en `config.json`. Exportar, importar o restaurar una
 configuración no lleva el vínculo consigo.
 
-### 5.3 Quién puede qué
+### 5.3 Instalar en modo nube: el código en el panel
+
+Para la máquina que nadie va a tocar (un mini PC detrás de una tele, una
+Raspberry Pi en una sala de espera): se instala, se enchufa, el panel enseña
+un código y quien lo configura lo da de alta desde el móvil. No hace falta
+abrir el editor en la propia máquina. Es como se activan las teles y los
+reproductores de cartelería digital.
+
+**Se elige al instalar, nunca por defecto.** Sin esta elección, Kiosko no
+habla con la nube (R1):
+
+- Instalador de Windows: una casilla más junto a las de hoy (servicio y
+  PATH): «Configurar desde la nube».
+- npm, Mac y Linux: `kiosko service install --cloud` (o `kiosko start
+  --cloud`).
+- Imágenes de sistema y flotas: un fichero `<home>/cloud/provision.json`
+  (la URL de la nube; en F5, una clave de alta de la organización) que se
+  copia con la imagen.
+
+Las tres dejan `link.json` en modo «esperando alta» con la URL de la nube.
+
+**Qué enseña el panel.** La tarjeta de la primera vez (`welcome.ts`, que hoy
+dice cómo abrir el editor) cambia en modo nube. Hoy sale un rato cada 10
+minutos entre las páginas de la primera vez; en modo nube se queda fija
+mientras el Kiosko no tenga dueño, porque no hay otra cosa que hacer con
+él.
+
+- El **código**, grande: `WDJB-MJHT`.
+- La **URL corta**: `kioskolcd.dev/v`. La sirve el Worker que ya hay en el
+  dominio (redirige a `app.kioskolcd.dev/vincular`).
+- Un **QR** con la URL y el código dentro (`kioskolcd.dev/v/WDJB-MJHT`):
+  escanear, iniciar sesión y dar de alta, sin teclear nada. El pintor de QR
+  de Share y Telegram (el generador de Nayuki, MIT, módulos de píxeles
+  enteros) pasa al núcleo.
+- En pequeño, cómo abrir el editor local, para quien esté delante de la
+  máquina.
+- Cada pantalla lo coloca según su forma; en una pequeña (la ESP32 de
+  172×320) solo caben el código y la URL, sin QR.
+
+**Al darlo de alta,** el equipo sube como revisión 1 la configuración de la
+primera vez (`server/src/starter.ts` ya crea una pantalla por cada panel
+encontrado, con su tamaño, su giro y una página que funciona sin
+configurar nada) y su catálogo. El editor de la nube se abre con
+las pantallas de verdad.
+
+**Después, en el panel:** «Vinculado a m•••@gmail.com · configúralo en
+kioskolcd.dev/v», cinco minutos y hasta el primer despliegue; luego, las
+páginas. La cuenta enmascarada deja ver a quien instala quién lo ha dado de
+alta. Sin conexión, el panel lo dice («Sin conexión con la nube»), sigue
+intentándolo con espera creciente y enseña cómo abrir el editor local.
+
+**La edición remota queda activada desde el principio:** elegir el modo
+nube al instalar es dar permiso. El editor local sigue en la máquina para
+quien esté delante, y lo que se guarde en él sube igual.
+
+**El riesgo de un código a la vista.** Quien teclee primero el código del
+panel se queda con el Kiosko: en una sala de espera ya abierta, un
+paciente con el móvil.
+
+- Qué puede hacer: cambiar lo que enseñan esos paneles. Nada más: un equipo
+  recién instalado no tiene secretos, y desde la nube no se ponen comandos,
+  rutas ni plugins (§4).
+- Defensas:
+  - El código caduca a los 10 minutos y desaparece en cuanto se da de alta.
+  - El panel enseña la cuenta enmascarada que lo dio de alta.
+  - Soltarlo es fácil: desde la web, el dueño legítimo; desde la máquina,
+    `kiosko cloud unlink` (o reinstalar), y el panel vuelve a enseñar un
+    código nuevo con claves nuevas.
+  - En sitios públicos, instalar antes de abrir. En F5, la clave de alta
+    de la organización en `provision.json` evita enseñar ningún código; y
+    en paneles táctiles se puede pedir además un toque de confirmación en
+    el propio panel.
+
+### 5.4 Vincular un Kiosko que ya funciona
+
+Para quien ya usa Kiosko autónomo y se apunta después: *Ajustes → Nube →
+Conectar* en el editor local, o la terminal (§5.5). El código y el QR salen
+ahí, no en los paneles: quien está en el editor ya está delante de la
+máquina. Queda en modo copia; la edición remota se activa con el
+interruptor del editor local (§2).
+
+### 5.5 Emparejar desde la terminal
+
+La terminal es una vía de primera clase, no un añadido: es lo cómodo en una
+máquina sin teclado ni pantalla a mano, por SSH, y lo que se puede meter en
+un script.
+
+```
+$ kiosko cloud link --name "Recepción"
+Para dar de alta este Kiosko, entra en
+
+    https://kioskolcd.dev/v
+
+e introduce el código  WDJB-MJHT   (caduca a las 10:42)
+
+    ▄▄▄▄▄▄▄ ▄ ▄▄  ▄▄▄▄▄▄▄
+    █ ▄▄▄ █ ▀█▄▀█ █ ▄▄▄ █     (QR con la URL y el código)
+    …
+
+Esperando… (Ctrl+C para cancelar; el código se renueva solo)
+✓ Dado de alta en m•••@gmail.com como «Recepción» (instalación nueva).
+  Edición remota: activada. Configúralo en https://app.kioskolcd.dev
+```
+
+- **El mismo código que el panel.** En modo nube, `kiosko cloud link` (o
+  `kiosko cloud status`) enseña el código que esté pintando el panel en ese
+  momento, no otro: se puede dar de alta mirando la pantalla o la terminal.
+- **Sin modo nube previo:** `kiosko cloud link` en un Kiosko autónomo crea
+  las claves y empieza el alta; `--remote-edits` lo deja con la edición
+  remota activada (si no, modo copia).
+- **Para scripts:** `--json` (una línea con el código y la URL, y otra al
+  terminar con el resultado), `--no-wait` (pide el código y sale; el
+  servicio de Kiosko sigue esperando), salida distinta de cero si caduca o
+  se cancela.
+- **QR en la terminal** con medios bloques Unicode; `--no-qr` para
+  terminales que no los pintan bien.
+- **F5, flotas:** `kiosko cloud link --enroll <clave>` da de alta sin
+  código, con una clave de alta de la organización de un solo uso o con
+  caducidad, generada en la web. La clave no se guarda: se canjea en el
+  momento por el alta. Ni la clave ni `provision.json` con ella van nunca
+  a un repositorio.
+
+### 5.6 Quién puede qué
 
 - La clave de un equipo solo abre **su** instalación: leer su
   configuración saneada, subir revisiones, informar de su estado, recoger
@@ -718,13 +862,16 @@ se vuelven a escribir. Para quien quiera la copia completa:
 - **Deshacer un cambio:** en el historial (web o editor local), «Volver a
   esta», que crea un borrador con ese contenido; se despliega como
   cualquier otro.
-- **Máquina nueva o reinstalación:** el asistente de la primera vez
-  pregunta «¿Tienes una copia en la nube?». Vincular eligiendo «sustituye a
-  Kiosko de casa» y el equipo trae la última revisión con el plan de
+- **Máquina nueva o reinstalación:** se instala en modo nube, el panel
+  enseña su código y, al darlo de alta, se elige «sustituye a Recepción».
+  También desde el asistente de la primera vez del editor local («¿Tienes
+  una copia en la nube?»). El equipo trae la última revisión con el plan de
   `config import`: se restaura todo lo compartido; lo del equipo se enseña
-  para revisarlo (las rutas y los puertos pueden ser otros); los secretos,
-  de la copia cifrada (§8.3) o por rellenar; y la lista de plugins que
-  faltan, con «Instalar los oficiales».
+  en el editor local para revisarlo (las rutas y los puertos pueden ser
+  otros) y, mientras, se conserva lo que detectó la máquina nueva; los
+  secretos, de la copia cifrada (§8.3) o por rellenar; y la lista de
+  plugins que faltan, con «Instalar los oficiales». Para quien reinstala
+  es enchufar, dar de alta y ver volver sus páginas.
 - **Exportar:** cualquier revisión se descarga como JSON (sin secretos) que
   `kiosko config import` entiende. Exportar todo lo de la cuenta, para la
   portabilidad del RGPD.
@@ -744,6 +891,7 @@ se vuelven a escribir. Para quien quiera la copia completa:
 | Cuenta robada | Lo mismo que la nube comprometida, para esa cuenta | Doble factor y llaves de acceso del proveedor; volver a identificarse para lo delicado; aviso de vínculos y despliegues; lista de sesiones y equipos para cortarlos |
 | Clave del equipo robada | Hacerse pasar por el equipo: leer su configuración saneada, subir revisiones | 0600 en `<home>/cloud/`, fuera de `config.json` y de las copias; desvincular desde la web; las revisiones del equipo se marcan como tales |
 | *Phishing* del código de vinculación | Vincular un equipo ajeno a la cuenta | Cada equipo solo ve su instalación; la aprobación enseña de qué equipo y desde dónde; caduca en 10 minutos; sustituir una instalación pide volver a identificarse |
+| Código del panel a la vista (modo nube, §5.3) | Dar de alta antes que el dueño un Kiosko recién instalado y cambiar lo que enseña | Sin secretos ni `exec`/`path` en un equipo nuevo; caduca en 10 minutos y desaparece al darlo de alta; cuenta enmascarada en el panel; soltarlo desde la web o con `kiosko cloud unlink`; en F5, clave de alta de la organización y toque de confirmación |
 | Repetición o reversión | Volver a mandar una revisión vieja o un JWT | Hash, `n` creciente, JWT de 5 minutos con `jti` |
 | Editor de la nube con versión distinta | Escribir campos que el equipo no conoce | Editor por versión (§7.2); validación en el equipo; vuelta atrás automática (§6.6) |
 | Editor de la nube manipulado | Robar un secreto mientras se escribe | §8.2: estáticos inmutables con integridad, huella visible, secretos fuertes en el editor local |
@@ -929,7 +1077,7 @@ es solo la reserva.
 
 La infraestructura es lo de menos. Lo que cuesta:
 
-- **Desarrollo:** F0–F4, 21–34 jornadas (§15).
+- **Desarrollo:** F0–F4, 22–36 jornadas (§15).
 - **Operación:** dependencias al día, vigilancia, incidencias, soporte.
   Pocas horas al mes al principio; crece con las personas, no con las
   instalaciones.
@@ -988,10 +1136,22 @@ Para situar un precio, no para copiarlo:
 
 **Ficheros** (en `<home>/cloud/`, 0600; nada en `config.json`):
 
-- `link.json`: URL de la nube, id de la instalación, modo, última revisión
-  acordada, fecha de la última sincronización.
+- `link.json`: URL de la nube, id de la instalación, modo (esperando alta,
+  copia, edición remota), última revisión acordada, fecha de la última
+  sincronización.
 - `device.key` (Ed25519) y `seal.key` (X25519 + ML-KEM-768).
 - `history/`: las 20 últimas configuraciones, con secretos.
+- `provision.json` (opcional, lo pone quien prepara la imagen): la URL de la
+  nube y, en F5, la clave de alta de la organización; Kiosko lo lee una vez
+  al arrancar, crea `link.json` y lo borra.
+
+**Modo nube al instalar:** la casilla del instalador de Windows (una tarea
+más de Inno Setup, junto a «servicio» y «PATH»), `kiosko service install
+--cloud`, `kiosko start --cloud` o `provision.json`.
+
+**Panel:** la tarjeta de la primera vez de `welcome.ts` con el código, la URL
+corta y el QR mientras no haya dueño (§5.3); el aviso «Vinculado a…»
+después.
 
 **La URL de la nube se puede cambiar** (`--cloud-url`, `KIOSKO_CLOUD_URL`):
 para el servidor de desarrollo, para pruebas y para quien aloje la suya. Por
@@ -1000,8 +1160,11 @@ defecto, `https://app.kioskolcd.dev`.
 **CLI:**
 
 ```
-kiosko cloud link [--name "Kiosko de casa"] [--url …]   vincular (código y QR en la terminal)
+kiosko cloud link [--name n] [--remote-edits] [--url …]  dar de alta: código y QR en la terminal,
+                  [--json] [--no-wait] [--no-qr]           el mismo que el panel en modo nube (§5.5)
+kiosko cloud link --enroll <clave>                       F5: alta con la clave de una organización
 kiosko cloud status                                      modo, instalación, revisión, conexión
+                                                         (y el código mientras espera el alta)
 kiosko cloud push                                        subir ya
 kiosko cloud pull [--rev n] [--apply]                    traer una revisión (plan como config import)
 kiosko cloud history                                     revisiones recientes
@@ -1028,7 +1191,7 @@ diferencias; «Traer de la nube» en modo copia; la petición de plugins.
 
 | Método | Ruta | Para |
 |---|---|---|
-| POST | `/link` | Pedir código (manda las claves públicas) |
+| POST | `/link` | Pedir código (manda las claves públicas y las pantallas); la espera, por `/ws` |
 | POST | `/link/token` | Preguntar si ya se aprobó |
 | GET | `/ws` | El canal |
 | GET | `/desired` | Sondeo (con `ETag`) |
@@ -1051,7 +1214,11 @@ diferencias; «Traer de la nube» en modo copia; la petición de plugins.
 | POST | `/installations/:id/restore` | Borrador desde una revisión |
 | GET | `/installations/:id/catalog` | Catálogo del equipo |
 | POST | `/installations/:id/sealed` | Sobre con un secreto |
-| GET/POST | `/link/:code`, `/link/:code/approve` | Aprobar una vinculación |
+| GET/POST | `/link/:code`, `/link/:code/approve` | Ver qué pide el alta y aprobarla (nombre; nueva o sustituye a) |
+| DELETE | `/installations/:id/device` | Soltar el equipo (borra su clave; conserva el historial) |
+
+Además, fuera de la API: `kioskolcd.dev/v` y `kioskolcd.dev/v/<código>` en
+el Worker de la portada, que redirigen a `app.kioskolcd.dev/vincular`.
 | GET/DELETE | `/me/export`, `/me` | Exportar, borrar la cuenta |
 
 El protocolo se documenta en `docs/cloud-protocol.md` (en inglés, como el
@@ -1061,8 +1228,11 @@ de las pantallas remotas), para que se pueda implementar otro servidor.
 
 - `@kiosko/core`, `config/cloud.ts`: `cloudView`, `fromCloud`, el formato
   de revisión y el JSON canónico. Puro, sin Node.
+- `@kiosko/core`, `qr.ts`: el pintor de QR de Share y Telegram, que pasa al
+  núcleo (los dos plugins lo importan del SDK cuando suban su rango); y
+  `welcome.ts` con la tarjeta del alta.
 - `packages/server/src/cloud-link.ts`: el enlace del equipo (vincular,
-  canal, aplicar, informar) y `cloud-cli.ts`.
+  canal, aplicar, informar) y `cloud-cli.ts` (con el QR en la terminal).
 - `packages/web/src/cloud/`: el transporte y las vistas propias (lista de
   instalaciones, historial, aprobar vínculos); `build.mjs --cloud`.
 - `kiosko-cloud` (repositorio aparte, §17): la API sobre una interfaz de
@@ -1087,13 +1257,18 @@ magnitud; lo que sí es firme es el orden.
 - Formato de revisión y `docs/cloud-protocol.md`.
 - Servidor de desarrollo (adaptador `node`) y OIDC de pruebas en Docker.
 
-**F1 · Copia de seguridad** (4–6 jornadas):
-- Vincular por código (CLI y editor local), claves del equipo, JWT
-  firmado.
+**F1 · Alta y copia de seguridad** (5–8 jornadas):
+- Dar de alta por código: claves del equipo, JWT firmado, espera por el
+  WebSocket, código renovado cada 10 minutos.
+- Las tres vías: el panel en modo nube (tarjeta de `welcome.ts`, QR en el
+  núcleo, `--cloud`, la casilla del instalador, `provision.json`), la
+  terminal (`kiosko cloud link` con QR, `--json`, `--no-wait`) y el editor
+  local.
 - Subida tras cada guardado, catálogo por hash, historial, restaurar desde
   el equipo, «¿Tienes una copia en la nube?» en el asistente.
-- Web mínima: inicio de sesión, aprobar el vínculo, lista de instalaciones
-  e historial.
+- Web mínima: inicio de sesión, aprobar el alta (nueva o sustituye a),
+  soltar un equipo, lista de instalaciones e historial. La URL corta la
+  sirve el servidor de desarrollo; en el Worker de la portada, en F4.
 
 **F2 · Edición remota y despliegue** (6–10 jornadas):
 - `build.mjs --cloud` y el transporte; editor por versión; vista previa con
@@ -1116,6 +1291,8 @@ magnitud; lo que sí es firme es el orden.
 **F5 · Servicio** (abierto):
 - Organizaciones, papeles, grupos de instalaciones, desplegar a un grupo,
   modo gestionado, auditoría.
+- Alta sin código para flotas (`--enroll` y `provision.json` con la clave
+  de la organización) y toque de confirmación en paneles táctiles (§5.3).
 - Despliegues firmados (§10.1), vista previa real cifrada (§7.3), acciones
   remotas (§7.4), plugins oficiales instalados solos (§7.5).
 - Facturación (un *merchant of record* que lleve el IVA europeo).
@@ -1164,7 +1341,9 @@ Hipótesis para validar, no decisiones:
 6. **¿Instalar solos los plugins oficiales que pida la nube?** Propuesta:
    no hasta F5, y entonces desactivado por defecto.
 7. **¿Dominio?** Propuesta: `app.kioskolcd.dev` (editor, API y equipos en
-   el mismo origen; la cookie no sale de ahí).
+   el mismo origen; la cookie no sale de ahí) y `kioskolcd.dev/v` como URL
+   corta en el panel. Un dominio corto propio se leería mejor de lejos; no
+   he comprobado cuáles están libres.
 8. **¿Quién es el responsable del tratamiento** (tú, una empresa)? Cambia
    los textos legales y los contratos con los proveedores.
 9. **¿Se anuncia antes de F4** (en el plan público o en el README), o
@@ -1191,6 +1370,10 @@ Hipótesis para validar, no decisiones:
   los dos modos convivan en una compilación) no se ha probado.
 - X25519 en `crypto.subtle` de los navegadores que usa la gente: si falta,
   se usa la versión portátil.
+- Que el código y el QR se lean desde el móvil a la distancia normal en
+  cada panel (1920×462 de lado, 320×240, la ESP32 de 172×320): se prueba en
+  F1 con los paneles de producción.
+- La casilla nueva del instalador de Windows: probarla en la VM de Windows.
 
 ---
 
