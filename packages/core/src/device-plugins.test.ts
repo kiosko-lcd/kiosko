@@ -333,6 +333,31 @@ test('push through the runner: adapted to the device (1 bit), unchanged frames l
   }
 });
 
+test("a frame's size: the screen's limit is a JPEG's; raw pixels are only held to what the device says it takes", async () => {
+  const over = (rt: Runtime) => rt.logs.filter((l) => /are over the/.test(l.message));
+  // 64×32 RGBA is 8 KB, over a screen limit of 1 KB that only a JPEG could be squeezed into.
+  const free = recorder({ formats: ['rgba'] });
+  const a = runtime(plugin([free.def]), [screenWith('a', { driver: 'dev/rec' }, { maxBytes: 1000 })]);
+  try {
+    await a.runner('a').update(Date.now());
+    await tick();
+    assert.equal(free.got[0]!.data.length, 8192);
+    assert.deepEqual(over(a.rt), []);
+  } finally {
+    a.rt.stop();
+  }
+  // The device itself says 1 KB: that is worth saying.
+  const tight = recorder({ formats: ['rgba'], maxBytes: 1000 });
+  const b = runtime(plugin([tight.def]), [screenWith('b', { driver: 'dev/rec' })]);
+  try {
+    await b.runner('b').update(Date.now());
+    await tick();
+    assert.match(over(b.rt)[0]?.message ?? '', /frames of 8 KB \(rgba\) are over the 1 KB the screen takes/);
+  } finally {
+    b.rt.stop();
+  }
+});
+
 test('the theme: ink on a screen of few colours, by itself; the screen\'s own theme wins', async () => {
   const mono = recorder({ formats: ['png'], color: { kind: 'mono' } });
   const g4 = { ...recorder({ formats: ['png'], color: { kind: 'gray', levels: 4 } }).def, id: 'g4' };

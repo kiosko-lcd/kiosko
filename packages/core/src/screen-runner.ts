@@ -598,9 +598,13 @@ export class ScreenRunner implements Runner {
       }
     }
     this.stats.painted(paintMs + raster.ms, performance.now() - t0 - raster.ms);
-    if (maxBytes > 0 && wire.data.length > maxBytes && Date.now() - this.fitLoggedAt > 10 * 60_000) {
+    // The screen's `maxBytes` is how big a JPEG may get before it is encoded again smaller (the LY
+    // panels drop bigger ones). A PNG or raw pixels can't be made smaller that way, so for them only
+    // what the device itself says it takes counts: a 320×480 RGBA frame is always 614 KB.
+    const limit = wire.format === 'jpeg' ? maxBytes : (spec.maxBytes ?? 0);
+    if (limit > 0 && wire.data.length > limit && Date.now() - this.fitLoggedAt > 10 * 60_000) {
       this.fitLoggedAt = Date.now();
-      this.rt.log(`screen:${screen.name}`, `frames of ${kb(wire.data.length)} (${wire.format}) are over the ${kb(maxBytes)} the screen takes`);
+      this.rt.log(`screen:${screen.name}`, `frames of ${kb(wire.data.length)} (${wire.format}) are over the ${kb(limit)} the screen takes`);
     }
     return wrapFrame(wire);
   }
