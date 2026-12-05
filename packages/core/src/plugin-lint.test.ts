@@ -57,21 +57,31 @@ test('lintOptions: what follows the conventions passes', () => {
   }), 'widget'), []);
 });
 
-test('lintOptions: a secret with no field next to it marked network is warned of', () => {
+test('lintOptions: a server not marked network next to a secret is warned of; a secret alone is not', () => {
   const issues = lintOptions('x/s', t.object({
+    host: t.string(),
     token: t.string({ secret: true }),
-    // Its own list: the url next to it says where it goes.
-    servers: t.list(t.object({ url: t.string({ format: 'url', risk: 'network' }), key: t.string({ secret: true }) })),
-    // A host named like one but not marked: config import doesn't count on it.
+    // Nested, and by names config import doesn't know as a server.
     mqtt: t.object({ broker: t.string(), password: t.string({ secret: true }) }),
-    // The secret is the address itself (a private calendar URL): nothing to follow.
-    calendars: t.list(t.string({ secret: true, risk: 'network' })),
-    keys: t.list(t.string({ secret: true })),
+    servers: t.list(t.object({ apiUrl: t.string({ risk: 'path' }), keys: t.list(t.string({ secret: true })) })),
+    feeds: t.list(t.object({ feed: t.string({ format: 'url' }), key: t.string({ secret: true }) })),
+    // Marked: config import checks it and lists it.
+    marked: t.object({ host: t.string({ risk: 'network' }), token: t.string({ secret: true }) }),
+    // A key for one fixed service: no server to change.
+    fixed: t.object({ apiKey: t.string({ secret: true }), city: t.string() }),
+    // The secret is the address itself (a private calendar URL).
+    calendar: t.object({ url: t.string({ secret: true, format: 'url' }) }),
   }), 'source');
-  const secretIssues = issues.filter((i) => /secret without a network field/.test(i.message));
-  assert.deepEqual(secretIssues.map((i) => i.where), ['x/s options.token', 'x/s options.keys', 'x/s options.mqtt.password']);
-  assert.ok(secretIssues.every((i) => i.level === 'warn'));
-  assert.match(secretIssues[0]!.message, /if the server can change, the secret could follow it/);
+  const found = issues.filter((i) => /next to it goes/.test(i.message));
+  assert.deepEqual(found.map((i) => i.where), ['x/s options.host', 'x/s options.mqtt.broker', 'x/s options.servers[].apiUrl', 'x/s options.feeds[].feed']);
+  assert.ok(found.every((i) => i.level === 'warn'));
+  assert.match(found[0]!.message, /the secret token next to it goes: mark it with `risk: 'network'`/);
+  assert.match(found[2]!.message, /the secret keys next to it/);
+  // One warning per field: the general "mark it with risk" one gives way.
+  assert.deepEqual(issues.filter((i) => i.where === 'x/s options.host').length, 1);
+  // Alone, or next to a server marked network, a secret is fine.
+  assert.deepEqual(lintOptions('x/s', t.object({ apiKey: t.string({ secret: true }) }), 'source'), []);
+  assert.deepEqual(lintOptions('x/s', t.object({ host: t.string({ risk: 'network' }), password: t.string({ secret: true }) }), 'source'), []);
 });
 
 test('lintPlugin: contract, languages, requirements, sizes and templates', () => {
