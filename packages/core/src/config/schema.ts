@@ -352,7 +352,7 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
         required: ['broker'],
         properties: {
           enabled: { type: 'boolean', default: false },
-          broker: { type: 'string', description: 'The MQTT broker Home Assistant uses: mqtt://host:1883, or mqtts:// for TLS.' },
+          broker: { type: 'string', description: 'The MQTT broker Home Assistant uses: mqtt://host:1883, or mqtts:// for TLS.', 'x-risk': 'network' },
           username: { type: 'string' },
           password: { type: 'string', 'x-secret': true },
           discoveryPrefix: { type: 'string', default: 'homeassistant', description: "Home Assistant's MQTT discovery prefix." },
