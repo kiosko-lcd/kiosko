@@ -390,7 +390,11 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
   id: string;
   name: Localized;
   description?: Localized;
-  /** Name of an icon of the editor (see web/icons) or an inline SVG string. */
+  /**
+   * Name of an icon of the editor (see web/icons) or an inline SVG string. The
+   * editor draws an inline SVG as a picture: a standalone SVG, in which scripts,
+   * event handlers and links do nothing, and `currentColor` is not the text's colour.
+   */
   icon?: string;
   category?: Category;
   tags?: string[];

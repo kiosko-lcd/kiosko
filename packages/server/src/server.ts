@@ -49,6 +49,39 @@ const MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
+/** Where the setup's place search asks, from the browser (web/src/wizard/Wizard.tsx): Open-Meteo's geocoding. */
+const PLACE_SEARCH = 'https://geocoding-api.open-meteo.com';
+
+/**
+ * The Content-Security-Policy of all the editor's server answers (the editor, the reception page,
+ * their files, the API). Scripts only from its own files, never inline or eval'd: a plugin's text or
+ * the config's that reached a page as markup would still run nothing. Pictures and clips also from
+ * the store's site (the catalogue's), fetches to itself and to the place search; inline styles too
+ * (the editor and the store's parts set `style` attributes). Never in a frame; no plugins, no <base>.
+ */
+export function editorCsp(storeUrl: string): string {
+  let store = '';
+  try {
+    const u = new URL(storeUrl);
+    if (u.protocol === 'https:' || u.protocol === 'http:') store = ` ${u.origin}`;
+  } catch {
+    // Not an address: its pictures can't load anyway.
+  }
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' blob: data:${store}`,
+    `media-src 'self'${store}`,
+    `connect-src 'self' ${PLACE_SEARCH}`,
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
 export interface ServerOptions {
   runtime: Runtime;
   host: string;
@@ -170,6 +203,7 @@ export function startServer(o: ServerOptions) {
   const store = o.store ?? new StoreCatalog({ cacheDir: join(paths.home, 'store') });
   const storeTimers = checking ? [setTimeout(() => void store.refresh(), 15_000), setInterval(() => void store.refresh(), 24 * 3600_000)] : [];
   for (const t of storeTimers) t.unref?.();
+  const csp = editorCsp(store.url);
   // Updating Kiosko itself (self-update.ts): how it was installed decides how, or whether, the editor can.
   const home = o.home ?? paths.home;
   const install = o.install ?? currentInstall();
@@ -998,6 +1032,8 @@ export function startServer(o: ServerOptions) {
     }
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
+    res.setHeader('content-security-policy', csp);
+    res.setHeader('x-frame-options', 'DENY');
     const url = new URL(req.url ?? '/', `http://${host || 'localhost'}`);
     if (url.pathname.startsWith('/api/')) {
       api(req, res, url).catch((err) => {

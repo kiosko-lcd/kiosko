@@ -173,5 +173,8 @@ boot()
     watchKioskoUpdates();
   })
   .catch((err) => {
-    document.getElementById('app')!.innerHTML = KIOSKO_DEMO ? demoBootError(err) : `<div class="boot-error"><h1>Kiosko</h1><p>${t('bootError', { error: String(err) })}</p></div>`;
+    const root = document.getElementById('app')!;
+    if (KIOSKO_DEMO) root.innerHTML = demoBootError(err);
+    // The error is the server's words, which may quote a plugin or the config: text, never markup.
+    else render(<div class="boot-error"><h1>Kiosko</h1><p>{t('bootError', { error: String(err) })}</p></div>, root);
   });

@@ -662,6 +662,7 @@ function Touches() {
   const [busy, setBusy] = useState(false);
   const setLoc = (l: WizardState['location']) => set((x) => ({ ...x, ...(l ? { location: l } : {}) }));
   // Only the name typed goes out, and only on a click: to Open-Meteo, the weather's own service.
+  // (The editor's Content-Security-Policy lets the page reach it: server.ts, editorCsp.)
   const search = async () => {
     if (!q.trim()) return;
     setBusy(true);
