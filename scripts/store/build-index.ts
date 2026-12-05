@@ -7,7 +7,12 @@
  *
  *   node --conditions=source scripts/store/build-index.ts --out site
  *        [--gallery site/gallery/gallery.json] [--cache dir] [--plugins ../kiosko-plugins]
- *        [--snapshot packages/server/assets/store-index.json]
+ *
+ * A plugin's pictures are kept for its latest version, the one before (an
+ * editor's downloaded catalogue can be a day old) and the one in the
+ * catalogue that comes with Kiosko (packages/server/assets/store-index.json,
+ * refreshed from the site by scripts/store/snapshot.ts), so the cards of
+ * those catalogues still find theirs.
  *
  * Sources (docs/es/tienda.md, §4.3): npm's search for the `kiosko-plugin`
  * keyword plus Kiosko's official plugins; each package's packument
@@ -45,7 +50,9 @@ const v1 = join(out, 'store/v1');
 const galleryFile = resolve(opt('--gallery') ?? join(out, 'gallery/gallery.json'));
 const cache = resolve(opt('--cache') ?? process.env.KIOSKO_STORE_CACHE ?? join(root, 'tmp/store-cache'));
 const localPlugins = resolve(opt('--plugins') ?? join(root, '../kiosko-plugins'));
-const snapshot = opt('--snapshot');
+if (args.includes('--snapshot')) throw new Error('--snapshot is gone: the catalogue that comes with Kiosko is taken from the site (node --conditions=source scripts/store/snapshot.ts), whose pictures exist');
+/** The catalogue that comes with Kiosko: the versions whose pictures its cards show. */
+const shippedFile = join(root, 'packages/server/assets/store-index.json');
 
 const log = (s: string) => console.log(`store: ${s}`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -218,6 +225,17 @@ function galleryShots(): Record<string, { files: Record<string, string>; w: numb
   return out;
 }
 
+/** The version of each plugin in the catalogue that comes with Kiosko, by package. */
+function shippedVersions(): Map<string, string> {
+  try {
+    const shipped = JSON.parse(readFileSync(shippedFile, 'utf8')) as { plugins?: { package?: unknown; latest?: unknown }[] };
+    return new Map((shipped.plugins ?? []).flatMap((p) => (typeof p.package === 'string' && typeof p.latest === 'string' ? [[p.package, p.latest] as [string, string]] : [])));
+  } catch {
+    log(`no ${shippedFile}: only the latest versions' pictures and the ones before`);
+    return new Map();
+  }
+}
+
 /** An official plugin's manifest from its repository, when its npm package predates manifests. */
 function repositoryManifest(id: string): unknown | null {
   const file = join(localPlugins, `kiosko-plugin-${id}`, 'kiosko-manifest.json');
@@ -278,6 +296,7 @@ async function main(): Promise<void> {
   const names = [...new Set([...OFFICIAL_PLUGINS.map((o) => o.npm), ...found])].filter((n) => PLUGIN_PACKAGE.test(n));
   log(`${found.length} packages with the "${KEYWORD}" keyword, ${names.length} candidates`);
   const shotsOfGallery = galleryShots();
+  const shipped = shippedVersions();
   rmSync(v1, { recursive: true, force: true });
   mkdirSync(join(v1, 'plugins'), { recursive: true });
   const token = process.env.GITHUB_TOKEN;
@@ -309,7 +328,18 @@ async function main(): Promise<void> {
       if (manifest && o?.markets && !manifest.markets) manifest = { ...manifest, markets: o.markets };
       if (manifest) problems.push(...manifestProblems(manifest, { id, version: source === 'repository' ? manifest.version : latest, schema: manifestSchema }));
       // Official plugins' widgets are painted by the gallery, in every language; anything else comes from the package.
-      const pictures = manifest ? copyPictures(id, latest, o ? { ...manifest, widgets: manifest.widgets.filter((w) => !shotsOfGallery[w.type]) } : manifest, now.pictures) : { shots: {}, posters: {}, videos: {} };
+      const own = (m: PluginManifest): PluginManifest => (o ? { ...m, widgets: (m.widgets ?? []).filter((w) => !shotsOfGallery[w.type]) } : m);
+      const pictures = manifest ? copyPictures(id, latest, own(manifest), now.pictures) : { shots: {}, posters: {}, videos: {} };
+      // The pictures of the version before and of the one Kiosko ships with, which older catalogues name.
+      for (const v of new Set([versions[1], shipped.get(name)])) {
+        if (!v || v === latest || !p.versions?.[v]) continue;
+        try {
+          const old = v === versions[1] && before ? before : await unpack(name, p.versions[v]!);
+          if (old.manifest) copyPictures(id, v, own(old.manifest as PluginManifest), old.pictures);
+        } catch (err) {
+          log(`${name}@${v}: its pictures were not kept: ${(err as Error).message}`);
+        }
+      }
       // Its code, read without running it, against what it declares (plugin-audit.ts): the store flags what it uses undeclared.
       let audit: ReturnType<typeof auditTarball> | null = null;
       if (now.tarball) {
@@ -366,11 +396,6 @@ async function main(): Promise<void> {
   mkdirSync(join(v1, 'schema'), { recursive: true });
   copyFileSync(join(root, 'packages/core/schema/store-index.json'), join(v1, 'schema/index.json'));
   copyFileSync(join(root, 'packages/core/schema/manifest.json'), join(v1, 'schema/manifest.json'));
-  if (snapshot) {
-    mkdirSync(dirname(resolve(snapshot)), { recursive: true });
-    writeFileSync(resolve(snapshot), `${JSON.stringify(index)}\n`);
-    log(`snapshot → ${snapshot}`);
-  }
   const shown = index.plugins.filter((p) => !p.hidden);
   const size = readFileSync(join(v1, 'index.json')).length;
   log(`${shown.length} plugins (${shown.filter((p) => p.tier === 'official').length} official, ${shown.filter((p) => p.tier === 'found').length} unreviewed), ${index.plugins.length - shown.length} hidden; index.json ${Math.round(size / 1024)} kB → ${v1} in ${Math.round((Date.now() - started) / 1000)} s`);

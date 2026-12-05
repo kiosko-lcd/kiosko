@@ -474,9 +474,18 @@ Script nuevo `scripts/store/build-index.ts` (llamado desde
 9. **Salida**: `site/store/v1/…`, validada contra su esquema antes de
    publicar; si falla la validación, falla el job y sigue en línea el índice
    anterior (igual que hoy con la demo).
-10. **Instantánea**: el mismo `index.json` se copia al paquete de Kiosko al
-    publicar una versión (`packages/server/assets/store-index.json`), para el
-    primer arranque sin red y para la demo del navegador.
+10. **Instantánea**: el `index.json` publicado se copia al paquete de Kiosko
+    al publicar una versión (`packages/server/assets/store-index.json`), para
+    el primer arranque sin red y para la demo del navegador. Se toma de la web
+    (`node --conditions=source scripts/store/snapshot.ts`), no de un índice
+    construido en local: sus fotos son rutas de la web, y sin la galería las
+    de los plugins oficiales apuntarían a fotos que la web nunca publicó. El
+    script pide a la web cada foto que nombra y no escribe nada si falta
+    alguna.
+11. **Fotos de versiones anteriores**: de cada plugin se publican las fotos de
+    su última versión, de la anterior (la copia del índice que bajó un editor
+    puede tener un día) y de la que trae la instantánea de Kiosko, para que
+    esas copias sigan encontrando las suyas.
 
 **Cadencia**: diaria (cron a las 03:17 UTC, después de que npm procese las
 descargas del día [12]), en cada push a `main` del monorepo y en cada fusión
@@ -1079,7 +1088,7 @@ que valida un índice generado contra el esquema, `landing/store.test.ts`
 | `packages/server/src/store.ts` | `loadStore()`: instantánea empaquetada → caché en `cacheDir` → red (ETag, tiempo límite, sin quejarse sin red); refresco al arrancar y diario (mismo temporizador que las actualizaciones); URL configurable (`store.url`). |
 | `packages/server/src/server.ts` | `GET /api/store` (índice + `installed`, `platform`, `sdk`), `GET /api/store/:id` (ficha, bajo demanda y cacheada), `POST /api/store/refresh`. |
 | `packages/server/src/plugins-manage.ts` | `installPlugin(spec, { expectIntegrity })`: `--save-exact`, comprobación de `integrity` en `node_modules/.package-lock.json`, desinstalar si no coincide. |
-| `packages/server/assets/store-index.json` + script de release | Instantánea al publicar Kiosko. |
+| `packages/server/assets/store-index.json` + `scripts/store/snapshot.ts` | Instantánea al publicar Kiosko, tomada de la web. |
 | `packages/web/src/views/Plugins/` (partir `Others.tsx`) | `Installed.tsx` (lo de hoy), `Store.tsx` (lista, filtros, «cabe en mis pantallas»), `StoreSheet.tsx` (ficha), `InstallDialog.tsx` (permisos, requisitos, casilla para *Sin revisar*). La sección «Oficiales opcionales» de hoy desaparece: son tarjetas de la tienda. |
 | `packages/web/src/store.ts` | Ruta `#/plugins/store/<id>`. |
 | `packages/web/src/i18n.ts` | Textos nuevos en los 5 idiomas. |
