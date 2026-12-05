@@ -1,6 +1,6 @@
 /** The editor view: library | stage + pages | inspector. */
 import { autoPack, compact, rescale, suggestGrid, type Gravity } from '@kiosko/core/layout';
-import { newPage, type Page, type Screen } from '@kiosko/core/model';
+import { newPage, pageHasRules, type Page, type Screen } from '@kiosko/core/model';
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import { MenuButton } from '../forms/MenuButton.tsx';
@@ -150,7 +150,7 @@ function PagesBar() {
               <button type="button" class="page-name page-pick" aria-current={current?.id === p.id ? 'true' : undefined}>
                 {p.name}
               </button>
-              {!!p.showWhen?.length && <span class={`ctx-badge ${ctx?.page === p.id ? 'on' : ''}`} title={ctx?.page === p.id ? t('ctx.fixedBy', { why: contextWhy(ctx) }) : tr('ctx.badge')}><Icon name="zap" size={11} /></span>}
+              {pageHasRules(p) && <span class={`ctx-badge ${ctx?.page === p.id ? 'on' : ''}`} title={ctx?.page === p.id ? t('ctx.fixedBy', { why: contextWhy(ctx) }) : tr('ctx.badge')}><Icon name="zap" size={11} /></span>}
               <span class="page-count">{p.tiles.length}</span>
               <button class={`icon-btn tiny ${pinned === p.id ? 'pinned' : ''}`} title={pinned === p.id ? tr('pages.unpin') : tr('pages.pin')} onClick={(e) => {
                 e.stopPropagation();

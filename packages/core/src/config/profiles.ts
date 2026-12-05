@@ -131,7 +131,7 @@ export function deleteProfile(cfg: Config, type: string, id: string, readsSource
   return users.length;
 }
 
-/** Cleans what was read from disk: profiles with a valid id, a name and options; empty lists dropped. Undefined when there are none. */
+/** Cleans what was read from disk: profiles with a valid id, a name and options (and any other key, as written); empty lists dropped. Undefined when there are none. */
 export function normalizeProfiles(raw: unknown): Config['sourceProfiles'] {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const out: NonNullable<Config['sourceProfiles']> = {};
@@ -140,8 +140,9 @@ export function normalizeProfiles(raw: unknown): Config['sourceProfiles'] {
     const clean: Record<string, SourceProfile> = {};
     for (const [id, p] of Object.entries(list as Record<string, unknown>)) {
       if (!isProfileId(id) || !p || typeof p !== 'object' || Array.isArray(p)) continue;
-      const { name, options } = p as Partial<SourceProfile>;
-      clean[id] = { name: typeof name === 'string' && name.trim() ? name : id, options: options && typeof options === 'object' && !Array.isArray(options) ? options : {} };
+      // Keys this version doesn't know (a newer Kiosko's) are kept as written.
+      const { name, options, ...more } = p as Partial<SourceProfile>;
+      clean[id] = { ...more, name: typeof name === 'string' && name.trim() ? name : id, options: options && typeof options === 'object' && !Array.isArray(options) ? options : {} };
     }
     if (Object.keys(clean).length) out[type] = clean;
   }
