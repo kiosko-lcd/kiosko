@@ -57,6 +57,23 @@ test('lintOptions: what follows the conventions passes', () => {
   }), 'widget'), []);
 });
 
+test('lintOptions: a secret with no field next to it marked network is warned of', () => {
+  const issues = lintOptions('x/s', t.object({
+    token: t.string({ secret: true }),
+    // Its own list: the url next to it says where it goes.
+    servers: t.list(t.object({ url: t.string({ format: 'url', risk: 'network' }), key: t.string({ secret: true }) })),
+    // A host named like one but not marked: config import doesn't count on it.
+    mqtt: t.object({ broker: t.string(), password: t.string({ secret: true }) }),
+    // The secret is the address itself (a private calendar URL): nothing to follow.
+    calendars: t.list(t.string({ secret: true, risk: 'network' })),
+    keys: t.list(t.string({ secret: true })),
+  }), 'source');
+  const secretIssues = issues.filter((i) => /secret without a network field/.test(i.message));
+  assert.deepEqual(secretIssues.map((i) => i.where), ['x/s options.token', 'x/s options.keys', 'x/s options.mqtt.password']);
+  assert.ok(secretIssues.every((i) => i.level === 'warn'));
+  assert.match(secretIssues[0]!.message, /if the server can change, the secret could follow it/);
+});
+
 test('lintPlugin: contract, languages, requirements, sizes and templates', () => {
   const w = defineWidget({
     id: 'card',

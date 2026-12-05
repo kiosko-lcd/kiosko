@@ -8,7 +8,7 @@
  * `error`: breaks something Kiosko or the editor relies on. `warn`: against
  * a convention, or something a person installing it would want to know.
  */
-import { DEVICES_CAPABILITY, DEVICE_FORMATS, capabilitiesIn, capabilitiesOf, defaultsOf, hasCapability, isCapabilityName, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
+import { DEVICES_CAPABILITY, DEVICE_FORMATS, capabilitiesIn, capabilitiesOf, defaultsOf, hasCapability, isCapabilityName, risksOf, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
 import { mayReadSource } from './data.ts';
 import { MIN_JOB_EVERY_MS, jobProblem } from './jobs.ts';
 import { isRegion, parseLicense } from './licenses.ts';
@@ -36,6 +36,39 @@ function* fieldsOf(f: Field | undefined, prefix = ''): Generator<[string, Field]
 }
 
 const last = (path: string) => path.split(/[.[\]]+/).filter(Boolean).pop() ?? path;
+
+/** The objects among the options (the options themselves, nested objects, list items), with their paths. */
+function* objectsOf(f: Field | undefined, prefix = ''): Generator<[string, ObjectField]> {
+  if (!f || f.kind !== 'object') return;
+  yield [prefix, f as ObjectField];
+  for (const [k, sub] of Object.entries((f as ObjectField).props as Record<string, Field>)) {
+    const path = prefix ? `${prefix}.${k}` : k;
+    if (sub.kind === 'object') yield* objectsOf(sub, path);
+    if (sub.kind === 'list' && sub.item.kind === 'object') yield* objectsOf(sub.item, `${path}[]`);
+  }
+}
+
+const marksNetwork = (f: Field) => risksOf(f).includes('network');
+
+/**
+ * Secrets (a secret string, or a list of them) in an object where no field
+ * is marked `risk: 'network'`. A config import keeps a secret left empty only
+ * while the fields next to it that say where it goes stay the same
+ * (config/review.ts): with none marked, a changed server would get it. A
+ * secret that is itself the address (a private calendar URL) is fine.
+ */
+function secretsWithoutNetwork(f: Field | undefined): string[] {
+  const out: string[] = [];
+  for (const [prefix, o] of objectsOf(f)) {
+    const props = Object.entries(o.props as Record<string, Field>);
+    if (props.some(([, x]) => marksNetwork(x))) continue;
+    for (const [k, x] of props) {
+      const s = x.kind === 'list' ? x.item : x;
+      if (s.kind === 'string' && s.secret && !marksNetwork(s)) out.push(prefix ? `${prefix}.${k}` : k);
+    }
+  }
+  return out;
+}
 
 /** Options against the naming and unit conventions. */
 export function lintOptions(where: string, f: Field | undefined, kind: 'widget' | 'source' | 'interlude'): LintIssue[] {
@@ -68,6 +101,7 @@ export function lintOptions(where: string, f: Field | undefined, kind: 'widget' 
     }
     if (kind === 'widget' && x.kind === 'list' && x.item.kind === 'string' && !x.filter && /^(repos|projects|calendars|servers|people|outlets|entities|gpus|branches|users)$/.test(name)) warn(path, 'a list of names to show is a filter: t.filter() with matchFilter');
   }
+  for (const path of secretsWithoutNetwork(f)) warn(path, "secret without a network field next to it: if the server can change, the secret could follow it (mark the field that says where it goes with `risk: 'network'`)");
   return out;
 }
 
