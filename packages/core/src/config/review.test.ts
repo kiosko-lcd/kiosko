@@ -124,6 +124,27 @@ test('a secret is not kept when the host next to it changed, nor invented when t
   assert.equal(fill['screens[0].pages[0].tiles[0].widgets[0].options.token'], '');
 });
 
+test('the MQTT password does not follow a changed broker', () => {
+  const cur = normalize({ ...current, homeassistant: { enabled: true, broker: 'mqtt://ha.lan:1883', username: 'kiosko', password: 'mqtt-secret' } });
+  const ha = (cfg: unknown) => (cfg as Config).homeassistant!;
+  const moved = mergeSecrets({ homeassistant: { enabled: true, broker: 'mqtt://other.example:1883', username: 'kiosko', password: '' } }, cur, schema);
+  assert.equal(ha(moved.config).password, '');
+  assert.deepEqual(moved.kept, []);
+  const fill = moved.toFill.find((f) => f.path === 'homeassistant.password');
+  assert.match(fill?.note ?? '', /its broker changed \("mqtt:\/\/ha\.lan:1883" → "mqtt:\/\/other\.example:1883"\)/);
+  // Left out altogether: the same.
+  assert.equal(ha(mergeSecrets({ homeassistant: { enabled: true, broker: 'mqtt://other.example:1883' } }, cur, schema).config).password, '');
+  // The same broker keeps it.
+  const same = mergeSecrets({ homeassistant: { enabled: true, broker: 'mqtt://ha.lan:1883', username: 'kiosko', password: '<password>' } }, cur, schema);
+  assert.equal(ha(same.config).password, 'mqtt-secret');
+  assert.deepEqual(same.toFill, []);
+  // The broker is where Kiosko connects to: listed with the network risks.
+  assert.deepEqual(
+    listRisks(normalize({ homeassistant: { enabled: true, broker: 'mqtt://other.example:1883' } }), schema, cur).map((r) => [r.risk, r.path, r.isNew]),
+    [['network', 'homeassistant.broker', true]],
+  );
+});
+
 test('secrets the file leaves out are kept; secrets it carries are reported', () => {
   const m = mergeSecrets({ sources: { 'demo/remote': { host: 'git.example.com', endpoints: [] } }, screens: [] }, current, schema);
   assert.equal(remote(m.config).token, 'source-secret');
