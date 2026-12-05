@@ -82,6 +82,10 @@ test('lintOptions: a server not marked network next to a secret is warned of; a 
   // Alone, or next to a server marked network, a secret is fine.
   assert.deepEqual(lintOptions('x/s', t.object({ apiKey: t.string({ secret: true }) }), 'source'), []);
   assert.deepEqual(lintOptions('x/s', t.object({ host: t.string({ risk: 'network' }), password: t.string({ secret: true }) }), 'source'), []);
+  // `address` is a server's only as the whole name; an e-mail's or a MAC's is not.
+  const addr = (o: Record<string, ReturnType<typeof t.string>>) => lintOptions('x/s', t.object({ ...o, token: t.string({ secret: true }) }), 'source').filter((i) => /next to it goes/.test(i.message)).map((i) => i.where);
+  assert.deepEqual(addr({ address: t.string() }), ['x/s options.address']);
+  assert.deepEqual(addr({ emailAddress: t.string(), mac_address: t.string() }), []);
 });
 
 test('lintPlugin: contract, languages, requirements, sizes and templates', () => {
