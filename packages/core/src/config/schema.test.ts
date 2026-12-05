@@ -181,7 +181,8 @@ test('normalize: a screen\'s alert settings, left out when they are the defaults
   assert.equal(alertsOf({ minLevel: 'info' }), undefined);
   assert.equal(alertsOf('loud'), undefined);
   assert.deepEqual(alertsOf({ minLevel: 'critical' }), { minLevel: 'critical' });
-  assert.deepEqual(alertsOf({ minLevel: 'off', extra: 1 }), { minLevel: 'off' });
+  // A key it doesn't know (a newer Kiosko's) is kept as written.
+  assert.deepEqual(alertsOf({ minLevel: 'off', extra: 1 }), { minLevel: 'off', extra: 1 });
   // An unknown level is the default; quiet hours need both ends, valid and different.
   assert.deepEqual(alertsOf({ minLevel: 'loud', quiet: { start: '23:00', end: '06:30' } }), { minLevel: 'info', quiet: { start: '23:00', end: '06:30' } });
   assert.equal(alertsOf({ quiet: { start: '23:00' } }), undefined);
