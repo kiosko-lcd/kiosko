@@ -615,6 +615,8 @@ export const api = {
   remoteFirmware: (screenId: string) => fetch(`/api/screens/${encodeURIComponent(screenId)}/remote/firmware`, { method: 'POST', headers: { 'x-kiosko': '1' } }).then((r) => ok<{ ok: true; version: string; sha256: string }>(r)),
   remoteLogs: (screenId: string) => fetch(`/api/screens/${encodeURIComponent(screenId)}/remote/logs`).then((r) => ok<{ text: string }>(r)),
   logs: () => fetch('/api/logs').then((r) => ok<{ at: number; scope: string; message: string }[]>(r)),
+  /** The technical part of a problem report: hidden what must be, sent nowhere (views/Report.tsx). */
+  report: () => fetch('/api/report').then((r) => ok<{ text: string; logs: string[] }>(r)),
   /** A source's data paths, each with a short value, for a context rule. */
   sourcePaths: (source: string, profile?: string) => fetch(`/api/source-paths?source=${encodeURIComponent(source)}${profile ? `&profile=${encodeURIComponent(profile)}` : ''}`).then((r) => ok<{ paths: { path: string; value: string }[]; from: 'live' | 'demo' | 'none' }>(r)),
   /** Values a source offers for an option, from its live data (or its demo data before there is any); of the widget's source `profile`, if it reads one. */

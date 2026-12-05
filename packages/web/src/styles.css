@@ -784,6 +784,12 @@ ul.plain .pill { margin-left: 6px; }
 .kupd-progress .banner p { margin: 2px 0; }
 .kupd-progress details p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; }
 .kupd-dialog .banner.info { flex-direction: column; align-items: flex-start; }
+.report-dialog { max-width: 680px; }
+.report-dialog textarea { resize: vertical; min-height: 96px; font: inherit; }
+.report-dialog .report-log { margin-top: 10px; }
+.report-preview { margin-top: 10px; }
+.report-preview summary { cursor: pointer; font-size: 12px; font-weight: 650; color: var(--text-2); }
+.report-preview pre { margin: 6px 0 0; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); font-size: 11.5px; }
 
 /* ---------- First-run setup wizard (wizard/Wizard.tsx) ---------- */
 .wizard { width: min(1040px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line-2); border-radius: 20px; background: var(--panel); color: var(--text); box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.7); overflow: hidden; }

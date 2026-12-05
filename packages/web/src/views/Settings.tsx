@@ -29,6 +29,7 @@ import { app, config, edit, go, notify, route, setUiTheme, status, uiTheme } fro
 import { openWizard } from '../wizard/Wizard.tsx';
 import { languageChoice, megabytes, threadText } from './Others.tsx';
 import { FIRST_SECTION, failingFirst, failingSources, parseSettingsRoute, pickSection, sectionsFor, settingsHash, sourceMatches, sourceState, type SettingsSection } from './settings-route.ts';
+import { ReportButton } from './Report.tsx';
 
 /** The section shown last: `#/settings` (the rail's button) comes back to it. */
 const lastSection = signal<SettingsSection>(FIRST_SECTION);
@@ -661,6 +662,14 @@ function GeneralSection() {
           </>
         )}
       </Group>
+      {!KIOSKO_DEMO && (
+        <Group id={`${id}-report`} icon="bug" title={tr('report.title')}>
+          <Help text={tr('report.hint')} />
+          <div class="row">
+            <ReportButton class="ks-button" />
+          </div>
+        </Group>
+      )}
     </Groups>
   );
 }
