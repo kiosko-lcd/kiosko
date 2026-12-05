@@ -1726,7 +1726,11 @@ Lo que cambia en el camino:
       (`kioskolcd.dev/v`) y un QR; se entra, se inicia sesión y se da de
       alta como nuevo o como sustituto de otro (la reinstalación recupera
       la configuración). También desde la terminal (`kiosko cloud link`,
-      el mismo código, con QR y `--json`) y desde el editor local.
+      el mismo código, con QR y `--json`) y desde el editor local. Donde
+      hay teclado, un número de vuelta (de la web al equipo) impide el
+      engaño de aprobar el código de otro; o un token de un solo uso desde
+      la web (`--token`). Sin confirmar, un alta solo crea una instalación
+      nueva y vacía: no sustituye a otra ni recibe secretos.
     - *Base*: `kiosko config import` (secretos que no siguen a una URL
       cambiada, valores con riesgo) y el transporte de la demo del editor.
     - *Hallazgo*: `homeassistant.broker` no está marcado como `network` y

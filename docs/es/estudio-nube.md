@@ -77,9 +77,12 @@ cambiado se lleva la contraseña (§4.5).
    código, la URL corta (`kioskolcd.dev/v`) y un QR: se entra, se inicia
    sesión y el Kiosko queda dado de alta, sin tocar la máquina. También
    desde la terminal (`kiosko cloud link`: el mismo código, con su QR), y en
-   el editor local para un Kiosko que ya funcionaba. El equipo se identifica
-   con una clave propia (Ed25519); la nube solo guarda la pública. Cada
-   equipo solo ve su propia instalación.
+   el editor local para un Kiosko que ya funcionaba. Donde hay teclado, un
+   **número de vuelta** que da la web y se escribe en el equipo cierra el
+   paso al engaño de aprobar el código de otro; o se empieza en la web con
+   un token de un solo uso (`kiosko cloud link --token`). El equipo se
+   identifica con una clave propia (Ed25519); la nube solo guarda la
+   pública. Cada equipo solo ve su propia instalación.
 8. **Revisiones inmutables** con un borrador en la nube y un botón
    «Desplegar». El equipo informa de qué revisión aplicó y cómo fue. Los
    conflictos (cambios a la vez en casa y en la nube) se detectan y se
@@ -407,11 +410,29 @@ la vez.
    20 s · desde Sevilla, aprox.»), el código para compararlo, un nombre
    («Recepción») y si es una instalación **nueva** o **sustituye** a una que
    ya existe (equipo nuevo, reinstalación: §9).
-5. Al aprobarse, el equipo recibe el id de su instalación. Mientras espera no
-   pregunta cada 5 s como dice el RFC: tiene abierto el WebSocket (firmado
-   con la clave que ya tiene) y la nube le avisa al momento, y también le da
-   un código nuevo cada 10 minutos. El sondeo cada 5 s queda para cuando el
-   WebSocket no pasa.
+5. **El número de vuelta.** Al aprobar, la web enseña un número de 6
+   dígitos y el equipo lo pide donde haya teclado: en la terminal o en el
+   editor local, y ahí sin él no hay alta (5 minutos, 5 intentos; después
+   la petición muere y hay que empezar otra). El panel en modo nube no
+   puede pedirlo: queda sin confirmar (abajo). Es la coincidencia de números de
+   los autenticadores, al revés: el código va del equipo a la web y el
+   número de la web al equipo, así que aprobar un código que otro te ha
+   mandado no sirve de nada sin pasarle también el número (§5.6).
+6. Hecho el alta, el equipo recibe el id de su instalación. Mientras espera
+   la aprobación no pregunta cada 5 s como dice el RFC: tiene abierto el WebSocket
+   (firmado con la clave que ya tiene) y la nube le avisa al momento, y
+   también le da un código nuevo cada 10 minutos. El sondeo cada 5 s queda
+   para cuando el WebSocket no pasa.
+
+**Instalación confirmada o sin confirmar.** Una instalación queda
+*confirmada* si su alta se cerró con el número de vuelta, con un token de
+la web (§5.5), o se aprobó desde la misma red que el equipo (la misma IP
+pública en el navegador que aprueba y en el equipo: el panel en modo nube
+no tiene teclado, §5.3). Sin confirmar solo puede ser una instalación
+**nueva**: no puede sustituir a otra ni recibir secretos sellados (§8.2), y
+la web la marca («Sin confirmar · desde otra red · ¿no la reconoces?
+Bórrala»). Se confirma después escribiendo en su terminal o en su editor el
+número que da la web.
 
 **El código:** ocho caracteres de las 20 consonantes que propone el RFC (sin
 vocales, así no forma palabras, y sin 0/O ni 1/I/L), en dos grupos de
@@ -475,6 +496,14 @@ encontrado, con su tamaño, su giro y una página que funciona sin
 configurar nada) y su catálogo. El editor de la nube se abre con
 las pantallas de verdad.
 
+**Sin teclado, sin número de vuelta.** El panel no puede pedirlo, así que
+un alta desde el panel queda confirmada solo si el móvil o el ordenador que
+aprueba sale a internet por la misma red que el equipo (§5.2); si no, queda
+sin confirmar: sirve como instalación nueva, pero para sustituir a otra (la
+reinstalación) o recibir secretos hay que confirmarla con el número en su
+terminal o en su editor. En la práctica: quien reinstala aprueba desde el
+móvil con la Wi-Fi de casa o de la oficina, y le basta.
+
 **Después, en el panel:** «Vinculado a m•••@gmail.com · configúralo en
 kioskolcd.dev/v», cinco minutos y hasta el primer despliegue; luego, las
 páginas. La cuenta enmascarada deja ver a quien instala quién lo ha dado de
@@ -500,16 +529,17 @@ paciente con el móvil.
     código nuevo con claves nuevas.
   - En sitios públicos, instalar antes de abrir. En F5, la clave de alta
     de la organización en `provision.json` evita enseñar ningún código; y
-    en paneles táctiles se puede pedir además un toque de confirmación en
-    el propio panel.
+    en paneles táctiles, el número de vuelta se puede teclear en el propio
+    panel.
 
 ### 5.4 Vincular un Kiosko que ya funciona
 
 Para quien ya usa Kiosko autónomo y se apunta después: *Ajustes → Nube →
 Conectar* en el editor local, o la terminal (§5.5). El código y el QR salen
 ahí, no en los paneles: quien está en el editor ya está delante de la
-máquina. Queda en modo copia; la edición remota se activa con el
-interruptor del editor local (§2).
+máquina. Tras aprobar en la web, el editor pide el número de vuelta. Queda
+en modo copia; la edición remota se activa con el interruptor del editor
+local (§2).
 
 ### 5.5 Emparejar desde la terminal
 
@@ -530,9 +560,23 @@ e introduce el código  WDJB-MJHT   (caduca a las 10:42)
     …
 
 Esperando… (Ctrl+C para cancelar; el código se renueva solo)
-✓ Dado de alta en m•••@gmail.com como «Recepción» (instalación nueva).
+Aprobado en la web por m•••@gmail.com.
+Escribe el número que te enseña la web: 482 913
+✓ Dado de alta como «Recepción» (instalación nueva, confirmada).
   Edición remota: activada. Configúralo en https://app.kioskolcd.dev
 ```
+
+O al revés, empezando en la web (*Añadir un Kiosko → Desde la terminal*,
+eligiendo ya si es nuevo o sustituye a otro), que da una línea para pegar:
+
+```
+$ kiosko cloud link --token KQ7M-2XHD-9TWF-B4NP
+✓ Dado de alta como «Recepción» (sustituye a la anterior, confirmada).
+```
+
+El token sale de tu sesión, vale una vez y 10 minutos, y tiene 80 bits:
+nadie puede fabricarlo y no hay código que aprobar, así que tampoco engaño
+posible. Por SSH es lo más cómodo: copiar y pegar.
 
 - **El mismo código que el panel.** En modo nube, `kiosko cloud link` (o
   `kiosko cloud status`) enseña el código que esté pintando el panel en ese
@@ -540,10 +584,11 @@ Esperando… (Ctrl+C para cancelar; el código se renueva solo)
 - **Sin modo nube previo:** `kiosko cloud link` en un Kiosko autónomo crea
   las claves y empieza el alta; `--remote-edits` lo deja con la edición
   remota activada (si no, modo copia).
-- **Para scripts:** `--json` (una línea con el código y la URL, y otra al
-  terminar con el resultado), `--no-wait` (pide el código y sale; el
-  servicio de Kiosko sigue esperando), salida distinta de cero si caduca o
-  se cancela.
+- **Para scripts:** `--token` (sin preguntas), `--json` (una línea con el
+  código y la URL, y otra al terminar con el resultado), `--no-wait` (pide
+  el código y sale; el número de vuelta se escribe luego con `kiosko cloud
+  confirm 482913` o en el editor local), salida distinta de cero si caduca
+  o se cancela.
 - **QR en la terminal** con medios bloques Unicode; `--no-qr` para
   terminales que no los pintan bien.
 - **F5, flotas:** `kiosko cloud link --enroll <clave>` da de alta sin
@@ -554,13 +599,26 @@ Esperando… (Ctrl+C para cancelar; el código se renueva solo)
 
 ### 5.6 Quién puede qué
 
+- **Conocer tu correo o la IP de tu equipo no basta para nada.** No existe
+  «pedir el alta en la cuenta de fulano»: un alta solo se aprueba desde
+  dentro de tu sesión, y solo se empieza desde la propia máquina (su
+  terminal, su editor en `127.0.0.1` o su panel en modo nube). Nadie en la
+  red puede empezarla.
+- **El engaño** (el *phishing* del código de dispositivo): alguien empieza
+  el alta en *su* máquina y te manda el enlace con su código («activa tu
+  pantalla aquí»). Con el número de vuelta, aprobarlo no basta: tendría que
+  conseguir además que le dictes el número, y la web lo avisa junto al
+  número («Escríbelo solo en la terminal o el editor de tu propio Kiosko;
+  si alguien te lo pide, es un engaño»). Si el equipo del engaño está en
+  modo panel (sin teclado, sin número), queda sin confirmar: una
+  instalación nueva y vacía, marcada, que no puede sustituir a la tuya, ni
+  recibir tus secretos, ni tocar tus otras configuraciones.
 - La clave de un equipo solo abre **su** instalación: leer su
   configuración saneada, subir revisiones, informar de su estado, recoger
-  sus secretos sellados. Un equipo vinculado con engaño (el *phishing* del
-  código de dispositivo: alguien consigue que el usuario apruebe el código
-  de *su* equipo) solo ve una instalación nueva y vacía, salvo que se
-  apruebe como sustituta de otra: por eso sustituir pide volver a
-  identificarse y avisa en grande.
+  sus secretos sellados. Sustituir a otra instalación pide estar confirmada
+  y volver a identificarse, y avisa en grande.
+- Cada alta nueva se avisa (en la web y, desde F4, por correo) con «¿No has
+  sido tú? Bórrala».
 - Una persona, en F1–F4: dueña de sus instalaciones. En F5: organizaciones
   con papeles (administración, edición, lectura) y grupos de
   instalaciones.
@@ -820,6 +878,8 @@ Para configurar en remoto algo que necesita un token (un calendario nuevo,
 un bot de Telegram), el editor de la nube deja **escribir** el secreto,
 nunca leerlo:
 
+- Solo para instalaciones confirmadas (§5.2): un equipo dado de alta con
+  engaño no recibe nunca un secreto.
 - El navegador cifra el valor con la clave pública de cifrado del equipo
   (X25519 + ML-KEM-768, combinados con HKDF; ChaCha20-Poly1305), con las
   primitivas que ya corren en el navegador para el protocolo 2.
@@ -863,7 +923,9 @@ se vuelven a escribir. Para quien quiera la copia completa:
   esta», que crea un borrador con ese contenido; se despliega como
   cualquier otro.
 - **Máquina nueva o reinstalación:** se instala en modo nube, el panel
-  enseña su código y, al darlo de alta, se elige «sustituye a Recepción».
+  enseña su código y, al darlo de alta desde la misma red (o confirmándolo
+  con el número en la terminal), se elige «sustituye a Recepción». Por SSH,
+  un `kiosko cloud link --token` generado en la web como sustituto.
   También desde el asistente de la primera vez del editor local («¿Tienes
   una copia en la nube?»). El equipo trae la última revisión con el plan de
   `config import`: se restaura todo lo compartido; lo del equipo se enseña
@@ -890,8 +952,9 @@ se vuelven a escribir. Para quien quiera la copia completa:
 | Nube comprometida que apunta una opción `network` a la red de casa | Que el equipo pida algo a otra máquina de la LAN | Lo que trae va al panel, no vuelve a la nube (no se suben imágenes); los secretos no viajan a ese destino |
 | Cuenta robada | Lo mismo que la nube comprometida, para esa cuenta | Doble factor y llaves de acceso del proveedor; volver a identificarse para lo delicado; aviso de vínculos y despliegues; lista de sesiones y equipos para cortarlos |
 | Clave del equipo robada | Hacerse pasar por el equipo: leer su configuración saneada, subir revisiones | 0600 en `<home>/cloud/`, fuera de `config.json` y de las copias; desvincular desde la web; las revisiones del equipo se marcan como tales |
-| *Phishing* del código de vinculación | Vincular un equipo ajeno a la cuenta | Cada equipo solo ve su instalación; la aprobación enseña de qué equipo y desde dónde; caduca en 10 minutos; sustituir una instalación pide volver a identificarse |
-| Código del panel a la vista (modo nube, §5.3) | Dar de alta antes que el dueño un Kiosko recién instalado y cambiar lo que enseña | Sin secretos ni `exec`/`path` en un equipo nuevo; caduca en 10 minutos y desaparece al darlo de alta; cuenta enmascarada en el panel; soltarlo desde la web o con `kiosko cloud unlink`; en F5, clave de alta de la organización y toque de confirmación |
+| *Phishing* del código de vinculación | Vincular un equipo ajeno a la cuenta | Número de vuelta (§5.2): sin él, a lo sumo una instalación nueva, vacía y marcada «sin confirmar», que no sustituye a otra ni recibe secretos; cada equipo solo ve su instalación; la aprobación enseña de qué equipo y desde dónde; caduca en 10 minutos; aviso de cada alta |
+| Alguien que conoce tu correo o tu IP | Pedir altas en tu cuenta, meter configuraciones | No se puede: el alta se aprueba desde tu sesión y se empieza en la propia máquina (§5.6) |
+| Código del panel a la vista (modo nube, §5.3) | Dar de alta antes que el dueño un Kiosko recién instalado y cambiar lo que enseña | Sin secretos ni `exec`/`path` en un equipo nuevo; caduca en 10 minutos y desaparece al darlo de alta; cuenta enmascarada en el panel; sin confirmar no sustituye a otra ni recibe secretos; soltarlo desde la web o con `kiosko cloud unlink`; en F5, clave de alta de la organización y número de vuelta tecleado en paneles táctiles |
 | Repetición o reversión | Volver a mandar una revisión vieja o un JWT | Hash, `n` creciente, JWT de 5 minutos con `jti` |
 | Editor de la nube con versión distinta | Escribir campos que el equipo no conoce | Editor por versión (§7.2); validación en el equipo; vuelta atrás automática (§6.6) |
 | Editor de la nube manipulado | Robar un secreto mientras se escribe | §8.2: estáticos inmutables con integridad, huella visible, secretos fuertes en el editor local |
@@ -1162,6 +1225,8 @@ defecto, `https://app.kioskolcd.dev`.
 ```
 kiosko cloud link [--name n] [--remote-edits] [--url …]  dar de alta: código y QR en la terminal,
                   [--json] [--no-wait] [--no-qr]           el mismo que el panel en modo nube (§5.5)
+kiosko cloud confirm <número>                            el número de vuelta, si se usó --no-wait
+kiosko cloud link --token <token>                        alta con el token de un solo uso que da la web
 kiosko cloud link --enroll <clave>                       F5: alta con la clave de una organización
 kiosko cloud status                                      modo, instalación, revisión, conexión
                                                          (y el código mientras espera el alta)
@@ -1176,7 +1241,8 @@ kiosko cloud unlink [--delete]                           desvincular (y borrar l
 
 **API local** (la del editor, con las protecciones de siempre): `GET
 /api/cloud`, `POST /api/cloud/link` (empieza y devuelve el código),
-`POST /api/cloud/link/cancel`, `PUT /api/cloud` (modo), `POST
+`POST /api/cloud/link/confirm` (el número de vuelta), `POST
+/api/cloud/link/cancel`, `PUT /api/cloud` (modo), `POST
 /api/cloud/unlink`, `POST /api/cloud/resolve` (`{ keep: "local" | "cloud"
 }` en un conflicto). Evento SSE `cloud` con el estado; el `config` de siempre
 con `by: "cloud"`.
@@ -1193,6 +1259,8 @@ diferencias; «Traer de la nube» en modo copia; la petición de plugins.
 |---|---|---|
 | POST | `/link` | Pedir código (manda las claves públicas y las pantallas); la espera, por `/ws` |
 | POST | `/link/token` | Preguntar si ya se aprobó |
+| POST | `/link/confirm` | El número de vuelta (5 intentos) |
+| POST | `/link/redeem` | Canjear un token de la web (o, en F5, una clave de organización) |
 | GET | `/ws` | El canal |
 | GET | `/desired` | Sondeo (con `ETag`) |
 | GET | `/revisions/:id` | Descargar una revisión |
@@ -1216,6 +1284,8 @@ diferencias; «Traer de la nube» en modo copia; la petición de plugins.
 | POST | `/installations/:id/sealed` | Sobre con un secreto |
 | GET/POST | `/link/:code`, `/link/:code/approve` | Ver qué pide el alta y aprobarla (nombre; nueva o sustituye a) |
 | DELETE | `/installations/:id/device` | Soltar el equipo (borra su clave; conserva el historial) |
+| POST | `/link/tokens` | Token de un solo uso para `kiosko cloud link --token` (nuevo o sustituye a) |
+| POST | `/installations/:id/confirm` | Número para confirmar después una instalación sin confirmar |
 
 Además, fuera de la API: `kioskolcd.dev/v` y `kioskolcd.dev/v/<código>` en
 el Worker de la portada, que redirigen a `app.kioskolcd.dev/vincular`.
@@ -1259,11 +1329,12 @@ magnitud; lo que sí es firme es el orden.
 
 **F1 · Alta y copia de seguridad** (5–8 jornadas):
 - Dar de alta por código: claves del equipo, JWT firmado, espera por el
-  WebSocket, código renovado cada 10 minutos.
+  WebSocket, código renovado cada 10 minutos; número de vuelta,
+  instalaciones confirmadas o no, token de un solo uso desde la web.
 - Las tres vías: el panel en modo nube (tarjeta de `welcome.ts`, QR en el
   núcleo, `--cloud`, la casilla del instalador, `provision.json`), la
-  terminal (`kiosko cloud link` con QR, `--json`, `--no-wait`) y el editor
-  local.
+  terminal (`kiosko cloud link` con QR, `--token`, `--json`, `--no-wait`,
+  `kiosko cloud confirm`) y el editor local.
 - Subida tras cada guardado, catálogo por hash, historial, restaurar desde
   el equipo, «¿Tienes una copia en la nube?» en el asistente.
 - Web mínima: inicio de sesión, aprobar el alta (nueva o sustituye a),
@@ -1292,7 +1363,8 @@ magnitud; lo que sí es firme es el orden.
 - Organizaciones, papeles, grupos de instalaciones, desplegar a un grupo,
   modo gestionado, auditoría.
 - Alta sin código para flotas (`--enroll` y `provision.json` con la clave
-  de la organización) y toque de confirmación en paneles táctiles (§5.3).
+  de la organización) y el número de vuelta tecleado en paneles táctiles
+  (§5.3).
 - Despliegues firmados (§10.1), vista previa real cifrada (§7.3), acciones
   remotas (§7.4), plugins oficiales instalados solos (§7.5).
 - Facturación (un *merchant of record* que lleve el IVA europeo).
@@ -1374,6 +1446,11 @@ Hipótesis para validar, no decisiones:
   cada panel (1920×462 de lado, 320×240, la ESP32 de 172×320): se prueba en
   F1 con los paneles de producción.
 - La casilla nueva del instalador de Windows: probarla en la VM de Windows.
+- «La misma red» al aprobar un alta desde el panel: con IPv4 se compara la
+  IP pública; con IPv6, el prefijo /64. Con CGNAT (redes móviles, algunos
+  operadores) dos redes distintas pueden compartir IP: el riesgo que queda es
+  pequeño (además hay que engañar a alguien para que apruebe como
+  sustituto), pero no se ha medido cuánto pasa.
 
 ---
 
