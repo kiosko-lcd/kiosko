@@ -518,7 +518,7 @@ export async function pluginsCommand(argv: string[], registry: () => Promise<Reg
       const r = await registry();
       for (const p of r.list()) {
         const widgets = p.def.widgets?.length ?? 0;
-        console.log(`${p.enabled ? '●' : '○'} ${p.def.id.padEnd(10)} v${p.def.version.padEnd(8)} ${String(widgets).padStart(2)} widgets  ${localize(p.def.name, 'en').padEnd(24)} ${p.origin}`);
+        console.log(`${p.enabled ? '●' : '○'} ${p.def.id.padEnd(10)} v${(r.versionOf(p.def.id) ?? p.def.version).padEnd(8)} ${String(widgets).padStart(2)} widgets  ${localize(p.def.name, 'en').padEnd(24)} ${p.origin}`);
       }
       for (const pr of r.problems) console.log(`✗ ${pr.origin}: ${pr.message}`);
       console.log(`\nplugins folder: ${paths.plugins}`);

@@ -97,6 +97,28 @@ test('reload picks up a rebuilt plugin; a broken rebuild keeps the old one runni
   }
 });
 
+test("a plugin's version is its package.json's: what npm installed, the same for the editor, the store and the update check", async () => {
+  const f = folder();
+  try {
+    // Published with package.json at 1.0.1 and the code still saying 1.0.0.
+    f.plugin('drift', { 'package.json': JSON.stringify({ name: 'kiosko-plugin-drift', version: '1.0.1', type: 'module' }), 'index.js': code('drift') });
+    f.plugin('plain', { 'package.json': JSON.stringify({ name: 'kiosko-plugin-plain', type: 'module' }), 'index.js': code('plain') });
+    const r = new Registry();
+    await r.loadDir(f.dir);
+    assert.equal(r.versionOf('drift'), '1.0.1');
+    assert.equal(r.catalog('en').find((p) => p.id === 'drift')!.version, '1.0.1');
+    // No version in package.json: the code's.
+    assert.equal(r.versionOf('plain'), '1.0.0');
+    r.add(definePlugin({ id: 'inside', name: 'Inside', version: '2.0.0' }));
+    assert.equal(r.versionOf('inside'), '2.0.0');
+    assert.equal(r.versionOf('nope'), undefined);
+    r.remove('drift');
+    assert.equal(r.versionOf('drift'), undefined);
+  } finally {
+    f.done();
+  }
+});
+
 test('loadOne loads a just-installed plugin; remove forgets it', async () => {
   const f = folder();
   try {
