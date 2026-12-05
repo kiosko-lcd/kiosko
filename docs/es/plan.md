@@ -1709,6 +1709,29 @@ Lo que cambia en el camino:
     abrirlo en el móvil, y alerta con las palabras vigiladas. Falta: probar
     el bot en real, y la cuenta de usuario (MTProto), fuera a propósito: su
     sesión da acceso a toda la cuenta.
+79. **La configuración en la nube (opcional).** Estudio y diseño en
+    [estudio-nube.md](estudio-nube.md) (2026-12-05), sin código todavía.
+    - *Qué*: guardar la configuración en la nube con una cuenta (OpenID
+      Connect), con historial y restauración; editarla en la web con el
+      mismo editor de Kiosko y desplegarla: el equipo la aplica solo en
+      segundos. La nube no pinta, no consulta fuentes ni ve los paneles. El
+      Kiosko autónomo sigue siendo lo normal.
+    - *Seguridad*: el equipo llama (WebSocket saliente) y es quien decide
+      qué acepta; los secretos (`x-secret`) no suben nunca en claro; lo que
+      ejecuta o lee rutas (`x-risk: exec | path`) y lo que ata a la máquina
+      (`x-scope: device`, nuevo) no se cambia desde la nube; equipos
+      vinculados con un código (RFC 8628) y su propia clave.
+    - *Base*: `kiosko config import` (secretos que no siguen a una URL
+      cambiada, valores con riesgo) y el transporte de la demo del editor.
+    - *Hallazgo*: `homeassistant.broker` no está marcado como `network` y
+      un `config import` con otro broker se lleva la contraseña; va en F0.
+    - *Servicio propuesto*: Cloudflare (Worker, un Durable Object por
+      instalación, D1, todo en jurisdicción UE) y Auth0 con datos en la UE;
+      0–5 $/mes al empezar, 6–11 $/mes con 10.000 instalaciones. Servidor
+      también en Node + SQLite para desarrollar, probar y autoalojar.
+    - *Orden*: F0 cimientos, F1 copia, F2 edición remota y despliegue, F3
+      secretos y fusión (todo sin contratar nada), F4 puesta en marcha, F5
+      servicio (organizaciones, flotas, despliegues firmados).
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como
