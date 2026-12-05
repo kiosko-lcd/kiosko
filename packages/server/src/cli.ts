@@ -19,7 +19,7 @@ import { boot } from './sandbox-boot.ts';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { Registry, Runtime, cjkFontStatus, createIsolator, discoverRemote, installSdkResolver, presenceNow, scriptFontStatus, systemLocale, listUsb, loadConfig, paths, resolveLocale, saveConfig, type Config } from '@kiosko/core';
+import { Registry, Runtime, cjkFontStatus, commitConfig, createIsolator, discoverRemote, installSdkResolver, presenceNow, scriptFontStatus, systemLocale, listUsb, loadConfig, paths, resolveLocale, type Config } from '@kiosko/core';
 import { hanScript } from '@kiosko/sdk';
 import { BUILTIN_PLUGINS, OFFICIAL_PLUGINS } from './builtin.ts';
 import { configCommand } from './config-cli.ts';
@@ -139,7 +139,7 @@ async function config(reg: Registry, path: string): Promise<Config> {
   const found = await realDiscover('http://127.0.0.1:8099');
   const panels = starterPanels(found);
   const starter = starterConfig(reg, { locale: Intl.DateTimeFormat().resolvedOptions().locale, panels, agents: agentTraces(), weather: false });
-  saveConfig(starter, path);
+  commitConfig(starter, { path, by: { kind: 'cli', command: 'start' } });
   console.log(`created ${path} with ${panels.length ? `a screen for each panel found: ${panels.map((p) => `${p.name} (${p.width}×${p.height})`).join(', ')}` : 'a starter screen (no panel found)'}`);
   return starter;
 }
@@ -317,7 +317,7 @@ async function main(): Promise<void> {
       for (const n of notes) console.log(`- ${n}`);
       if (flag('--write')) {
         if (existsSync(path)) writeFileSync(`${path}.bak`, readFileSync(path));
-        saveConfig(imported, path);
+        commitConfig(imported, { path, by: { kind: 'cli', command: 'import-aimonitor' } });
         console.log(`written ${path}${existsSync(`${path}.bak`) ? ` (previous one in ${path}.bak)` : ''}`);
       } else {
         console.log(JSON.stringify(imported, null, 2));

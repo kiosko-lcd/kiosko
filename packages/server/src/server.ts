@@ -31,7 +31,7 @@ import { ScreensServer } from './screens-server.ts';
 import { ScreensTls } from './screens-tls.ts';
 import { ALERT_LEVELS, type AlertLevel } from '@kiosko/sdk';
 import { currentSandbox, isLoopback, type Sandbox } from '@kiosko/core';
-import { AlertError, DEFAULT_SNOOZE_MS, PANEL_PRESETS, checkUpdates, discoverRemote, discoverTrcc, discoverUsb, hexId, listUsbDevices, normalize, npmRegistry, paths, resolveLocale, resolveSourceKey, saveConfig, type Config, type FrameInfo, type Runtime, type Screen, type UpdateCheck, dataPaths } from '@kiosko/core';
+import { AlertError, DEFAULT_SNOOZE_MS, PANEL_PRESETS, checkUpdates, commitConfig, discoverRemote, discoverTrcc, discoverUsb, hexId, listUsbDevices, normalize, npmRegistry, onConfigCommit, paths, resolveLocale, resolveSourceKey, type Config, type ConfigCommitter, type FrameInfo, type Runtime, type Screen, type UpdateCheck, dataPaths } from '@kiosko/core';
 import { currentInstall, updateBlocker, updateInstructions, type InstallInfo } from './install-kind.ts';
 import { KioskoUpdater, UpdateError, readMarker, realRun, restartHow, writeMarker, type Handover, type UpdaterDeps } from './self-update.ts';
 
@@ -296,6 +296,18 @@ export function startServer(o: ServerOptions) {
     // A client already gone (or the server closing) is skipped: writing after end throws, uncaught.
     for (const c of clients) if (!c.writableEnded && !c.destroyed) c.write(line);
   };
+  /** The `by` of the editors' `config` event: the id of the client that saved through the API (a tab, `cli-import`), else null. */
+  const sentBy = (by: ConfigCommitter) => (by.kind === 'editor' ? by.tab : by.kind === 'cli' ? (by.client ?? null) : null);
+  /** Commits whose route tells the editors itself, once what follows the commit is done. */
+  const announcesItself = new WeakSet<Config>();
+  // Every commit of this Kiosko's config, whoever made it: the runtime takes it, and the editors hear of it.
+  const offCommit = onConfigCommit((c) => {
+    if (resolve(c.path) !== resolve(o.configPath)) return;
+    rev++;
+    runtime.apply(c.config);
+    if (!announcesItself.has(c.config)) send('config', { rev, by: sentBy(c.by) });
+  });
+  const commit = (cfg: Config, by: ConfigCommitter) => commitConfig(cfg, { path: o.configPath, by });
   const onFrame = (f: FrameInfo) => send('frame', { screenId: f.screenId, pageId: f.pageId, at: f.at, interlude: f.interlude, alert: f.alert ?? null, sleeping: f.sleeping, tiles: f.tiles });
   const onAlerts = (alerts: unknown) => send('alerts', alerts);
   const onLog = (e: unknown) => send('log', e);
@@ -436,13 +448,7 @@ export function startServer(o: ServerOptions) {
     ...(o.firmwareFetch ? { fetch: o.firmwareFetch } : {}),
     json,
     body,
-    commit: (cfg) => {
-      const c = normalize(cfg);
-      saveConfig(c, o.configPath);
-      rev++;
-      runtime.apply(c);
-      send('config', { rev, by: null });
-    },
+    commit: (cfg, by) => commit(normalize(cfg), by),
   });
 
   // The network-screens server (screens-server.ts): a server of its own, started and stopped with the config.
@@ -533,13 +539,7 @@ export function startServer(o: ServerOptions) {
     runtime,
     json,
     body,
-    commit: (cfg) => {
-      const c = normalize(cfg);
-      saveConfig(c, o.configPath);
-      rev++;
-      runtime.apply(c);
-      send('config', { rev, by: null });
-    },
+    commit: (cfg, by) => commit(normalize(cfg), by),
     state: () => ({ ...net }),
     tls,
     renewAuthority: () => {
@@ -565,11 +565,9 @@ export function startServer(o: ServerOptions) {
       // Old clients send the bare config; new ones say which revision they edited.
       const raw = b && typeof b === 'object' && 'config' in b ? b.config : b;
       if (typeof b?.baseRev === 'number' && b.baseRev !== rev) return json(res, 409, { error: 'the configuration changed elsewhere', code: 'conflict', rev, config: runtime.config });
-      const cfg = normalize(raw);
-      saveConfig(cfg, o.configPath);
-      rev++;
-      runtime.apply(cfg);
-      send('config', { rev, by: req.headers['x-kiosko-client'] ?? null });
+      const client = req.headers['x-kiosko-client'];
+      // `kiosko config import` saves through here when this Kiosko runs (config-cli.ts).
+      commit(normalize(raw), client === 'cli-import' ? { kind: 'cli', command: 'config import', client } : { kind: 'editor', tab: typeof client === 'string' ? client : null });
       return json(res, 200, { ok: true, rev, config: runtime.config });
     }
 
@@ -916,9 +914,9 @@ export function startServer(o: ServerOptions) {
       if (officialIds.has(id) || runtime.registry.plugin(id)?.origin === 'builtin') return json(res, 409, { error: `${id} is Kiosko's own: it runs in Kiosko's process`, code: 'isolateOwn', params: { id } });
       if (b.isolate && !runtime.registry.isolator?.support?.available) return json(res, 409, { error: runtime.registry.isolator?.support?.reason ?? 'this Kiosko does not isolate plugins', code: 'isolateUnavailable', params: { why: runtime.registry.isolator?.support?.reason ?? '' } });
       const cfg = { ...runtime.config, plugins: { ...runtime.config.plugins, isolate: { ...(runtime.config.plugins.isolate ?? {}), [id]: b.isolate } } };
-      saveConfig(cfg, o.configPath);
-      rev++;
-      runtime.apply(cfg);
+      // The editors hear of it once its code is loaded again.
+      announcesItself.add(cfg);
+      commit(cfg, { kind: 'plugin', id, change: 'isolate' });
       const problem = runtime.registry.plugin(id) ? await reloadPlugin(id, { registry: runtime.registry, runtime }) : null;
       send('config', { rev, by: null });
       if (problem) return json(res, 409, { error: problem, code: 'reloadFailed', params: { id, why: problem } });
@@ -933,10 +931,7 @@ export function startServer(o: ServerOptions) {
       if (b.enabled) disabled.delete(id);
       else disabled.add(id);
       const cfg = { ...runtime.config, plugins: { ...runtime.config.plugins, disabled: [...disabled] } };
-      saveConfig(cfg, o.configPath);
-      rev++;
-      runtime.apply(cfg);
-      send('config', { rev, by: null });
+      commit(cfg, { kind: 'plugin', id, change: 'enabled' });
       return json(res, 200, state(req));
     }
 
@@ -953,9 +948,9 @@ export function startServer(o: ServerOptions) {
       else delete jobs[type];
       const { jobs: _old, ...rest } = runtime.config.plugins;
       const cfg = { ...runtime.config, plugins: { ...rest, ...(Object.keys(jobs).length ? { jobs } : {}) } };
-      saveConfig(cfg, o.configPath);
-      rev++;
-      runtime.apply(cfg);
+      // Its log line goes out before the editors hear of the config, as it always did.
+      announcesItself.add(cfg);
+      commit(cfg, { kind: 'plugin', id, change: 'job', job });
       runtime.log(type, b.enabled === true ? 'background job turned on' : 'background job turned off');
       send('config', { rev, by: null });
       return json(res, 200, state(req));
@@ -1025,6 +1020,7 @@ export function startServer(o: ServerOptions) {
     runtime.off('alerts', onAlerts);
     runtime.off('log', onLog);
     runtime.off('config', onConfigNet);
+    offCommit();
     netClosed = true;
     void syncNet();
     for (const c of clients) c.end();
