@@ -12,6 +12,7 @@ import { StoreSheet, StoreView } from './Store.tsx';
 import { route } from '../store.ts';
 import { KioskoCard, kioskoCount } from './KioskoUpdate.tsx';
 import { Resources } from '../resources.tsx';
+import { ReportButton } from './Report.tsx';
 
 /** Runs a plugin action, shows how it went and takes the new state. */
 async function pluginAction(run: () => Promise<AppState | { state: AppState; problem: string | null }>, done: string): Promise<void> {
@@ -504,6 +505,7 @@ export function Logs() {
     <div class="page-view">
       <header class="view-head">
         <h1>{tr('logs.title')}</h1>
+        <ReportButton />
       </header>
       <section class="card logs">
         {!list.length && <div class="muted">{tr('logs.empty')}</div>}

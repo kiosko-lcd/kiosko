@@ -50,6 +50,11 @@
       "types": "./dist/isolation/child.d.ts",
       "default": "./dist/isolation/child.js"
     },
+    "./report-issue": {
+      "source": "./src/report-issue.ts",
+      "types": "./dist/report-issue.d.ts",
+      "default": "./dist/report-issue.js"
+    },
     "./release-notes": {
       "source": "./src/release-notes-md.ts",
       "types": "./dist/release-notes-md.d.ts",
