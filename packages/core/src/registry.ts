@@ -100,6 +100,16 @@ export function findCycle(starts: readonly string[], next: (node: string) => rea
   return null;
 }
 
+/** The version in a plugin folder's package.json, or null (a single-file plugin, no package.json, no version). */
+function packageVersion(folder: string): string | null {
+  try {
+    const v = (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { version?: unknown }).version;
+    return typeof v === 'string' && v ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The capabilities a plugin's kiosko-manifest.json says it requires (read before any of its code runs). */
 function manifestCapabilities(folder: string, pkg: Record<string, any>): string[] {
   const file = join(folder, typeof pkg.kiosko?.manifest === 'string' ? pkg.kiosko.manifest : 'kiosko-manifest.json');
@@ -133,6 +143,8 @@ export class Registry {
   private isolated = new Map<string, IsolatedHost>();
   /** Those the isolator would have isolated but left here, and why (see `Isolator.load`). */
   private inProcess = new Map<string, IsolationNote>();
+  /** The version in each plugin folder's package.json, when it has one (see `versionOf`). */
+  private packageVersions = new Map<string, string>();
 
   /** `code` and `params`: for the editor to say why in the user's language (see `refusalOf`). */
   private refuse(r: { id?: string | undefined; version?: string | undefined; origin: string; reason: string; code?: string; params?: Record<string, string> }): void {
@@ -163,6 +175,21 @@ export class Registry {
     this.plugins.set(def.id, { def, origin, enabled: true });
     if (module) this.modules.set(def.id, module);
     else this.modules.delete(def.id);
+    const pv = origin === 'builtin' || origin.startsWith('npm:') ? null : packageVersion(origin);
+    if (pv) this.packageVersions.set(def.id, pv);
+    else this.packageVersions.delete(def.id);
+  }
+
+  /**
+   * The version a plugin is installed at, the one the editor shows and the
+   * store and the update check compare: its package.json's when its folder
+   * has one (what npm installed), else what its code says. A plugin
+   * published with the two apart would otherwise show an update already
+   * installed as still pending in the store.
+   */
+  versionOf(id: string): string | undefined {
+    const p = this.plugins.get(id);
+    return p && (this.packageVersions.get(id) ?? p.def.version);
   }
 
   /** Forgets a plugin (removed, or about to be loaded again). Its module stays in memory: ES modules can't be unloaded. */
@@ -172,6 +199,7 @@ export class Registry {
     this.isolated.get(id)?.close();
     this.isolated.delete(id);
     this.inProcess.delete(id);
+    this.packageVersions.delete(id);
     return this.plugins.delete(id);
   }
 
@@ -442,7 +470,7 @@ export class Registry {
     return this.list().map(({ def, origin, enabled }) => ({
       id: def.id,
       name: L(def.name),
-      version: def.version,
+      version: this.versionOf(def.id) ?? def.version,
       description: L(def.description),
       author: def.author,
       homepage: def.homepage,

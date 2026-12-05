@@ -815,7 +815,7 @@ export function startServer(o: ServerOptions) {
         sdk: SDK_VERSION,
         capabilities: SDK_CAPABILITIES,
         platform: process.platform,
-        installed: Object.fromEntries(runtime.registry.list().map(({ def }) => [def.id, def.version])),
+        installed: Object.fromEntries(runtime.registry.list().map(({ def }) => [def.id, runtime.registry.versionOf(def.id) ?? def.version])),
       });
     }
     if (p === '/api/store/refresh' && m === 'POST') {
