@@ -174,8 +174,11 @@ for (const threads of ['never', 'always'] as const) {
     await until(() => frame(rt)?.pageId === 'p1');
     await sleep(300);
     // Pinned from outside (Home Assistant, the editor): for the screen, a change by itself.
+    const sent = rt.panel.frames;
     rt.pin('s', 'p2');
-    await until(() => frame(rt)?.pageId === 'p2', 4000);
+    // On the glass, not only made: with threads, the frame's news can reach the runtime before the frame reaches the panel,
+    // and a finger then would fall on p1's frame, settled.
+    await until(() => frame(rt)?.pageId === 'p2' && rt.panel.frames > sent, 4000);
     const o = await tapped(rt, () => rt.panel.touch(50, 50));
     assert.deepEqual([o.result, o.to, o.back], ['page', 'p1', true]);
     await until(() => frame(rt)?.pageId === 'p1', 2000, '"wait, I was looking at that"');
