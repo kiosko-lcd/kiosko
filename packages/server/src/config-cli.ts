@@ -18,6 +18,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { provesRunning } from './running-proof.ts';
 import { CONFIG_SCHEMA_ID, configSchema, loadConfig, planImport, restrictToOwner, saveConfig, summarizeDiff, validateConfig, type Config, type ImportPlan, type JsonIssue, type Registry, type RiskItem } from '@kiosko/core';
 import type { Risk } from '@kiosko/sdk';
 import { renderPreviews } from './preview.ts';
@@ -97,8 +98,10 @@ interface Running {
   rev: number;
   config: Config;
   servedPath: string;
-  /** It serves the config we are about to replace. */
+  /** It serves the config we are about to replace, and proved it (running-proof.ts). */
   same: boolean;
+  /** It says it serves this config but could not prove it: something else on the port, or a Kiosko too old to answer. */
+  unproved: boolean;
 }
 
 /** The Kiosko listening where `cfg.server` (or --host/--port) says, if any, and which config it serves. */
@@ -113,7 +116,9 @@ async function findRunning(cfg: Config, configPath: string, o: { host?: string; 
     const s = (await r.json()) as { rev?: unknown; config?: Config; paths?: { config?: string } };
     if (typeof s.rev !== 'number' || !s.config) return null;
     const servedPath = s.paths?.config ?? '';
-    return { base, rev: s.rev, config: s.config, servedPath, same: !!servedPath && resolve(servedPath) === resolve(configPath) };
+    const claims = !!servedPath && resolve(servedPath) === resolve(configPath);
+    const proved = claims && (await provesRunning(base, configPath));
+    return { base, rev: s.rev, config: s.config, servedPath, same: proved, unproved: claims && !proved };
   } catch {
     return null;
   }
@@ -268,6 +273,16 @@ async function importCommand(ctx: ConfigCliContext, file: string | undefined, fl
 
   printRisks(plan.risks);
   printSecrets(plan.secrets);
+
+  if (running?.unproved) {
+    // It may be a Kiosko after all, too old to prove it: never sent the config (secrets in it), nor the file written under its feet.
+    const why = `something at ${running.base} says it uses this config but could not prove it is the Kiosko running with it (another program on its port, or an older Kiosko still running)`;
+    if (apply) {
+      console.log(red(`\nNot applied: ${why}. Stop it, or restart Kiosko, and run the import again.`));
+      return 1;
+    }
+    console.log(yellow(`\n${why}: --apply would refuse until it is stopped or Kiosko is restarted.`));
+  }
 
   if (!apply) {
     console.log(`\n${dim('Dry run: nothing was written.')} Run again with --apply to back up the current config and use this one.`);
