@@ -206,6 +206,12 @@ With `--apply` the current file is first copied to
 is looked for at the `server` address of the config, or `--host`/`--port`),
 the new one goes through its API, so the editor and the panels update at
 once; otherwise the file is written and Kiosko picks it up when it starts.
+The config (secrets in it) goes only to a Kiosko that proves it is the one
+running with that file: each start writes a new random key next to it
+(`config.json.running-key`, readable by you only) and the import checks that
+what answers on the port can sign with it. Anything else there that claims
+that config, such as another user's program while Kiosko is stopped, gets
+nothing, and the import stops without writing the file.
 
 ## The safety model
 
