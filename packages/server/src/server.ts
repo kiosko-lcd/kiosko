@@ -32,6 +32,7 @@ import { ScreensTls } from './screens-tls.ts';
 import { ALERT_LEVELS, type AlertLevel } from '@kiosko/sdk';
 import { currentSandbox, isLoopback, type Sandbox } from '@kiosko/core';
 import { AlertError, DEFAULT_SNOOZE_MS, PANEL_PRESETS, checkUpdates, discoverRemote, discoverTrcc, discoverUsb, hexId, listUsbDevices, normalize, npmRegistry, paths, resolveLocale, resolveSourceKey, saveConfig, type Config, type FrameInfo, type Runtime, type Screen, type UpdateCheck, dataPaths } from '@kiosko/core';
+import { PROOF_NONCE_RE, dropRunningKey, runningProof, writeRunningKey } from './running-proof.ts';
 import { currentInstall, updateBlocker, updateInstructions, type InstallInfo } from './install-kind.ts';
 import { KioskoUpdater, UpdateError, readMarker, realRun, restartHow, writeMarker, type Handover, type UpdaterDeps } from './self-update.ts';
 
@@ -559,6 +560,16 @@ export function startServer(o: ServerOptions) {
     if (m !== 'GET' && req.headers['x-kiosko'] !== '1') return json(res, 403, { error: 'missing X-Kiosko header' });
 
     if (p === '/api/state' && m === 'GET') return json(res, 200, state(req));
+    // The terminal's check that this is the Kiosko using its config before it sends it secrets (running-proof.ts): from this machine only.
+    if (p === '/api/running/proof' && m === 'POST') {
+      const from = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+      const self = (req.socket.localAddress ?? '').replace(/^::ffff:/, '');
+      if (!isLoopback(from) && from !== self) return json(res, 403, { error: 'only from this machine', code: 'notLocal' });
+      if (!runningKey) return json(res, 404, { error: 'no key for this start', code: 'noKey' });
+      const b = (await body(req, 1024).catch(() => null)) as { nonce?: unknown } | null;
+      if (typeof b?.nonce !== 'string' || !PROOF_NONCE_RE.test(b.nonce)) return json(res, 400, { error: 'nonce: 22 to 128 base64url characters', code: 'badNonce' });
+      return json(res, 200, { proof: runningProof(runningKey, b.nonce) });
+    }
 
     if (p === '/api/config' && m === 'PUT') {
       const b = (await body(req)) as { config?: unknown; baseRev?: number };
@@ -1008,12 +1019,30 @@ export function startServer(o: ServerOptions) {
     serveStatic(res, url.pathname);
   });
 
+  // This start's key (running-proof.ts), written once the port is ours: a start that can't take it leaves the running one's key alone.
+  let runningKey: string | null = null;
+  let closed = false;
   server.on('listening', () => {
     const a = server.address();
     if (a && typeof a === 'object') port = a.port;
+    if (closed) return;
+    try {
+      runningKey = writeRunningKey(o.configPath);
+    } catch (err) {
+      runtime.log('server', `the terminal can't tell this Kiosko apart from anything else on its port (${err instanceof Error ? err.message : String(err)})`);
+    }
   });
   server.listen(o.port, o.host);
   function close() {
+    closed = true;
+    if (runningKey) {
+      try {
+        dropRunningKey(o.configPath, runningKey);
+      } catch {
+        /* it goes with the next start */
+      }
+      runningKey = null;
+    }
     clearInterval(statusTimer);
     clearInterval(tlsTimer);
     bridge?.stop();
