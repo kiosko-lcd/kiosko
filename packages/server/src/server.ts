@@ -568,7 +568,8 @@ export function startServer(o: ServerOptions) {
       if (!runningKey) return json(res, 404, { error: 'no key for this start', code: 'noKey' });
       const b = (await body(req, 1024).catch(() => null)) as { nonce?: unknown } | null;
       if (typeof b?.nonce !== 'string' || !PROOF_NONCE_RE.test(b.nonce)) return json(res, 400, { error: 'nonce: 22 to 128 base64url characters', code: 'badNonce' });
-      return json(res, 200, { proof: runningProof(runningKey, b.nonce) });
+      // Bound to where this request arrived, as this end of the connection says: a relay that passes the nonce on gets a proof for its own address, not the one the terminal reached.
+      return json(res, 200, { proof: runningProof(runningKey, b.nonce, { address: req.socket.localAddress ?? '', port: req.socket.localPort ?? 0 }) });
     }
 
     if (p === '/api/config' && m === 'PUT') {

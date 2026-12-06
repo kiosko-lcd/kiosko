@@ -19,7 +19,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { CONFIG_SCHEMA_ID, commitConfig, configSchema, loadConfig, planImport, restrictToOwner, summarizeDiff, validateConfig, type Config, type ImportPlan, type JsonIssue, type Registry, type RiskItem } from '@kiosko/core';
-import { provesRunning } from './running-proof.ts';
+import { baseAt, localTargets, provesRunning } from './running-proof.ts';
 import type { Risk } from '@kiosko/sdk';
 import { renderPreviews } from './preview.ts';
 
@@ -104,12 +104,25 @@ interface Running {
   unproved: boolean;
 }
 
-/** The Kiosko listening where `cfg.server` (or --host/--port) says, if any, and which config it serves. */
-async function findRunning(cfg: Config, configPath: string, o: { host?: string; port?: string }): Promise<Running | null> {
-  const host0 = o.host || cfg.server.host || '127.0.0.1';
-  const host = host0 === '0.0.0.0' || host0 === '::' ? '127.0.0.1' : host0;
+/**
+ * The Kiosko listening where `cfg.server` (or --host/--port) says, if any, and
+ * which config it serves. A name is resolved here and only addresses of this
+ * machine are tried (running-proof.ts `localTargets`), each by its address:
+ * `base` is the one that proved it uses this config, or else the first that
+ * answered, and what is sent next goes there and nowhere else.
+ */
+export async function findRunning(cfg: Config, configPath: string, o: { host?: string; port?: string; resolve?: (name: string) => Promise<string[]> }): Promise<Running | null> {
   const port = Number(o.port || cfg.server.port);
-  const base = `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
+  let first: Running | null = null;
+  for (const address of await localTargets(o.host || cfg.server.host || '127.0.0.1', o.resolve ? { resolve: o.resolve } : {})) {
+    const found = await runningAt(baseAt(address, port), configPath);
+    if (found?.same) return found;
+    first ??= found;
+  }
+  return first;
+}
+
+async function runningAt(base: string, configPath: string): Promise<Running | null> {
   try {
     const r = await fetch(`${base}/api/state`, { signal: AbortSignal.timeout(1500) });
     if (!r.ok) return null;
