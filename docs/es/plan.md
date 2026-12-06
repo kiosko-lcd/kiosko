@@ -1709,6 +1709,15 @@ Lo que cambia en el camino:
     abrirlo en el móvil, y alerta con las palabras vigiladas. Falta: probar
     el bot en real, y la cuenta de usuario (MTProto), fuera a propósito: su
     sesión da acceso a toda la cuenta.
+79. **Aviones sobre tu casa** (`kiosko-plugin-flights`). *Hecho*
+    (2026-12-06): `kiosko-plugin-flights` 0.1.1, plugin opcional. Radar con
+    los aviones orientados por su rumbo y movidos entre lecturas, el más
+    cercano en grande (aerolínea, modelo, altura, origen y destino, hacia
+    dónde mirar) y una lista; la ventana de casa (hacia dónde da y cuánto
+    cielo abarca) destaca los que se ven por ella, y un aviso para mirar
+    cuando pasa uno bajo y cerca (y emergencias 7700/7600/7500). Red ADS-B
+    abierta de adsb.lol sin clave (probada en real sobre Molina de Segura),
+    receptor propio opcional. Falta: probarlo con un receptor real.
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como
