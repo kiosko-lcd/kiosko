@@ -18,11 +18,12 @@
 import { networkInterfaces } from 'node:os';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ScreensTls } from './screens-tls.ts';
-import { BrowserError, isLoopback, isPortrait, newScreen, setPanelSize, setRotation, starterPage, type Config, type Registry, type Runtime, type Screen } from '@kiosko/core';
+import { BrowserError, isLoopback, isPortrait, newScreen, setPanelSize, setRotation, starterPage, type Config, type ConfigCommitter, type Registry, type Runtime, type Screen } from '@kiosko/core';
 
 export interface BrowserApiContext {
   runtime: Runtime;
-  commit(cfg: Config): void;
+  /** Saves and applies a new config (and tells the editors), saying who changed it. */
+  commit(cfg: Config, by: ConfigCommitter): void;
   json(res: ServerResponse, status: number, data: unknown): void;
   body(req: IncomingMessage, limit?: number): Promise<unknown>;
   /** The network-screens server now. */
@@ -93,7 +94,7 @@ export function browserApi(ctx: BrowserApiContext) {
     const s = cfg.screens.find((x) => x.device.driver === 'browser' && x.device.uid === uid);
     if (s && followViewer(s, w, h)) {
       ctx.runtime.log(`screen:${s.name}`, `its browser is ${w}×${h} now: the screen follows`);
-      ctx.commit(cfg);
+      ctx.commit(cfg, { kind: 'follow', screen: s.id });
     }
   });
 
@@ -144,7 +145,7 @@ export function browserApi(ctx: BrowserApiContext) {
         s = browserScreen(ctx.runtime.registry, info, hex, ctx.runtime.config.locale === 'auto' ? 'en' : ctx.runtime.config.locale);
         cfg.screens.push(s);
       }
-      ctx.commit(cfg);
+      ctx.commit(cfg, { kind: 'pairing', driver: 'browser', change: 'pair', screen: s.id });
       // Now that the config has its key, the browser may connect with it.
       paired.finish();
       ctx.json(res, 200, { ok: true, screenId: s.id });
@@ -159,7 +160,7 @@ export function browserApi(ctx: BrowserApiContext) {
       // Told first (over its session, with the key it has), then the key goes here.
       const told = hub.revoke(s.device.uid);
       delete s.device.key;
-      ctx.commit(cfg);
+      ctx.commit(cfg, { kind: 'pairing', driver: 'browser', change: 'unpair', screen: id });
       ctx.json(res, 200, { ok: true, told });
       return true;
     }
