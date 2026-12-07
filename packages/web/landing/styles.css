@@ -252,6 +252,11 @@ html.card h1 { font-size: 62px; }
 .kind { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); padding: 20px 20px 18px; display: grid; gap: 12px; align-content: start; }
 .kind.usb { grid-column: span 2; }
 .kind.wide { grid-column: 1 / -1; }
+/* The browsers share their row with e-ink: two thirds, their five drawings a little smaller. */
+.kind.browsers { grid-column: span 2; }
+@media (min-width: 901px) {
+  .kind.browsers .devices { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+}
 .kind h3 { color: var(--ink); }
 .devices { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px 14px; }
 .dev { display: grid; gap: 8px; align-content: start; }
@@ -282,7 +287,7 @@ html.card h1 { font-size: 62px; }
 
 @media (max-width: 900px) {
   .kinds { grid-template-columns: minmax(0, 1fr); }
-  .kind.usb { grid-column: auto; }
+  .kind.usb, .kind.browsers { grid-column: auto; }
 }
 /* A phone: two to a row, so the band stays a band. */
 @media (max-width: 560px) {
