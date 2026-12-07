@@ -1718,6 +1718,16 @@ Lo que cambia en el camino:
     cuando pasa uno bajo y cerca (y emergencias 7700/7600/7500). Red ADS-B
     abierta de adsb.lol sin clave (probada en real sobre Molina de Segura),
     receptor propio opcional. Falta: probarlo con un receptor real.
+80. **Kindle como pantalla de tinta** (`kiosko-plugin-kindle`). *Lado de
+    Kiosko hecho* (2026-12-07): `kiosko-plugin-kindle` 0.1.0, plugin opcional.
+    Pantalla de tirar (`kindle/screen`): pinta cada página en los grises y la
+    resolución del modelo (29 perfiles, del Kindle 2 al Scribe y el
+    Colorsoft, detectado por el código del Kindle), una vez por minuto
+    alineada al reloj, y dice al Kindle si no pintar nada, refresco parcial o
+    completo; contrato HTTP v1 con un token por pantalla. Batería del Kindle
+    con aviso. Falta: el cliente del Kindle (con jailbreak) y probarlo en un
+    Kindle 4 real; en el núcleo, `frame.changed` en las pantallas de tirar, la
+    página de cada fotograma y que un dispositivo guarde su token.
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como
