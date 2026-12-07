@@ -245,7 +245,7 @@ test('readTap: a tap as a screen sends it, checked; junk and frames not sent lat
 // ---------- the config ----------
 
 test('screen.touch: only what is right is kept, within bounds; the defaults fill the rest', () => {
-  assert.deepEqual(normalizeTouch({ mode: 'all', holdMs: 10, wakeMs: 5_000.4, settleMs: 9_000, alerts: 'none', feedback: false, junk: 1 }), { touch: { mode: 'all', holdMs: 1000, wakeMs: 5000, settleMs: 3000, alerts: 'none', feedback: false } });
+  assert.deepEqual(normalizeTouch({ mode: 'all', holdMs: 10, wakeMs: 5_000.4, settleMs: 9_000, alerts: 'none', feedback: false, junk: 1 }), { touch: { mode: 'all', holdMs: 1000, wakeMs: 5000, settleMs: 3000, alerts: 'none', feedback: false, junk: 1 } }, 'a key it does not know is kept as written');
   assert.deepEqual(normalizeTouch({ mode: 'maybe', holdMs: 'x' }), {});
   assert.deepEqual(normalizeTouch(null), {});
   const s = normalize({ screens: [{ id: 's', touch: { settleMs: 0 } }] }).screens[0]!;

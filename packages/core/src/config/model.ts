@@ -724,6 +724,21 @@ export function whenMatches(when: When | undefined, working: boolean): boolean {
   return !when || when === 'always' || (when === 'work') === working;
 }
 
+/** Whether a rule has anything to check (see context.ts). */
+export function ruleHasConditions(r: ShowWhenRule): boolean {
+  return !!(r.app?.trim() || r.source || r.time || r.urgent);
+}
+
+/**
+ * Whether a page has rules that decide when it shows (`showWhen`). Only
+ * rules with something to check count: one whose conditions are all keys
+ * this version doesn't know (a newer Kiosko's) is kept in the config, but
+ * the page behaves as if it had no rules, and rotates.
+ */
+export function pageHasRules(p: Pick<Page, 'showWhen'>): boolean {
+  return !!p.showWhen?.some(ruleHasConditions);
+}
+
 /** Every widget instance of a screen, with where it lives. */
 export function* widgetsOf(screen: Screen): Generator<{ page: Page; tile: Tile; widget: WidgetInstance }> {
   for (const page of screen.pages) for (const tile of page.tiles) for (const widget of tile.widgets) yield { page, tile, widget };
