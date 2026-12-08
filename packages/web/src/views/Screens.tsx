@@ -1,7 +1,7 @@
 /**
  * Screens (physical panels): the list of them and, beside it (on a phone, after it), the chosen
  * one: its name, state and picture, a summary, and its settings in tabs (connection, picture,
- * alerts, interludes, advanced). The chosen screen is the editor's too; where the view is, and on
+ * alerts, touch, interludes, advanced). The chosen screen is the editor's too; where the view is, and on
  * which tab, is in the address (views/screens-route.ts). The list is put in order by dragging a row
  * or with Alt + ↑ ↓ on it, a screen is copied from its "More" menu (views/screens-edit.ts), and the
  * view has undo and redo (its buttons are in the top bar, forms/UndoRedo.tsx).
@@ -10,7 +10,7 @@ import { signal } from '@preact/signals';
 import { typed } from '../forms/ime.ts';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { ALERT_CLOSE_MS, ALERT_THRESHOLDS, TEXT_SCALE, detectedPicture, screenAlerts, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen } from '@kiosko/core/model';
+import { ALERT_CLOSE_MS, ALERT_THRESHOLDS, TEXT_SCALE, TOUCH_MODES, detectedPicture, screenAlerts, screenTouch, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen, type TouchMode } from '@kiosko/core/model';
 import { copyName, duplicateScreen, freshIds, moveScreen } from './screens-edit.ts';
 import { useUndoKeys } from '../forms/UndoRedo.tsx';
 import { api } from '../api.ts';
@@ -19,6 +19,7 @@ import { Help } from '../forms/Help.tsx';
 import { MenuButton } from '../forms/MenuButton.tsx';
 import { usePopover } from '../forms/popover.ts';
 import { Tabs, type TabItem } from '../forms/Tabs.tsx';
+import { radioGroup } from '../forms/radio.ts';
 import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
 import { Icon } from '../icons.tsx';
 import { clock, count, deviceText, errorText, labelled, listOf, loc, remoteGuideUrl, t, tr } from '../i18n.ts';
@@ -29,7 +30,7 @@ import { openWizard } from '../wizard/Wizard.tsx';
 import { FirmwareOffer, RemoteBacklight, RemoteFoundItem, RemoteSettings } from './Remote.tsx';
 import { AddBrowserItem, BrowserSettings, NetworkScreensCard, SoundSettings, useBrowserState } from './Browser.tsx';
 import type { BrowserState, JsonSchema, PluginDeviceInfo, RemoteFound, Status, TapOutcome, UsbSeen } from '../api.ts';
-import { FIRST_TAB, LIST_HASH, NETWORK_HASH, connectionAttention, driverChange, optionDefaults, parseScreensRoute, pickTab, pluginOptionsSet, screenHash, tabParts, tabsFor, type Attention, type ScreenTab } from './screens-route.ts';
+import { FIRST_TAB, LIST_HASH, NETWORK_HASH, actingWidgets, connectionAttention, driverChange, optionDefaults, parseScreensRoute, pickTab, pluginOptionsSet, screenHash, tabParts, tabsFor, touchWith, type Attention, type ScreenTab } from './screens-route.ts';
 
 type ScreenStatus = Status['screens'][number];
 type SetScreen = (fn: (x: Screen) => void, key?: string) => void;
@@ -394,6 +395,7 @@ const TAB_LABEL: Record<ScreenTab, () => string> = {
   connection: () => tr('screens.tabConnection'),
   picture: () => tr('screens.tabPicture'),
   alerts: () => tr('screens.tabAlerts'),
+  touch: () => tr('screens.tabTouch'),
   interludes: () => tr('screens.interludes'),
   advanced: () => tr('inspector.advanced'),
 };
@@ -447,6 +449,7 @@ function ScreenDetail({ s, tab, narrow }: { s: Screen; tab: ScreenTab; narrow: b
         )}
       </div>
     ),
+    touch: () => <TouchTab s={s} st={st} set={set} />,
     interludes: () => <InterludesTab s={s} set={set} />,
     advanced: () => <AdvancedTab s={s} st={st} set={set} />,
   };
@@ -631,6 +634,16 @@ function alertsText(s: Screen): string {
   return a.quiet ? `${from} · ${t('screens.sumQuiet', { from: a.quiet.start, to: a.quiet.end })}` : from;
 }
 
+/** Whether a screen sends taps of its own (a tablet, a touch panel); null when the server doesn't say. */
+function hasTouch(st: ScreenStatus | undefined): boolean | null {
+  return st?.touch ? st.touch.input.includes('tap') : null;
+}
+
+function touchText(s: Screen, st: ScreenStatus | undefined): string {
+  const mode = tr(`touch.mode.${screenTouch(s).mode}`);
+  return hasTouch(st) === false ? `${mode} · ${tr('screens.sumNoTouch')}` : mode;
+}
+
 /**
  * Always in sight, whatever the tab: the picture now, each tab's gist (a link to it), and what asks
  * for something (new firmware, a panel reporting another size, network screens off).
@@ -650,6 +663,7 @@ function ScreenSummary({ s, st, wanted, set, select }: { s: Screen; st: ScreenSt
     [tr('screens.tabPicture'), 'picture', pictureText(s, st)],
     [tr('screens.theme'), 'picture', themeText(s)],
     [tr('screens.tabAlerts'), 'alerts', alertsText(s)],
+    [tr('screens.tabTouch'), 'touch', touchText(s, st)],
     [tr('screens.interludes'), 'interludes', on ? count('screens.interludesOn', on) : tr('screens.noInterludes')],
   ];
   const serverOff = s.device.driver === 'browser' && !!s.device.key && st?.device.browser && !st.device.browser.server;
@@ -1031,6 +1045,62 @@ function PictureTab({ s, st, set, setDevice, backlight }: { s: Screen; st: Scree
         <h3 id={`${id}-care`}>{tr('screens.groupCare')}</h3>
         <SwitchRow checked={s.pixelShift.enabled} onChange={(v) => set((x) => (x.pixelShift.enabled = v))} label={tr('screens.pixelShift')} />
         <SwitchRow checked={s.sleepWhenIdle} onChange={(v) => set((x) => (x.sleepWhenIdle = v))} label={tr('screens.sleep')} />
+      </section>
+    </div>
+  );
+}
+
+/**
+ * What a tap does on this screen (`touch`): the mode, each with what it lets a tap do, the widgets
+ * here whose tap acts (they need "all"), and how long after a change by itself a tap waits
+ * (`settleMs`). The rest of `touch` (holdMs, wakeMs, alerts, feedback) is the config file's, and
+ * kept as it is.
+ */
+function TouchTab({ s, st, set }: { s: Screen; st: ScreenStatus | undefined; set: SetScreen }) {
+  const id = useId();
+  const touch = screenTouch(s);
+  const put = (change: Parameters<typeof touchWith>[1], key?: string) => set((x) => {
+    const next = touchWith(x.touch, change);
+    if (next) x.touch = next;
+    else delete x.touch;
+  }, key);
+  const radios = radioGroup(TOUCH_MODES.map((m) => m === touch.mode));
+  const widgets = (app.value?.catalog ?? []).flatMap((p) => (p.enabled ? p.widgets : []));
+  const acting = actingWidgets(s, (type) => !!widgets.find((w) => w.type === type)?.tapActs).map((type) => widgets.find((w) => w.type === type)?.name ?? type);
+  const settle = touch.settleMs;
+  return (
+    <div class="tab-groups">
+      <section class="tab-group" aria-labelledby={`${id}-mode`}>
+        <h3 id={`${id}-mode`}>
+          <Icon name="pointer" size={15} /> {tr('screens.touchMode')}
+        </h3>
+        {hasTouch(st) === false && <Help text={tr('screens.touchNone')} />}
+        <div class="touch-modes" role="radiogroup" aria-labelledby={`${id}-mode`} onKeyDown={radios.onKeyDown}>
+          {TOUCH_MODES.map((m: TouchMode, i) => (
+            <button type="button" role="radio" aria-checked={m === touch.mode} aria-describedby={`${id}-${m}`} tabIndex={radios.tabIndex(i)} class={`menu-item ${m === touch.mode ? 'on' : ''}`} onClick={() => m !== touch.mode && put({ mode: m })}>
+              <Icon name={m === touch.mode ? 'circle-dot' : 'circle'} size={16} />
+              <span class="tm-text">
+                <span>{tr(`touch.mode.${m}`)}</span>
+                <small id={`${id}-${m}`}>{tr(`touch.mode.${m}Hint`)}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+        {acting.length > 0 && (
+          <p class={`small touch-acts ${touch.mode === 'all' ? 'muted' : 'wiz-warn'}`}>
+            {touch.mode !== 'all' && <Icon name="triangle-alert" size={13} />}
+            <span>{t(touch.mode === 'all' ? 'screens.touchActs' : 'screens.touchActsOff', { names: listOf(acting) })}</span>
+          </p>
+        )}
+      </section>
+      <section class="tab-group" aria-labelledby={`${id}-settle`}>
+        <h3 id={`${id}-settle`}>{tr('screens.groupSettle')}</h3>
+        <label class="field-label" for={`${id}-settle-ms`}>{tr('screens.settle')}</label>
+        <div class="slider-row">
+          <input id={`${id}-settle-ms`} type="range" min={0} max={3000} step={100} value={settle} disabled={touch.mode === 'off'} aria-valuetext={settle ? t('screens.settleValue', { s: (settle / 1000).toFixed(1) }) : tr('screens.settleOff')} onInput={(e) => put({ settleMs: Number((e.target as HTMLInputElement).value) }, 'settle')} />
+          <span class="slider-value">{settle ? t('screens.settleValue', { s: (settle / 1000).toFixed(1) }) : tr('screens.settleOff')}</span>
+        </div>
+        <Help text={tr('screens.settleHint')} />
       </section>
     </div>
   );

@@ -527,6 +527,8 @@ export class Registry {
         // The widget's own default of the "pass its turn" switch (null: Kiosko's, see compositor's `tileState`), and whether it can tell it's empty.
         hideWhenEmpty: w.hideWhenEmpty ?? null,
         empty: !!w.empty,
+        // Its tap acts (`tapActs`): only on screens whose touch.mode is "all" (Screens → Touch says which).
+        tapActs: !!w.tapActs && typeof w.tap === 'function',
       })),
       sources: (def.sources ?? []).map((s) => {
         // Its own options plus Kiosko's intervalMs and timeoutMs (polled sources) and the background switch (if it may).

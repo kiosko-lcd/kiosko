@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DeviceConfig, Screen } from '@kiosko/core/model';
-import { FIRST_TAB, LIST_HASH, NETWORK_HASH, SCREEN_TABS, connectionAttention, driverChange, optionDefaults, parseScreensRoute, pickTab, pluginOptionsSet, screenHash, tabParts, tabsFor, type ScreenState } from '../src/views/screens-route.ts';
+import { FIRST_TAB, LIST_HASH, NETWORK_HASH, SCREEN_TABS, actingWidgets, connectionAttention, driverChange, optionDefaults, parseScreensRoute, pickTab, pluginOptionsSet, screenHash, tabParts, tabsFor, touchWith, type ScreenState } from '../src/views/screens-route.ts';
 
 /** The route as the store has it: the address after `#/`. */
 const at = (hash: string) => parseScreensRoute(hash.replace(/^#\/?/, ''));
@@ -43,8 +43,26 @@ const DRIVERS: DeviceConfig[] = [
   { driver: 'acme/epaper' },
 ];
 
-test('tabs: every kind of screen has the five, in order', () => {
+test('tabs: every kind of screen has the six, in order (touch too: a screen without it is tapped from the editor)', () => {
   for (const d of DRIVERS) assert.deepEqual(tabsFor(d.driver), [...SCREEN_TABS], d.driver);
+  assert.deepEqual([...SCREEN_TABS], ['connection', 'picture', 'alerts', 'touch', 'interludes', 'advanced']);
+  assert.deepEqual(at('#/screens/screen-ab12c/touch'), { kind: 'screen', id: 'screen-ab12c', tab: 'touch' });
+});
+
+test('touch: only what differs from the defaults is kept, and what the config file set by hand stays', () => {
+  assert.deepEqual(touchWith(undefined, { mode: 'all' }), { mode: 'all' });
+  assert.equal(touchWith({ mode: 'all' }, { mode: 'navigate' }), undefined, 'back to the defaults: no touch at all');
+  assert.deepEqual(touchWith({ mode: 'all', holdMs: 5000 }, { settleMs: 0 }), { mode: 'all', holdMs: 5000, settleMs: 0 });
+  assert.deepEqual(touchWith({ settleMs: 0, feedback: false }, { settleMs: 700 }), { feedback: false });
+  assert.equal(touchWith(undefined, { settleMs: 700, mode: 'navigate' }), undefined);
+});
+
+test('touch: the widgets of a screen whose tap acts, once each, in page order; not the ones turned off', () => {
+  const w = (type: string, disabled = false) => ({ id: type, type, options: {}, ...(disabled ? { disabled } : {}) });
+  const tile = (widgets: ReturnType<typeof w>[]) => ({ id: 't', x: 0, y: 0, w: 1, h: 1, widgets });
+  const s = { pages: [{ tiles: [tile([w('clock/time'), w('timer/stopwatch')]), tile([w('timer/countdown', true)])] }, { tiles: [tile([w('timer/score'), w('timer/stopwatch')])] }] } as unknown as Pick<Screen, 'pages'>;
+  assert.deepEqual(actingWidgets(s, (type) => type.startsWith('timer/')), ['timer/stopwatch', 'timer/score']);
+  assert.deepEqual(actingWidgets(s, () => false), []);
 });
 
 test('tabs: the driver adds its own parts (backlight with the picture, sound with the alerts)', () => {
@@ -53,6 +71,7 @@ test('tabs: the driver adds its own parts (backlight with the picture, sound wit
     assert.deepEqual(p.connection, ['link', 'size']);
     assert.equal(p.picture.includes('backlight'), d.driver === 'remote', d.driver);
     assert.equal(p.alerts.includes('sound'), d.driver === 'browser', d.driver);
+    assert.deepEqual(p.touch, ['touch']);
     assert.deepEqual(p.advanced, ['frames', 'live']);
   }
   assert.deepEqual(tabParts('remote').picture, ['look', 'reading', 'backlight', 'care']);
