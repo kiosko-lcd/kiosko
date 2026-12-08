@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { definePlugin, defineSource, defineWidget, t } from '@kiosko/sdk';
 import { validateConfig } from './config/check.ts';
 import { diffConfigs } from './config/diff.ts';
-import { deleteProfile, newProfileId, normalizeProfiles, parseSourceKey, profileUsers, resolveSourceKey, sourceKey, sourceKeysOf, sourceOptionsOf } from './config/profiles.ts';
+import { deleteProfile, newProfileId, normalizeProfiles, parseSourceKey, profileUsers, resolveSourceKey, SOURCE_PROFILE, sourceKey, sourceKeysOf, sourceOptionsOf } from './config/profiles.ts';
 import { planImport } from './config/review.ts';
 import { backgroundSources } from './config/sources.ts';
 import { normalize } from './config/store.ts';
@@ -41,7 +41,7 @@ const battery = defineSource({ id: 'battery', name: 'Battery', options: t.object
 const warnings = defineSource({ id: 'warnings', name: 'Warnings', profiles: true, background: true, options: t.object({ region: t.string({ default: 'es' }) }), read: async (ctx) => ({ region: ctx.options.region }), alerts: ({ data }) => (data ? [{ id: `w-${data.region}`, level: 'warn', title: `Warning ${data.region}` }] : []) });
 
 /** What the widgets saw: in `render`, in `fetch` and in `alerts`, by instance id. */
-const seen = { render: new Map<string, unknown>(), fetch: new Map<string, unknown>() };
+const seen = { render: new Map<string, unknown>(), fetch: new Map<string, unknown>(), profile: new Map<string, unknown>() };
 const plugin = definePlugin({
   id: 'nw',
   name: 'News',
@@ -54,7 +54,7 @@ const plugin = definePlugin({
       sources: ['nw/deck', 'nw/battery'],
       fetch: async (ctx) => (seen.fetch.set(ctx.options.tag, ctx.sources), 1),
       options: t.object({ tag: t.string() }),
-      render: (_g, ctx) => void seen.render.set(ctx.options.tag, ctx.sources),
+      render: (_g, ctx) => void (seen.render.set(ctx.options.tag, ctx.sources), seen.profile.set(ctx.options.tag, (ctx as { [SOURCE_PROFILE]?: string })[SOURCE_PROFILE])),
     }),
     defineWidget({ id: 'clock', name: 'Clock', render: () => undefined }),
   ],
@@ -89,6 +89,9 @@ test('profiles: keys, resolution and options', () => {
   assert.equal(resolveSourceKey(cfg, 'nw/deck', 'gone', src('nw/deck')), 'nw/deck', 'a deleted profile: the default one');
   assert.equal(resolveSourceKey(cfg, 'nw/deck', 'toString', src('nw/deck')), 'nw/deck', 'not fooled by Object.prototype');
   assert.equal(resolveSourceKey({ sourceProfiles: { 'nw/battery': { tech: { name: 'x', options: {} } } } }, 'nw/battery', 'tech', src('nw/battery')), 'nw/battery', 'a source without profiles: always the default');
+  // Its plugin not loaded yet (an isolated one still starting): the profile's own data, which is none yet, never the default one's.
+  assert.equal(resolveSourceKey(cfg, 'nw/deck', 'tech', undefined), 'nw/deck#tech');
+  assert.equal(resolveSourceKey(cfg, 'nw/deck', 'gone', undefined), 'nw/deck', 'a deleted profile: the default one, known or not');
   // One `profile` for the widget: each source it reads that has it.
   assert.deepEqual(sourceKeysOf(cfg, ['nw/deck', 'nw/battery'], 'tech', src), [['nw/deck', 'nw/deck#tech'], ['nw/battery', 'nw/battery']]);
   assert.deepEqual(sourceOptionsOf(cfg, 'nw/deck#tech'), { feed: 'tech' });
@@ -148,6 +151,9 @@ test('profiles: each one is read on its own, with its options, and each widget g
     await until(() => (seen.render.get('b') as Record<string, unknown>)?.['nw/deck'] !== undefined && (seen.render.get('a') as Record<string, unknown>)?.['nw/deck'] !== undefined);
     assert.deepEqual((seen.render.get('a') as Record<string, unknown>)['nw/deck'], { feed: 'general' });
     assert.deepEqual((seen.render.get('b') as Record<string, unknown>)['nw/deck'], { feed: 'tech' });
+    // An isolated plugin's stand-in is told which profile it paints, to keep each one's pictures apart.
+    assert.equal(seen.profile.get('b'), 'tech');
+    assert.equal(seen.profile.get('a'), undefined);
     // The status tells the profiles apart.
     const st = rt.status().sources.filter((s) => s.type === 'nw/deck').map((s) => [s.key, s.profile]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     assert.deepEqual(st, [['nw/deck', null], ['nw/deck#tech', 'tech']]);
@@ -250,7 +256,7 @@ test('profiles: a context rule reads the profile it names, which runs with no wi
   assert.deepEqual([...ruleSources(ruleConfig('tech'), find)], ['nw/deck#tech']);
   assert.deepEqual([...ruleSources(ruleConfig(undefined), find)], ['nw/deck']);
   assert.deepEqual([...ruleSources(ruleConfig('gone'), find)], ['nw/deck'], 'a profile that is gone: the default one');
-  assert.deepEqual([...ruleSources(ruleConfig('tech'))], ['nw/deck'], 'without knowing which sources accept profiles: the default one');
+  assert.deepEqual([...ruleSources(ruleConfig('tech'))], ['nw/deck#tech'], 'a source not known yet (its plugin still starting): the profile the rule names, never the default one\'s data');
   const rt = new Runtime(reg, ruleConfig('tech'));
   rt.start();
   try {

@@ -14,6 +14,7 @@ import { CANVAS, baseContext, kit, resolveLocale, type LogFn } from './env.ts';
 import { registerFonts, setFontLocale } from './fonts.ts';
 import type { Registry } from './registry.ts';
 import { syncKey } from './animation.ts';
+import { SOURCE_PROFILE } from './config/profiles.ts';
 
 export interface ComposeInput {
   cfg: Config;
@@ -487,6 +488,8 @@ function drawTileContent(g: SKRSContext2D, input: ComposeInput, r: Resolved, rec
     preview: !!input.preview,
     ...(anim ? { anim, frame: anim.i } : {}),
     ...(input.touch ? { touch: true } : {}),
+    // For an isolated plugin's stand-in: which profile's data this is (see SOURCE_PROFILE).
+    ...(r.inst.profile ? { [SOURCE_PROFILE]: r.inst.profile } : {}),
   };
   g.save();
   roundRect(g, rect.x, rect.y, rect.w, rect.h, chrome === 'card' ? theme.radius : 0);

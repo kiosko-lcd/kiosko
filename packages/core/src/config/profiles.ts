@@ -21,6 +21,14 @@ import type { Config, Screen, SourceProfile, Tile, WidgetInstance } from './mode
 /** Between the source type and the profile id in a source key: `news/deck#tech`. */
 export const PROFILE_SEP = '#';
 
+/**
+ * The profile a widget instance reads its sources with (its `profile`), on
+ * the context its `render` gets from the compositor. Not part of the SDK:
+ * for Kiosko's own stand-ins (an isolated plugin's), which paint each
+ * instance apart and must not show one profile's picture for another.
+ */
+export const SOURCE_PROFILE: unique symbol = Symbol.for('kiosko.sourceProfile');
+
 /** A profile id: short, lowercase, safe in a key, a URL and a file name. */
 export const PROFILE_ID_PATTERN = '^[a-z0-9][a-z0-9_-]{0,39}$';
 const PROFILE_ID_RE = new RegExp(PROFILE_ID_PATTERN);
@@ -54,9 +62,14 @@ export function profilesOf(cfg: Pick<Config, 'sourceProfiles'>, type: string): R
  * The key a widget with `profile` reads `type` under: that profile's when the
  * source accepts profiles and the config has it, else the default one. A
  * deleted profile falls back to the default: the tile keeps showing something.
+ * A source not known yet (`def` undefined: its plugin is still starting in its
+ * own process, or being loaded again) with that profile in the config is read
+ * under the profile's key too: until it is known the widget waits for its own
+ * data rather than showing the default profile's.
  */
 export function resolveSourceKey(cfg: Pick<Config, 'sourceProfiles'>, type: string, profile: string | null | undefined, def: ProfileAware | undefined): string {
-  if (!profile || !acceptsProfiles(def) || !Object.hasOwn(profilesOf(cfg, type), profile)) return type;
+  if (!profile || !Object.hasOwn(profilesOf(cfg, type), profile)) return type;
+  if (def && !acceptsProfiles(def)) return type;
   return sourceKey(type, profile);
 }
 

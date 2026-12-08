@@ -4,7 +4,10 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_WORKDAY } from '@kiosko/sdk';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import * as kit from '@loksly/lcd-canvas-kit';
+import { createBaseContext, DEFAULT_THEME, DEFAULT_WORKDAY } from '@kiosko/sdk';
+import { SOURCE_PROFILE } from '../config/profiles.ts';
 import type { Caller, PluginDescriptor } from './protocol.ts';
 import { stubPlugin } from './stub.ts';
 
@@ -76,4 +79,32 @@ test('a widget\'s alerts, isolated: the same with its state', async () => {
   assert.deepEqual(ask(second), ['red'], 'the last answer while the new one comes');
   await p.answer('state', { alerts: [] });
   assert.deepEqual(ask(second), []);
+});
+
+test('a widget\'s picture, isolated: while its own is painted, never the picture of another instance reading another source profile', async () => {
+  const p = slowProcess();
+  const tile = stubPlugin(descriptor(), p.caller).widgets!.find((w) => w.id === 'tile')!;
+  const W = 20;
+  const H = 10;
+  /** A picture of one colour, as the process sends it. */
+  const picture = (rgb: [number, number, number]) => ({ w: W, h: H, ms: 1, pixels: new Uint8Array(W * H * 4).map((_, i) => (i % 4 === 3 ? 255 : rgb[i % 4]!)) });
+  /** Paints the tile as the compositor does: the same widget and options, each instance with the data of its own profile. */
+  const paint = (profile: string | undefined, drives: object) => {
+    const g = createCanvas(W, H).getContext('2d');
+    const ctx = { ...createBaseContext({ now: 0 }), options: { n: 1 }, data: undefined, sources: { 'probe/drives': drives }, working: true, box: { x: 0, y: 0, w: W, h: H }, theme: DEFAULT_THEME, fonts: DEFAULT_THEME.fonts, kit, canvas: { createCanvas, loadImage }, preview: false };
+    tile.render(g, (profile ? { ...ctx, [SOURCE_PROFILE]: profile } : ctx) as never);
+    return [...g.getImageData(W / 2, H / 2, 1, 1).data.slice(0, 4)];
+  };
+  const home = { name: 'home' };
+  const office = { name: 'office' };
+  assert.deepEqual(paint(undefined, home), [0, 0, 0, 0], 'nothing painted yet');
+  assert.deepEqual(paint('office', office), [0, 0, 0, 0]);
+  await p.answer('paint', picture([255, 0, 0]));
+  assert.deepEqual(paint(undefined, home), [255, 0, 0, 255], 'its picture');
+  assert.deepEqual(paint('office', office), [0, 0, 0, 0], 'not the default profile\'s: nothing rather than another one\'s data');
+  await p.answer('paint', picture([0, 0, 255]));
+  assert.deepEqual(paint('office', office), [0, 0, 255, 255], 'its own, once painted');
+  // New data of its own profile: its last picture while the new one comes, as before.
+  assert.deepEqual(paint('office', { name: 'office', read: 2 }), [0, 0, 255, 255]);
+  assert.deepEqual(paint(undefined, { name: 'home', read: 2 }), [255, 0, 0, 255]);
 });
