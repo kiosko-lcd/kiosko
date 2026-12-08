@@ -57,7 +57,40 @@ function widthOf(ctx: SKRSContext2D, font: string, ch: string): number {
 /** Forgets the measured widths (tests, or fonts replaced under the same name). */
 export function clearTextCache(): void {
   widths.clear();
+  inks.clear();
   measured = 0;
+}
+
+/**
+ * Where single characters paint, by font, as the canvas measures them:
+ * how far the ink starts before the character's origin, how far it ends
+ * past its advance, and how far it reaches above and below the baseline.
+ * Kept apart from the widths: those travel to other threads and starts.
+ */
+const inks = new Map<string, Map<string, readonly [left: number, right: number, ascent: number, descent: number]>>();
+
+function inkOf(ctx: SKRSContext2D, font: string, ch: string): readonly [number, number, number, number] {
+  let byChar = inks.get(font);
+  if (!byChar) {
+    if (inks.size >= MAX_FONTS) inks.clear();
+    byChar = new Map();
+    inks.set(font, byChar);
+  }
+  let ink = byChar.get(ch);
+  if (!ink) {
+    if (ctx.font !== font) ctx.font = font;
+    // Measured from a left, alphabetic origin, as drawTracked draws.
+    const align = ctx.textAlign;
+    const baseline = ctx.textBaseline;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    const m = ctx.measureText(ch);
+    ctx.textAlign = align;
+    ctx.textBaseline = baseline;
+    ink = [m.actualBoundingBoxLeft, m.actualBoundingBoxRight - m.width, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent];
+    byChar.set(ch, ink);
+  }
+  return ink;
 }
 
 /** Widths measured (not added) since the cache started again. */
@@ -110,6 +143,18 @@ export interface TextOpts {
   align?: 'left' | 'right' | 'center';
   /** Height of the small caps relative to a capital letter. */
   capRatio?: number;
+  /**
+   * Place and fit the text by its ink (what it paints) instead of its
+   * advance. Some letters paint past their advance: a "T", "J", "j" or "A"
+   * before their start in some fonts, a bold "t" or "r" after their end; on
+   * a tile's edge that is cut off. With `ink`, `x` is where the ink starts
+   * (`align: 'right'`: where it ends; `'center'`: its middle), and
+   * `measureTracked`, `drawTracked`, `truncate`, `fitSize`, `drawClipped` and
+   * `wrapLines` count the width of the ink (see `measureInk`), so a text
+   * fitted to a width paints nothing outside it. Versions before 0.2.30
+   * ignore it and go by the advance.
+   */
+  ink?: boolean;
 }
 
 const CJK = /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
@@ -196,14 +241,71 @@ function advance(gs: Glyph[], tracking: number): number {
   return gs.reduce((a, g) => a + g.width, 0) + tracking * (gs.length - 1);
 }
 
-/** Width the text would take with this tracking, without drawing it. */
+/** Where a text paints, around the box of its advance (see `measureInk`). */
+export interface InkExtent {
+  /** How far its ink starts before where the text starts, in whole pixels (0: it doesn't). */
+  left: number;
+  /** How far its ink ends past its advance, in whole pixels (0: it doesn't). */
+  right: number;
+  /** How high its ink reaches above the baseline, in whole pixels. */
+  ascent: number;
+  /** How low its ink reaches under the baseline, in whole pixels (0: not at all). */
+  descent: number;
+  /** Its advance: what `measureTracked` gives without `ink`. */
+  advance: number;
+  /** The width its ink needs: `left + advance + right`. */
+  width: number;
+}
+
+/** A measured edge rounded out to whole pixels; a 64th of a pixel of noise is not a pixel. */
+const outward = (v: number) => Math.max(0, Math.ceil(v - 1 / 64));
+
+function extentOf(ctx: SKRSContext2D, gs: Glyph[], tracking: number, family: string): InkExtent {
+  const total = advance(gs, tracking);
+  if (!gs.length) return { left: 0, right: 0, ascent: 0, descent: 0, advance: 0, width: 0 };
+  let start = 0;
+  let end = total;
+  let ascent = 0;
+  let descent = 0;
+  let cursor = 0;
+  for (const g of gs) {
+    const [l, r, a, d] = inkOf(ctx, `${g.size}px "${family}"`, g.ch);
+    // A character with no ink (a space) reaches nothing.
+    if (a + d > 0 || l + r + g.width > 0) {
+      start = Math.min(start, cursor - l);
+      end = Math.max(end, cursor + g.width + r);
+      ascent = Math.max(ascent, a);
+      descent = Math.max(descent, d);
+    }
+    cursor += g.width + tracking;
+  }
+  const left = outward(-start);
+  const right = outward(end - total);
+  return { left, right, ascent: outward(ascent), descent: outward(descent), advance: total, width: left + total + right };
+}
+
+/**
+ * Where the text's ink goes, measured with the font that paints it: how far
+ * it starts before its origin and ends past its advance (a "T" or "J"
+ * before its start in some fonts, a bold "t" past its end, an italic
+ * anywhere), and how far above and below the baseline. Rounded out to whole
+ * pixels. With these, a text can be kept inside a box whatever the font;
+ * `ink: true` in the other functions does it for you.
+ */
+export function measureInk(ctx: SKRSContext2D, text: string, o: TextOpts): InkExtent {
+  return extentOf(ctx, glyphs(ctx, text, o), trackingOf(text, o), o.family ?? defaultFamily);
+}
+
+/** Width the text would take with this tracking, without drawing it (with `ink`, the width of its ink). */
 export function measureTracked(ctx: SKRSContext2D, text: string, o: TextOpts): number {
+  if (o.ink) return measureInk(ctx, text, o).width;
   return advance(glyphs(ctx, text, o), trackingOf(text, o));
 }
 
 /**
  * Draws character by character to apply tracking and small caps, which the
- * canvas API does not offer. `y` is the baseline. Returns the width.
+ * canvas API does not offer. `y` is the baseline. Returns the width (with
+ * `ink`, the width of its ink, which starts at `x` when aligned left).
  */
 export function drawTracked(ctx: SKRSContext2D, text: string, x: number, y: number, o: TextOpts): number {
   const family = o.family ?? defaultFamily;
@@ -211,8 +313,18 @@ export function drawTracked(ctx: SKRSContext2D, text: string, x: number, y: numb
   const gs = glyphs(ctx, text, o);
   const total = advance(gs, tracking);
   let cursor = o.align === 'right' ? x - total : o.align === 'center' ? x - total / 2 : x;
+  let width = total;
+  if (o.ink) {
+    // The box of its ink, rather than of its advance, goes where `x` and `align` say.
+    const ink = extentOf(ctx, gs, tracking, family);
+    cursor = o.align === 'right' ? x - ink.right - total : o.align === 'center' ? x - ink.width / 2 + ink.left : x + ink.left;
+    width = ink.width;
+  }
   if (o.color) ctx.fillStyle = o.color;
   ctx.textBaseline = 'alphabetic';
+  // Placed by its ink, each character must start where it was measured from.
+  const align = ctx.textAlign;
+  if (o.ink) ctx.textAlign = 'left';
   let size = -1;
   for (const g of gs) {
     if (g.size !== size) {
@@ -222,7 +334,8 @@ export function drawTracked(ctx: SKRSContext2D, text: string, x: number, y: numb
     ctx.fillText(g.ch, cursor, y);
     cursor += g.width + tracking;
   }
-  return total;
+  if (o.ink) ctx.textAlign = align;
+  return width;
 }
 
 /**

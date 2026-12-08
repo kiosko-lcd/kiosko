@@ -9,6 +9,11 @@ dashboard that has been running 24/7 on a 1920×462 Thermalright panel.
   paragraphs with a hard line limit (`drawTracked`, `measureTracked`,
   `truncate`, `fitSize`, `drawClipped`, `wrapLines`). Register fonts by path
   under your own family names with `registerFontFiles`.
+- **Text by its ink**: letters that paint past their advance (a "T" or "J"
+  before its start in some fonts, a bold "t" after its end) are measured
+  with `measureInk`, and `ink: true` in the text options makes all of the
+  above place and fit the text by what it paints, so nothing reaches past
+  the edge it was fitted to.
 - **Paint primitives**: colour mixing, a seeded RNG (mulberry32), a stable
   string hash (FNV-1a), ellipses and gradients. Deterministic, so rendered
   sprites can be cached and previews are reproducible.
