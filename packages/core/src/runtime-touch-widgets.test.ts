@@ -177,6 +177,9 @@ for (const threads of ['never', 'always'] as const) {
     // Its data changes by itself every 150 ms: never settled, never asked.
     rt = setup(threads, [{ id: 'x', type: 'tp/restless' }], [{ id: 'r', type: 'tp/solid' }], { mode: 'all' });
     await started(rt, t);
+    // Tapped just as a new picture comes: on a busy machine the ticks can bunch up, so not at any moment.
+    const shown = frame(rt);
+    await until(() => frame(rt) !== shown, 4000, 'a change by itself');
     o = await tapped(rt, () => rt.panel.touch(50, 50));
     assert.deepEqual([o.result, o.why], ['ignored', 'settle']);
     // With the window off (`settleMs: 0`), it is.
