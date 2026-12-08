@@ -277,16 +277,51 @@ function fit(g: Graphics, text: string, family: string, w: number, h: number, ma
   return Math.max(8, size);
 }
 
+/** The unit after a big value: this part of its size, a tenth of it after the value. */
+const UNIT_K = 0.42;
+const finite = (v: number | undefined) => (v !== undefined && Number.isFinite(v) ? v : 0);
+
+/**
+ * Where a big value and its unit go when `fillText` paints them from the
+ * left of a box `maxW` wide, and the size, from `size` down (never under 8),
+ * at which their ink fits it: a bold "K" or a "J" paints past its advance,
+ * and on the tile's edge that would be cut off.
+ */
+export function placeValue(g: Graphics, text: string, unit: string, o: { family: string; unitFamily: string; size: number; maxW: number }): { size: number; unitSize: number; textX: number; unitX: number } {
+  const align = g.textAlign;
+  g.textAlign = 'left';
+  const at = (size: number) => {
+    const unitSize = Math.max(8, Math.round(size * UNIT_K));
+    g.font = `${size}px "${o.family}"`;
+    const m = g.measureText(text);
+    const textX = Math.max(0, Math.ceil(finite(m.actualBoundingBoxLeft)));
+    let right = textX + Math.max(m.width, finite(m.actualBoundingBoxRight));
+    let unitX = textX + m.width + size * 0.1;
+    if (unit) {
+      g.font = `${unitSize}px "${o.unitFamily}"`;
+      const u = g.measureText(unit);
+      unitX += Math.max(0, Math.ceil(finite(u.actualBoundingBoxLeft)));
+      right = Math.max(right, unitX + Math.max(u.width, finite(u.actualBoundingBoxRight)));
+    }
+    return { size, unitSize, textX, unitX, right };
+  };
+  let p = at(o.size);
+  if (p.right > o.maxW) p = at(Math.max(8, Math.floor((o.size * o.maxW) / p.right)));
+  while (p.right > o.maxW && p.size > 8) p = at(p.size - 1);
+  g.textAlign = align;
+  return { size: p.size, unitSize: p.unitSize, textX: p.textX, unitX: p.unitX };
+}
+
 type Ctx = RenderContext<any, any>;
 
 /** What to paint when there is nothing yet: why, and the paths the document has. */
 function drawNothing(g: Graphics, ctx: Ctx, p: { message: string; hints?: string[] | undefined }): void {
   const { box, kit, theme } = ctx;
   const size = Math.max(10, Math.min(26, Math.round(box.h / 7)));
-  const font = { size, family: theme.fonts.sans, color: theme.colors.inkDim };
+  const font = { size, family: theme.fonts.sans, color: theme.colors.inkDim, ink: true };
   kit.drawTracked(g, kit.truncate(g, p.message, box.w, font), box.x, box.y + size * 1.1, font);
   const hs = Math.max(9, Math.round(size * 0.8));
-  const mono = { size: hs, family: theme.fonts.mono, color: theme.colors.inkFaint };
+  const mono = { size: hs, family: theme.fonts.mono, color: theme.colors.inkFaint, ink: true };
   (p.hints ?? []).forEach((h, i) => {
     const y = box.y + size * 1.1 + (i + 1) * hs * 1.35;
     if (y < box.y + box.h) kit.drawTracked(g, kit.truncate(g, h, box.w, mono), box.x, y, mono);
@@ -302,7 +337,7 @@ const NO_PUSH = L('Nothing pushed to "{name}" yet', 'Aún no se ha enviado nada 
 
 /** A line chart of `series` in `b`, scaled to its own range, with a soft fill. */
 export function drawCurve(g: Graphics, ctx: Ctx, series: [number, number][], b: { x: number; y: number; w: number; h: number }, color: string): void {
-  if (series.length < 2 || b.w < 4 || b.h < 4) return;
+  if (series.length < 2 || b.w < 16 || b.h < 12) return;
   const vs = series.map((p) => p[1]);
   let lo = Math.min(...vs), hi = Math.max(...vs);
   if (hi === lo) {
@@ -312,7 +347,9 @@ export function drawCurve(g: Graphics, ctx: Ctx, series: [number, number][], b: 
   const t0 = series[0]![0], t1 = series.at(-1)![0];
   const span = t1 - t0 || 1;
   const lw = Math.max(2, Math.round(b.h / 24));
-  const xy = (p: [number, number]): [number, number] => [b.x + ((p[0] - t0) / span) * b.w, b.y + lw / 2 + (1 - (p[1] - lo) / (hi - lo)) * (b.h - lw)];
+  // The line's round ends and the dot on the last point stay inside the box.
+  const pad = Math.ceil(lw * 1.4) + 1;
+  const xy = (p: [number, number]): [number, number] => [b.x + pad + ((p[0] - t0) / span) * (b.w - 2 * pad), b.y + pad + (1 - (p[1] - lo) / (hi - lo)) * (b.h - 2 * pad)];
   const pts = series.map(xy);
   g.save();
   g.beginPath();
@@ -402,34 +439,26 @@ export const jsonValue = defineWidget({
     const labelH = options.label.trim() ? Math.max(10, Math.min(30, Math.round(box.h * 0.14))) : 0;
     const curve = options.chart !== 'none' && series.length >= 2;
     const curveH = curve ? Math.round(box.h * 0.32) : 0;
-    if (labelH) kit.drawTracked(g, kit.truncate(g, options.label.trim(), box.w, { size: labelH, family: theme.fonts.sansBold }), box.x, box.y + labelH * 0.9, { size: labelH, family: theme.fonts.sansBold, color: theme.colors.inkDim, smallCaps: true, tracking: 1 });
+    if (labelH) {
+      const lf = { size: labelH, family: theme.fonts.sansBold, color: theme.colors.inkDim, smallCaps: true, tracking: 1, ink: true };
+      kit.drawTracked(g, kit.truncate(g, options.label.trim(), box.w, lf), box.x, box.y + labelH * 0.9, lf);
+    }
     const text = options.prefix + valueText(picked.value, { decimals: options.decimals, locale: ctx.locale });
     const unit = options.unit.trim();
     const top = box.y + (labelH ? labelH * 1.4 : 0);
     const room = box.h - (top - box.y) - (curveH ? curveH + 6 : 0);
     const numeric = toNumber(picked.value) !== undefined;
     const family = numeric ? theme.fonts.monoBold : theme.fonts.sansBold;
-    let size = fit(g, text, family, box.w * (unit ? 0.78 : 0.98), room * 0.92);
-    let unitSize = Math.max(8, Math.round(size * 0.42));
-    g.font = `${unitSize}px "${theme.fonts.sans}"`;
-    const unitW = unit ? g.measureText(unit).width + size * 0.1 : 0;
-    g.font = `${size}px "${family}"`;
-    let textW = g.measureText(text).width;
-    if (textW + unitW > box.w) {
-      const k = box.w / (textW + unitW);
-      size = Math.max(8, Math.floor(size * k));
-      unitSize = Math.max(8, Math.round(size * 0.42));
-      g.font = `${size}px "${family}"`;
-      textW = g.measureText(text).width;
-    }
-    const base = top + (room + size * 0.72) / 2;
+    const p = placeValue(g, text, unit, { family, unitFamily: theme.fonts.sans, size: fit(g, text, family, box.w * (unit ? 0.78 : 0.98), room * 0.92), maxW: box.w });
+    const base = top + (room + p.size * 0.72) / 2;
     g.fillStyle = color;
     g.textAlign = 'left';
-    g.fillText(text, box.x, base);
+    g.font = `${p.size}px "${family}"`;
+    g.fillText(text, box.x + p.textX, base);
     if (unit) {
-      g.font = `${unitSize}px "${theme.fonts.sans}"`;
+      g.font = `${p.unitSize}px "${theme.fonts.sans}"`;
       g.fillStyle = theme.colors.inkDim;
-      g.fillText(unit, box.x + textW + size * 0.1, base);
+      g.fillText(unit, box.x + p.unitX, base);
     }
     if (curve) drawCurve(g, ctx, series, { x: box.x, y: box.y + box.h - curveH, w: box.w, h: curveH }, tone ? color : theme.colors.accent);
   },
@@ -539,11 +568,11 @@ export const jsonList = defineWidget({
       const base = row.y + plan.rowH * 0.5 + ts * 0.36;
       const hasValue = r.value !== undefined;
       const value = hasValue ? formatValue(r.value, { decimals: options.decimals, prefix: options.prefix, unit: r.unit ?? options.unit, locale: ctx.locale }) : '';
-      const vfont = { size: ts, family: toNumber(r.value) !== undefined ? theme.fonts.monoBold : theme.fonts.sansBold, color: toneColor(theme, toneFor(r.value, options.thresholds)) };
+      const vfont = { size: ts, family: toNumber(r.value) !== undefined ? theme.fonts.monoBold : theme.fonts.sansBold, color: toneColor(theme, toneFor(r.value, options.thresholds)), ink: true };
       const vw = value ? Math.min(box.w * 0.6, kit.measureTracked(g, value, vfont)) : 0;
       const shown = value ? kit.truncate(g, value, vw, vfont) : '';
       if (shown) kit.drawTracked(g, shown, box.x + box.w, base, { ...vfont, align: 'right' });
-      const lfont = { size: ts, family: theme.fonts.sans, color: hasValue ? theme.colors.inkDim : theme.colors.ink };
+      const lfont = { size: ts, family: theme.fonts.sans, color: hasValue ? theme.colors.inkDim : theme.colors.ink, ink: true };
       kit.drawTracked(g, kit.truncate(g, r.label, Math.max(1, box.w - vw - ts * 0.6), lfont), box.x, base, lfont);
     });
     drawMore(g, ctx, plan);
@@ -637,13 +666,13 @@ export const jsonText = defineWidget({
     let size = options.maxSize;
     let lines: string[] = [];
     for (;; size -= 2) {
-      lines = paragraphs.flatMap((p) => (p.trim() ? kit.wrapLines(g, p, box.w, 50, { size, family }) : ['']));
+      lines = paragraphs.flatMap((p) => (p.trim() ? kit.wrapLines(g, p, box.w, 50, { size, family, ink: true }) : ['']));
       if (size - 2 < 10 || (lines.length * size * 1.2 <= box.h && !lines.some((l) => l.endsWith('…')))) break;
     }
     const lh = size * 1.2;
     const top = box.y + Math.max(0, box.h - lines.length * lh) / 2 + size * 0.85;
     const x = options.align === 'center' ? box.x + box.w / 2 : options.align === 'right' ? box.x + box.w : box.x;
-    lines.forEach((l, i) => kit.drawTracked(g, l, x, top + i * lh, { size, family, color: toneColor(theme, d.tone), align: options.align }));
+    lines.forEach((l, i) => kit.drawTracked(g, l, x, top + i * lh, { size, family, color: toneColor(theme, d.tone), align: options.align, ink: true }));
   },
   demo: ({ now }) => ({
     options: { url: 'https://nas.local/backup/status.json', template: 'Backup {$.status} · {$.size}', thresholds: [{ when: '!= ok', tone: 'alert' as const }], colorFrom: '$.status' },

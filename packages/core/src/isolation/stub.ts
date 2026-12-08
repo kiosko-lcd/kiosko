@@ -31,6 +31,7 @@ import type { MessagePort } from 'node:worker_threads';
 import { pack, unpack } from '../threads/clone.ts';
 import type { Caller, Calls, ContextConfig, Op, Picture, PluginDescriptor, StateAnswer, Wire } from './protocol.ts';
 import { TAP_TIMEOUT_MS } from '../touch.ts';
+import { SOURCE_PROFILE } from '../config/profiles.ts';
 
 /** How long what a synchronous hook last answered is used before it is asked again (in the background). */
 export const ANSWER_TTL_MS = 5_000;
@@ -286,7 +287,10 @@ export function stubPlugin(d: PluginDescriptor, caller: Caller, o: StubOptions =
         const slot = step ? Math.floor(ctx.now / step) : 0;
         const size = `${pw}x${ph}@${scale.toFixed(3)}`;
         const key = `${state}|${size}|${slot}|${ctx.preview}|${!!ctx.touch}`;
-        const at = `${JSON.stringify(ctx.options)}|${size}|${ctx.preview}`;
+        // What is shown until its picture comes: the last one of the same options, size and source
+        // profile. Another profile's would be its data on this tile (two UPS, two sheets).
+        const profile = (ctx as { [SOURCE_PROFILE]?: string | null })[SOURCE_PROFILE] ?? '';
+        const at = `${JSON.stringify(ctx.options)}|${size}|${ctx.preview}|${profile}`;
         const hit = pictures.get(key);
         const pic = hit?.canvas ?? lastAt.get(at);
         if (pic) g.drawImage(pic, ctx.box.x, ctx.box.y, ctx.box.w, ctx.box.h);

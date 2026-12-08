@@ -2,7 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { definePlugin, defineSource, defineWidget } from './plugin.ts';
 import { t } from './schema.ts';
-import { checkPlugin, checkTaps, renderWidget, sourceAlerts, tapWidget, widgetAlerts, widgetState } from './testing.ts';
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
+import { checkPlugin, checkTaps, registerPanelFonts, renderWidget, sourceAlerts, tapWidget, widgetAlerts, widgetState } from './testing.ts';
+import { FONT_FAMILIES } from './theme.ts';
 
 const good = defineWidget({
   id: 'good',
@@ -136,4 +141,28 @@ test('checkTaps: a tap that throws, a view that is not small plain JSON or that 
   has(/^bad\/acts: tapActs, but the plugin declares no network and no programs/);
   // With the network declared, an act is fine.
   assert.deepEqual(await checkTaps(definePlugin({ id: 'net', name: 'N', version: '1', permissions: { network: ['user'] }, widgets: [defineWidget({ id: 'acts', name: 'A', tapActs: true, tap: () => undefined, render: () => undefined })] })), []);
+});
+
+test('widgets are painted with the panel\'s own fonts, the same on every system', () => {
+  // Kiosko paints the theme's families with DejaVu Sans Condensed and Sans Mono (`dejavu-fonts-ttf`).
+  const ttf = join(dirname(createRequire(import.meta.url).resolve('dejavu-fonts-ttf/package.json')), 'ttf');
+  const files = { 'Check Condensed': 'DejaVuSansCondensed.ttf', 'Check Condensed Bold': 'DejaVuSansCondensed-Bold.ttf', 'Check Mono': 'DejaVuSansMono.ttf' };
+  for (const [family, file] of Object.entries(files)) assert.ok(existsSync(join(ttf, file)) && GlobalFonts.registerFromPath(join(ttf, file), family), file);
+  const measured: string[] = [];
+  const probe = defineWidget({
+    id: 'probe',
+    name: 'Probe',
+    render(g, { theme }) {
+      for (const family of [theme.fonts.sans, theme.fonts.sansBold, theme.fonts.mono]) {
+        g.font = `40px "${family}"`;
+        measured.push(g.measureText('Tap to undo, Jedes Jahr').width.toFixed(3));
+      }
+    },
+  });
+  renderWidget(probe);
+  assert.equal(registerPanelFonts(), true);
+  for (const f of Object.values(FONT_FAMILIES)) assert.ok(GlobalFonts.has(f), f);
+  const g = createCanvas(1, 1).getContext('2d');
+  const same = Object.keys(files).map((family) => ((g.font = `40px "${family}"`), g.measureText('Tap to undo, Jedes Jahr').width.toFixed(3)));
+  assert.deepEqual(measured, same);
 });

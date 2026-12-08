@@ -15,7 +15,7 @@ function recorder(widget: { options?: unknown }, options: Record<string, unknown
     get: (target, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'fillText' ? (s: string) => texts.push(s) : k in target ? target[k as string] : () => undefined),
     set: (target, k, v) => ((target[k as string] = v), true),
   }) as unknown as Graphics;
-  const kit = { truncate: (_g: unknown, s: string) => s, drawTracked: (_g: unknown, s: string, _x: number, _y: number, f: { color?: string }) => (texts.push(s), colors.push(f.color ?? ''), 10), wrapLines: (_g: unknown, s: string) => [s] };
+  const kit = { truncate: (_g: unknown, s: string) => s, fitSize: (_g: unknown, _s: string, _w: number, f: { size: number }) => f.size, drawTracked: (_g: unknown, s: string, _x: number, _y: number, f: { color?: string }) => (texts.push(s), colors.push(f.color ?? ''), 10), wrapLines: (_g: unknown, s: string) => [s] };
   const locale = o.locale ?? 'en';
   const now = o.now ?? Date.now();
   const ctx = {
@@ -242,4 +242,22 @@ test('image: on a touch screen a tap brings the next picture of a folder or the 
 test('the core plugin\'s taps pass checkTaps', async () => {
   const { checkTaps } = await import('@kiosko/sdk/testing');
   assert.deepEqual(await checkTaps(plugin), []);
+});
+
+test('every widget stays inside its box, painted with the panel\'s own fonts in every language, and with long texts', async () => {
+  const { checkPlugin, renderWidget } = await import('@kiosko/sdk/testing');
+  // Two themes: one with the condensed sans, one with the mono (phosphor).
+  assert.deepEqual(checkPlugin(plugin, { themes: ['midnight', 'phosphor'] }).filter((i) => /threw|outside/.test(i.problem)), []);
+  // Texts that start and end with letters that paint past their advance, on the tiles' edges.
+  const edge = 'Tap Jedes Jahr, just stuff';
+  for (const [w, options] of [
+    [text, { text: `${edge}\nTT ff`, align: 'left' }],
+    [text, { text: edge, align: 'right', font: 'bold' }],
+    [list, { items: `${edge}\nJuly | ${edge}`, layout: 'detailed' }],
+  ] as const) {
+    for (const size of [{ w: 120, h: 60 }, { w: 300, h: 160 }]) {
+      const r = renderWidget(w, { size, options, demo: false });
+      assert.equal(r.outside, 0, `${w.id} ${JSON.stringify(options)} ${size.w}x${size.h}`);
+    }
+  }
 });

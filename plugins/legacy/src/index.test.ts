@@ -24,3 +24,8 @@ test('a module\'s own updateMs is its fetch interval', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('without a module it says so inside its box, in every language, with the panel\'s own fonts', async () => {
+  const { checkPlugin } = await import('@kiosko/sdk/testing');
+  assert.deepEqual(checkPlugin(plugin, { themes: ['midnight'] }).filter((i) => /threw|outside/.test(i.problem)), []);
+});

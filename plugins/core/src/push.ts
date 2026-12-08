@@ -12,7 +12,7 @@
  */
 import { defineSource, defineWidget, t, type Alert, type Localized } from '@kiosko/sdk';
 import { formatValue, toNumber, valueText, type Tone } from './json-format.ts';
-import { PUSH_SOURCE, toneColor } from './json.ts';
+import { placeValue, PUSH_SOURCE, toneColor } from './json.ts';
 import { live, pushes, type PushData, type PushEntry } from './push-store.ts';
 
 const L = (en: string, es: string, de: string, hant: string, hans: string): Localized => ({ en, es, de, 'zh-Hant': hant, 'zh-Hans': hans });
@@ -116,12 +116,12 @@ export const push = defineWidget({
     const { box, options, theme, kit, now, sources, fmt } = ctx;
     const name = options.name.trim();
     const small = Math.max(10, Math.min(24, Math.round(box.h / 7)));
-    const dimFont = { size: small, family: theme.fonts.sans, color: theme.colors.inkDim };
+    const dimFont = { size: small, family: theme.fonts.sans, color: theme.colors.inkDim, ink: true };
     if (!name) return void kit.drawTracked(g, kit.truncate(g, ctx.t(L('Choose a push name', 'Elige un nombre de push', 'Wähle einen Push-Namen', '請選擇推送名稱', '请选择推送名称')), box.w, dimFont), box.x, box.y + small * 1.1, dimFont);
     const e = entryOf(sources, name);
     if (!e) {
       kit.drawTracked(g, kit.truncate(g, ctx.t(L('Waiting for a push', 'Esperando un push', 'Warte auf einen Push', '等待推送', '等待推送')), box.w, dimFont), box.x, box.y + small * 1.1, dimFont);
-      const mono = { size: Math.max(9, Math.round(small * 0.8)), family: theme.fonts.mono, color: theme.colors.inkFaint };
+      const mono = { size: Math.max(9, Math.round(small * 0.8)), family: theme.fonts.mono, color: theme.colors.inkFaint, ink: true };
       kit.drawTracked(g, kit.truncate(g, `POST /api/push/${name}`, box.w, mono), box.x, box.y + small * 2.5, mono);
       return;
     }
@@ -131,7 +131,7 @@ export const push = defineWidget({
     let y = box.y;
     const footer = options.showAge ? small * 1.3 : 0;
     if (v.title) {
-      const tf = { size: small, family: theme.fonts.sansBold, color: theme.colors.inkDim, smallCaps: true, tracking: 1 };
+      const tf = { size: small, family: theme.fonts.sansBold, color: theme.colors.inkDim, smallCaps: true, tracking: 1, ink: true };
       kit.drawTracked(g, kit.truncate(g, v.title, box.w, tf), box.x, y + small * 0.9, tf);
       y += small * 1.4;
     }
@@ -144,22 +144,17 @@ export const push = defineWidget({
       const unit = (v.unit ?? options.unit).trim();
       const numeric = toNumber(v.value) !== undefined;
       const family = numeric ? theme.fonts.monoBold : theme.fonts.sansBold;
-      let size = Math.min(valueH * 0.9, 400);
-      g.font = `${size}px "${family}"`;
-      const unitK = 0.42;
-      const full = () => g.measureText(text).width + (unit ? (g.measureText(unit).width * unitK) + size * 0.1 : 0);
-      const w = full();
-      if (w > box.w) size = Math.max(8, Math.floor((size * box.w) / w));
-      g.font = `${size}px "${family}"`;
-      const tw = g.measureText(text).width;
-      const base = y + (valueH + size * 0.72) / 2;
+      // By its ink: a bold "OK" ends past its advance.
+      const p = placeValue(g, text, unit, { family, unitFamily: theme.fonts.sans, size: Math.min(valueH * 0.9, 400), maxW: box.w });
+      const base = y + (valueH + p.size * 0.72) / 2;
       g.fillStyle = color;
       g.textAlign = 'left';
-      g.fillText(text, box.x, base);
+      g.font = `${p.size}px "${family}"`;
+      g.fillText(text, box.x + p.textX, base);
       if (unit) {
-        g.font = `${Math.max(8, Math.round(size * unitK))}px "${theme.fonts.sans}"`;
+        g.font = `${p.unitSize}px "${theme.fonts.sans}"`;
         g.fillStyle = theme.colors.inkDim;
-        g.fillText(unit, box.x + tw + size * 0.1, base);
+        g.fillText(unit, box.x + p.unitX, base);
       }
       y += valueH;
     }
@@ -168,20 +163,21 @@ export const push = defineWidget({
       let size = Math.min(hasValue ? h * 0.8 : 64, h);
       let lines: string[] = [];
       for (;; size -= 2) {
-        lines = kit.wrapLines(g, v.text!, box.w, hasValue ? 2 : 6, { size, family: theme.fonts.sans });
+        lines = kit.wrapLines(g, v.text!, box.w, hasValue ? 2 : 6, { size, family: theme.fonts.sans, ink: true });
         if (size - 2 < 10 || lines.length * size * 1.2 <= h) break;
       }
       const lh = size * 1.2;
       const top = y + Math.max(0, h - lines.length * lh) / 2 + size * 0.85;
       const tc = hasValue ? theme.colors.ink : color;
-      lines.forEach((l, i) => kit.drawTracked(g, l, box.x, top + i * lh, { size, family: theme.fonts.sans, color: tc }));
+      lines.forEach((l, i) => kit.drawTracked(g, l, box.x, top + i * lh, { size, family: theme.fonts.sans, color: tc, ink: true }));
     }
     if (!hasValue && !hasText) {
       const raw = formatValue(e.payload, { decimals: options.decimals, prefix: '', unit: '', locale: ctx.locale });
-      kit.drawTracked(g, kit.truncate(g, raw, box.w, { size: small, family: theme.fonts.mono }), box.x, y + small * 1.2, { size: small, family: theme.fonts.mono, color: theme.colors.ink });
+      const rf = { size: small, family: theme.fonts.mono, color: theme.colors.ink, ink: true };
+      kit.drawTracked(g, kit.truncate(g, raw, box.w, rf), box.x, y + small * 1.2, rf);
     }
     if (footer) {
-      const af = { size: Math.max(9, Math.round(small * 0.8)), family: theme.fonts.sans, color: theme.colors.inkFaint };
+      const af = { size: Math.max(9, Math.round(small * 0.8)), family: theme.fonts.sans, color: theme.colors.inkFaint, ink: true };
       kit.drawTracked(g, fmt.ago(e.at), box.x + box.w, box.y + box.h - af.size * 0.3, { ...af, align: 'right' });
     }
   },

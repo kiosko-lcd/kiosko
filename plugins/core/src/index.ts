@@ -151,7 +151,10 @@ export const date = defineWidget({
     const top = Math.min(box.h * 0.16, 36);
     const c = theme.colors;
     const weekdayColor = { accent: c.accent, ink: c.ink, dim: c.inkDim, alert: c.alert }[options.weekdayColor];
-    kit.drawTracked(g, weekday, box.x + box.w / 2, box.y + top, { size: top, family: theme.fonts.sansBold, color: weekdayColor, align: 'center', smallCaps: true, tracking: 2 });
+    // By its ink, a little smaller rather than past the edges ("Donnerstag" in a narrow tile), then cut.
+    const wf = { size: top, family: theme.fonts.sansBold, color: weekdayColor, align: 'center' as const, smallCaps: true, tracking: 2, ink: true };
+    wf.size = kit.fitSize(g, weekday, box.w, wf, Math.max(8, Math.round(top * 0.6)));
+    kit.drawTracked(g, kit.truncate(g, weekday, box.w, wf), box.x + box.w / 2, box.y + top, wf);
     const num = String(d.getDate());
     const size = fit(g, num, theme.fonts.sansBold, box.w * 0.9, box.h * 0.56);
     g.font = `${size}px "${theme.fonts.sansBold}"`;
@@ -159,7 +162,6 @@ export const date = defineWidget({
     g.textAlign = 'center';
     g.fillText(num, box.x + box.w / 2, box.y + top * 1.4 + size * 0.86);
     g.textAlign = 'left';
-    const bottom = box.y + box.h - 4;
     const ms = Math.min(top, box.h * 0.13);
     let line = month;
     if (options.showWeekNumber) line += ` · ${tr({ en: 'wk {n}', es: 'sem {n}', de: 'KW {n}', 'zh-Hant': '第 {n} 週', 'zh-Hans': '第 {n} 周' }).replace('{n}', String(isoWeek(d)))}`;
@@ -167,6 +169,8 @@ export const date = defineWidget({
     g.font = `${ls}px "${theme.fonts.sans}"`;
     g.fillStyle = theme.colors.inkDim;
     g.textAlign = 'center';
+    // Up from the bottom as far as its lowest letter reaches (a Chinese 週 goes further than 4 px).
+    const bottom = box.y + box.h - Math.max(4, Math.ceil(g.measureText(line).actualBoundingBoxDescent));
     g.fillText(line, box.x + box.w / 2, bottom);
     g.textAlign = 'left';
   },
@@ -228,14 +232,15 @@ export const text = defineWidget({
     let size = options.maxSize;
     let lines: string[] = [];
     for (;; size -= 2) {
-      lines = paragraphs.flatMap((p) => (p.trim() ? kit.wrapLines(g, p, box.w, 50, { size, family }) : ['']));
+      // By their ink: a line starting with "T" or ending with "f" stays inside its tile.
+      lines = paragraphs.flatMap((p) => (p.trim() ? kit.wrapLines(g, p, box.w, 50, { size, family, ink: true }) : ['']));
       if (size - 2 < 10 || (lines.length * size * 1.2 <= box.h && !lines.some((l) => l.endsWith('…')))) break;
     }
     const lh = size * 1.2;
     const spare = Math.max(0, box.h - lines.length * lh);
     const top = box.y + (options.valign === 'top' ? 0 : options.valign === 'bottom' ? spare : spare / 2) + size * 0.85;
     const x = options.align === 'center' ? box.x + box.w / 2 : options.align === 'right' ? box.x + box.w : box.x;
-    lines.forEach((l, i) => kit.drawTracked(g, l, x, top + i * lh, { size, family, color: options.color || theme.colors.ink, align: options.align }));
+    lines.forEach((l, i) => kit.drawTracked(g, l, x, top + i * lh, { size, family, color: options.color || theme.colors.ink, align: options.align, ink: true }));
   },
 });
 
@@ -329,10 +334,10 @@ export const list = defineWidget({
       g.beginPath();
       g.arc(box.x + dot * 1.5, base - ts * 0.34, dot, 0, Math.PI * 2);
       g.fill();
-      const main = { size: ts, family: theme.fonts.sans, color: theme.colors.ink };
+      const main = { size: ts, family: theme.fonts.sans, color: theme.colors.ink, ink: true };
       kit.drawTracked(g, kit.truncate(g, item.text, box.x + box.w - tx, main), tx, base, main);
       if (detailed && item.detail) {
-        const sub = { size: ds, family: theme.fonts.sans, color: theme.colors.inkDim };
+        const sub = { size: ds, family: theme.fonts.sans, color: theme.colors.inkDim, ink: true };
         kit.drawTracked(g, kit.truncate(g, item.detail, box.x + box.w - tx, sub), tx, base + ds * 1.45, sub);
       }
     });
@@ -459,7 +464,11 @@ export const image = defineWidget({
     if (!img) {
       g.fillStyle = theme.colors.surface;
       g.fillRect(box.x, box.y, box.w, box.h);
-      kit.drawTracked(g, options.src ? '…' : tr({ en: 'No image', es: 'Sin imagen', de: 'Kein Bild', 'zh-Hant': '沒有圖片', 'zh-Hans': '没有图片' }), box.x + box.w / 2, box.y + box.h / 2, { size: Math.min(28, box.h / 4), family: theme.fonts.sans, color: theme.colors.inkFaint, align: 'center' });
+      const label = options.src ? '…' : tr({ en: 'No image', es: 'Sin imagen', de: 'Kein Bild', 'zh-Hant': '沒有圖片', 'zh-Hans': '没有图片' });
+      const f = { size: Math.min(28, box.h / 4), family: theme.fonts.sans, color: theme.colors.inkFaint, align: 'center' as const, ink: true };
+      const room = Math.max(1, box.w - 4);
+      f.size = kit.fitSize(g, label, room, f, Math.max(8, Math.round(f.size * 0.6)));
+      kit.drawTracked(g, kit.truncate(g, label, room, f), box.x + box.w / 2, box.y + box.h / 2, f);
       return;
     }
     const at = placeImage(box, img.width, img.height, options.fit, options.position);

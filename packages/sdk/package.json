@@ -73,7 +73,13 @@
   },
   "peerDependencies": {
     "@napi-rs/canvas": ">=0.1.65 <2",
-    "@loksly/lcd-canvas-kit": "*"
+    "@loksly/lcd-canvas-kit": "*",
+    "dejavu-fonts-ttf": "^2.37.3"
+  },
+  "peerDependenciesMeta": {
+    "dejavu-fonts-ttf": {
+      "optional": true
+    }
   },
   "repository": {
     "type": "git",
