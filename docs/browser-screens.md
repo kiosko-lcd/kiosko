@@ -92,7 +92,9 @@ comes back).
 If what was under the finger had just changed by itself (the tile's widget
 turned, the page changed or an alert came up less than 0.7 s before), the
 tap doesn't act on the new thing: it brings back what was there, or, on an
-alert, does nothing. The next tap counts.
+alert, does nothing. The next tap counts. A widget that only repaints as
+time passes (a clock ticking, a stopwatch counting) has not changed: a tap
+on it counts at once.
 
 On the page:
 
@@ -104,7 +106,14 @@ On the page:
 - A ring marks the point at once; the new picture follows a moment later.
 - Taps on the black bars around the picture are ignored.
 
-Each screen can change this in the config file (every field optional):
+Each screen changes what a tap does, and the wait after a change, in the
+editor: **Screens → Touch**. **Navigate** (the default) only changes what is
+seen: the list above, and widgets that show something else when tapped (a
+list's next page, a day of the forecast). **Everything** also hands the tap
+to widgets whose tap does something (start a stopwatch, add a point, switch
+on a light); with **Navigate**, a tap on them only shows the next widget or
+page, and they don't say "Tap to…". **Off** ignores taps. The rest is in the
+config file (every field optional):
 
 ```json
 "touch": { "mode": "navigate", "holdMs": 60000, "wakeMs": 30000, "settleMs": 700, "alerts": "dismiss", "feedback": true }

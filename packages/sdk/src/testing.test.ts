@@ -1,10 +1,11 @@
 import { test } from 'node:test';
+import { existsSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { definePlugin, defineSource, defineWidget } from './plugin.ts';
 import { t } from './schema.ts';
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { checkPlugin, checkTaps, registerPanelFonts, renderWidget, sourceAlerts, tapWidget, widgetAlerts, widgetState } from './testing.ts';
 import { FONT_FAMILIES } from './theme.ts';
@@ -138,9 +139,51 @@ test('checkTaps: a tap that throws, a view that is not small plain JSON or that 
   has(/^bad\/huge: tap returned a view of 5002 bytes/);
   has(/^bad\/odd: tap returned a view that is not plain JSON$/);
   has(/^bad\/cant: render threw with the view its tap chose: no view$/);
-  has(/^bad\/acts: tapActs, but the plugin declares no network and no programs/);
-  // With the network declared, an act is fine.
-  assert.deepEqual(await checkTaps(definePlugin({ id: 'net', name: 'N', version: '1', permissions: { network: ['user'] }, widgets: [defineWidget({ id: 'acts', name: 'A', tapActs: true, tap: () => undefined, render: () => undefined })] })), []);
+  has(/^bad\/acts: tapActs, but its taps act on nothing: the plugin declares no network, programs, files or devices, and they wrote nothing in its data folder/);
+  // With the network declared, an act is fine; so with files or devices (a relay on USB).
+  const acts = defineWidget({ id: 'acts', name: 'A', tapActs: true, tap: () => undefined, render: () => undefined });
+  for (const permissions of [{ network: ['user'] }, { exec: ['pactl'] }, { files: ['user'] }, { devices: ['usb'] }]) {
+    assert.deepEqual(await checkTaps(definePlugin({ id: 'net', name: 'N', version: '1', permissions, widgets: [acts] })), [], JSON.stringify(permissions));
+  }
+});
+
+test('checkTaps: a tap that keeps what it changed in its data folder (a timer, a counter, every screen) acts on that; one asking first is tapped again', async () => {
+  const dirs: string[] = [];
+  // Started with one tap: written at once.
+  const timer = defineWidget({
+    id: 'timer',
+    name: 'T',
+    tapActs: true,
+    tap: ({ dataDir }) => {
+      dirs.push(dataDir);
+      writeFileSync(join(dataDir, 'timers.json'), '{}');
+    },
+    render: () => undefined,
+  });
+  // Reset with two: the first asks ("Tap again"), the second, with that view, writes.
+  const days = defineWidget({
+    id: 'days',
+    name: 'D',
+    tapActs: true,
+    tap: ({ dataDir, view }) => {
+      if (view !== 'confirm') return { view: 'confirm' };
+      writeFileSync(join(dataDir, 'days.json'), '{}');
+      return { view: null };
+    },
+    render: () => undefined,
+  });
+  // Neither the cache folder nor the working directory count.
+  const cached = defineWidget({ id: 'cached', name: 'C', tapActs: true, tap: ({ cacheDir }) => void writeFileSync(join(cacheDir, 'x'), ''), render: () => undefined });
+  const problems = (await checkTaps(definePlugin({ id: 'keep', name: 'K', version: '1', permissions: {}, widgets: [timer, days, cached] }))).map((i) => `${i.type}: ${i.problem}`);
+  assert.deepEqual(problems, ['keep/cached: tapActs, but its taps act on nothing: the plugin declares no network, programs, files or devices, and they wrote nothing in its data folder (dataDir)']);
+  // A folder of its own, new for the check and gone after.
+  assert.ok(dirs.length > 0 && dirs.every((d) => d === dirs[0] && d.startsWith(tmpdir()) && !existsSync(d)), dirs.join(' '));
+  // A second tap that throws is said too.
+  const twice = defineWidget({ id: 'twice', name: 'W', tap: ({ view }) => { if (view) throw new Error('again?'); return { view: 1 }; }, render: () => undefined });
+  assert.deepEqual((await checkTaps(definePlugin({ id: 'tw', name: 'W', version: '1', widgets: [twice] }))).map((i) => i.problem), ['tap threw with the view its tap chose: again?']);
+  // Tapped before its data came (Kiosko just started): `data` is undefined.
+  const early = defineWidget({ id: 'early', name: 'E', demo: () => ({ data: { n: 1 } }), tap: ({ data }) => ({ view: (data as { n: number }).n }), render: () => undefined });
+  assert.deepEqual((await checkTaps(definePlugin({ id: 'ea', name: 'E', version: '1', widgets: [early] }))).map((i) => `${i.where}: ${i.problem.replace(/:.*/, '')}`), ['240x150 at 0.5,0.5, no data yet: tap threw']);
 });
 
 test('widgets are painted with the panel\'s own fonts, the same on every system', () => {

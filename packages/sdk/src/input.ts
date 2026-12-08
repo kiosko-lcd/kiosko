@@ -62,10 +62,13 @@ export interface TapEvent {
   /** When the finger went down (ms since the epoch, Kiosko's clock). */
   at: number;
   /**
-   * How long what the widget showed (its data and its view, painted as
-   * they were) had been on the glass when the finger went down, in ms.
-   * Little means it had just changed: a list whose rows moved may prefer to
-   * do nothing. Widgets that act (`tapActs`) are not even asked then.
+   * How long what the widget showed (its data, sources, options and view)
+   * had been on the glass when the finger went down, in ms. Little means it
+   * had just changed: a list whose rows moved may prefer to do nothing.
+   * Widgets that act (`tapActs`) are not even asked then, unless a tap made
+   * the change. Being painted again as time passes (a clock, a running
+   * stopwatch) is no change: from Kiosko 0.2.30 it doesn't count (before,
+   * every new picture did).
    */
   changedMs: number;
 }

@@ -7,9 +7,9 @@
  * There is one tab for the whole view, not one per screen: going to another screen keeps it, so the
  * same settings can be compared from one screen to the next.
  */
-import type { DeviceConfig, Screen } from '@kiosko/core/model';
+import { TOUCH_DEFAULTS, type DeviceConfig, type Screen, type ScreenTouch } from '@kiosko/core/model';
 
-export const SCREEN_TABS = ['connection', 'picture', 'alerts', 'interludes', 'advanced'] as const;
+export const SCREEN_TABS = ['connection', 'picture', 'alerts', 'touch', 'interludes', 'advanced'] as const;
 export type ScreenTab = (typeof SCREEN_TABS)[number];
 /** Where a new screen opens, and where a tab the address doesn't know goes. */
 export const FIRST_TAB: ScreenTab = 'connection';
@@ -48,16 +48,18 @@ export function screenHash(id: string, tab: ScreenTab): string {
 }
 
 /**
- * The groups of settings each tab holds for a kind of screen. Every kind has the five tabs (alerts,
- * interludes and how frames are made apply to all of them); its driver adds parts of its own: a
- * remote screen's backlight goes with the picture, a browser's sound with the alerts it plays.
+ * The groups of settings each tab holds for a kind of screen. Every kind has the six tabs (alerts,
+ * touch, interludes and how frames are made apply to all of them: a screen without touch is still
+ * tapped from the editor's live picture); its driver adds parts of its own: a remote screen's
+ * backlight goes with the picture, a browser's sound with the alerts it plays.
  */
-export type TabPart = 'link' | 'size' | 'look' | 'reading' | 'backlight' | 'care' | 'alerts' | 'sound' | 'interludes' | 'frames' | 'live';
+export type TabPart = 'link' | 'size' | 'look' | 'reading' | 'backlight' | 'care' | 'alerts' | 'sound' | 'touch' | 'interludes' | 'frames' | 'live';
 export function tabParts(driver: DeviceConfig['driver']): Record<ScreenTab, readonly TabPart[]> {
   return {
     connection: ['link', 'size'],
     picture: driver === 'remote' ? ['look', 'reading', 'backlight', 'care'] : ['look', 'reading', 'care'],
     alerts: driver === 'browser' ? ['alerts', 'sound'] : ['alerts'],
+    touch: ['touch'],
     interludes: ['interludes'],
     advanced: ['frames', 'live'],
   };
@@ -147,5 +149,27 @@ export function connectionAttention(s: Pick<Screen, 'enabled' | 'width' | 'heigh
   if (dev.driver === 'remote' && paired && st?.device.remote?.online && st.device.remote.firmwareOffer) out.push('firmware');
   if (dev.driver === 'browser' && paired && st?.device.browser && !st.device.browser.server) out.push('networkOff');
   if (wanted && (wanted.width !== s.width || wanted.height !== s.height)) out.push('size');
+  return out;
+}
+
+/**
+ * A screen's `touch` with `change` made: only what differs from the defaults is kept (as the config
+ * file has it, where fields set by hand, `holdMs` and the rest, stay), and nothing when all of it is
+ * as by default.
+ */
+export function touchWith(touch: ScreenTouch | undefined, change: Partial<ScreenTouch>): ScreenTouch | undefined {
+  const next: Record<string, unknown> = { ...touch, ...change };
+  for (const [k, v] of Object.entries(next)) if (v === undefined || v === TOUCH_DEFAULTS[k as keyof ScreenTouch]) delete next[k];
+  return Object.keys(next).length ? (next as ScreenTouch) : undefined;
+}
+
+/**
+ * The widgets on a screen's pages whose tap acts (`tapActs`), by type, once each, in the order the
+ * pages have them: what `touch.mode` "all" lets taps reach. `acts`: whether a type's does, from the
+ * catalogue.
+ */
+export function actingWidgets(s: Pick<Screen, 'pages'>, acts: (type: string) => boolean): string[] {
+  const out: string[] = [];
+  for (const p of s.pages) for (const tile of p.tiles) for (const w of tile.widgets) if (!w.disabled && !out.includes(w.type) && acts(w.type)) out.push(w.type);
   return out;
 }

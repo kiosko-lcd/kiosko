@@ -374,8 +374,9 @@ export class ScreenRunner implements Runner {
   private ownSeq = 0;
   /** What the last page frame showed (an animation's frames show the same tiles). */
   private pageLook: FrameLook | null = null;
-  /** Taps attended so far (`FrameLook.taps`). */
+  /** Taps attended so far (`FrameLook.taps`), and when the last one was taken up (`FrameLook.tappedAt`). */
   private taps = 0;
+  private tappedAt = 0;
   /** Tiles showing the widget a tap chose, until when. */
   private tapTiles = new Map<string, { id: string; until: number }>();
   /** The page a tap chose (before a pinned or a context page), and the one the rotation stays at after any tap. */
@@ -510,12 +511,12 @@ export class ScreenRunner implements Runner {
   private handed(look: FrameLook): GlassRecord {
     const now = Date.now();
     this.glass.keepMs = RING_MS + screenTouch(this.screen).settleMs;
-    return this.glass.push({ seq: this.device.seq ?? ++this.ownSeq, look: { ...look, taps: this.taps }, handedAt: now, sentAt: null, infoAt: this.lastInfo?.at ?? now });
+    return this.glass.push({ seq: this.device.seq ?? ++this.ownSeq, look: { ...look, taps: this.taps, tappedAt: this.tappedAt }, handedAt: now, sentAt: null, infoAt: this.lastInfo?.at ?? now });
   }
 
   /** What a frame of this screen shows, for a tap (touch.ts). */
   private look(kind: FrameLook['kind'], o: Partial<FrameLook> = {}): FrameLook {
-    return { kind, page: this.page?.id ?? null, tiles: [], shift: { x: 0, y: 0 }, width: this.screen.width, height: this.screen.height, turn: this.turn(), taps: this.taps, ...o };
+    return { kind, page: this.page?.id ?? null, tiles: [], shift: { x: 0, y: 0 }, width: this.screen.width, height: this.screen.height, turn: this.turn(), taps: this.taps, tappedAt: this.tappedAt, ...o };
   }
 
   /**
@@ -810,7 +811,7 @@ export class ScreenRunner implements Runner {
         into,
         ...(forced ? { forceShown: forced } : {}),
         viewOf: (inst) => this.viewNow(inst.id, now),
-        ...(this.touchable() ? { touch: true } : {}),
+        ...this.touchInput(),
       });
       canvas = result.canvas;
       this.animatable = result.animatable;
@@ -1204,7 +1205,7 @@ export class ScreenRunner implements Runner {
         animate,
         rotate: turn,
         viewOf: (inst) => this.viewNow(inst.id, when),
-        ...(this.touchable() ? { touch: true } : {}),
+        ...this.touchInput(),
         // The two canvases take turns: the next frame is painted while this one is encoded.
         into: (into = this.animCanvases.take(swap ? screen.height : screen.width, swap ? screen.width : screen.height, into)),
       });
@@ -1418,6 +1419,8 @@ export class ScreenRunner implements Runner {
     // 5.1 Its widget answers; passed on, the tile (5.2) and the page (6) as if it had no `tap`.
     if (this.answering.has(d.tile)) return { result: 'ignored', why: 'tapping', at: now, ...(d.x !== undefined ? { x: d.x, y: d.y } : {}), tile: d.tile };
     this.answering.add(d.tile);
+    // What its data does from now on is likely its answer (a file written, a light switched): see `TAP_ECHO_MS`.
+    this.tappedAt = now;
     let answer: TapResult | 'failed';
     try {
       answer = await this.askWidget(d);
@@ -1557,9 +1560,16 @@ export class ScreenRunner implements Runner {
     return screenTouch(this.screen).mode !== 'off' && !!this.device.input?.kinds.includes('tap');
   }
 
+  /** What the compositor needs for each widget's `ctx.touch` (see `widgetTouch`). */
+  private touchInput(): { touch?: true; touchAll?: true } {
+    if (!this.touchable()) return {};
+    return screenTouch(this.screen).mode === 'all' ? { touch: true, touchAll: true } : { touch: true };
+  }
+
   /** A tap did something: the pages stay where they are a while (someone is looking), and it shows at once. */
   private attended(now: number, holdMs: number, page = this.page?.id): void {
     this.taps++;
+    this.tappedAt = now;
     if (page) this.heldPage = { id: page, until: now + holdMs };
     this.dirty = true;
     this.paintSoon();

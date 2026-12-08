@@ -19,8 +19,9 @@
  * with a margin around its box, so what it draws outside (which the panel
  * would clip) is counted.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createCanvas, GlobalFonts, loadImage, type Canvas } from '@napi-rs/canvas';
 import * as kit from '@loksly/lcd-canvas-kit';
@@ -207,6 +208,16 @@ export function widgetState(w: WidgetDefinition<any, any>, hook: 'urgent' | 'idl
   return fn(ctx);
 }
 
+/** What else `tapWidget` takes. */
+export interface TapOptions {
+  /** How long what it showed had been on the glass (`ctx.event.changedMs`). Default 60 000. */
+  changedMs?: number;
+  /** Its `ctx.dataDir`, where a tap keeps what it changed (a timer started, a point scored). Default `''`: none. */
+  dataDir?: string;
+  /** Its `ctx.cacheDir`. Default: `dataDir`. */
+  cacheDir?: string;
+}
+
 /**
  * Taps a widget the way Kiosko does (its `tap`, with the same inputs
  * `renderWidget` would paint it with) and returns its answer; `undefined`
@@ -216,7 +227,7 @@ export function widgetState(w: WidgetDefinition<any, any>, hook: 'urgent' | 'idl
  * `changedMs`: how long what it showed had been on the glass (default a
  * minute). Throws what the widget's `tap` throws.
  */
-export async function tapWidget(w: WidgetDefinition<any, any>, at: { x: number; y: number } | { fx: number; fy: number }, o: RenderOptions & { changedMs?: number } = {}): Promise<TapResult | undefined> {
+export async function tapWidget(w: WidgetDefinition<any, any>, at: { x: number; y: number } | { fx: number; fy: number }, o: RenderOptions & TapOptions = {}): Promise<TapResult | undefined> {
   if (!w.tap) return undefined;
   const { now, locale, options, data, sources } = resolve(w, o);
   const size = o.size ?? w.size?.preferred ?? { w: 480, h: 300 };
@@ -225,7 +236,7 @@ export async function tapWidget(w: WidgetDefinition<any, any>, at: { x: number; 
   const y = 'fy' in at ? box.y + at.fy * box.h : at.y;
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   const answer = await w.tap({
-    ...createBaseContext({ now, locale, ...(o.timeFormat ? { timeFormat: o.timeFormat } : {}) }),
+    ...createBaseContext({ now, locale, ...(o.timeFormat ? { timeFormat: o.timeFormat } : {}), ...(o.dataDir !== undefined ? { dataDir: o.dataDir } : {}), ...(o.cacheDir !== undefined ? { cacheDir: o.cacheDir } : {}) }),
     options,
     data,
     sources,
@@ -340,13 +351,22 @@ function isPlainJson(v: unknown): boolean {
   return (proto === Object.prototype || proto === null) && Object.values(v as object).every(isPlainJson);
 }
 
+/** Permissions through which a tap can act outside the panel (see `checkTaps`). */
+const ACTING: readonly (keyof NonNullable<PluginDefinition['permissions']>)[] = ['network', 'exec', 'files', 'devices'];
+
 /**
  * The tap part of the check, for widgets with `tap`: tapped in the middle
  * and near each corner of its box at its minimum and preferred sizes, with
- * its demo data; a `tap` that throws, a view that is not plain JSON under
- * 4 KB, or one its `render` can't paint, is listed. And a widget whose tap
- * acts outside the panel (`tapActs`) in a plugin that declares no network
- * and no programs: what does it act on? An empty list is a pass.
+ * its demo data, and in the middle with none yet (as when Kiosko has just
+ * started); each with a data folder of its own (new and empty, as Kiosko
+ * gives each plugin one). A tap that chooses a view is followed by a second
+ * one at the same point with it (the second tap of "tap again to reset"). A `tap`
+ * that throws, a view that is not plain JSON under 4 KB, or one its `render`
+ * can't paint, is listed. And a widget whose tap acts (`tapActs`) on nothing
+ * Kiosko can see: a plugin that declares no network, programs, files or
+ * devices, and whose taps wrote nothing in its data folder (`ctx.dataDir`,
+ * where a timer or a counter keeps what every screen shows). An empty list
+ * is a pass.
  */
 export async function checkTaps(p: PluginDefinition, o: { locales?: string[] } = {}): Promise<PluginIssue[]> {
   const issues: PluginIssue[] = [];
@@ -357,33 +377,51 @@ export async function checkTaps(p: PluginDefinition, o: { locales?: string[] } =
     if (!seen.has(k)) issues.push(i), seen.add(k);
   };
   const locale = (o.locales ?? p.languages ?? ['en'])[0] ?? 'en';
+  const declares = ACTING.some((k) => (p.permissions?.[k]?.length ?? 0) > 0);
   for (const w of p.widgets ?? []) {
     if (!w.tap) continue;
     const type = `${p.id}/${w.id}`;
     const pref = w.size?.preferred ?? { w: 480, h: 300 };
     const min = w.size?.min ?? { w: Math.round(pref.w / 2), h: Math.round(pref.h / 2) };
-    for (const size of [min, pref]) {
-      for (const [fx, fy] of [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]] as const) {
-        const where = `${size.w}x${size.h} at ${fx},${fy}`;
-        let r: TapResult | undefined;
-        try {
-          r = await tapWidget(w, { fx, fy }, { size, locale });
-        } catch (err) {
-          add({ type, where, problem: `tap threw: ${err instanceof Error ? err.message : String(err)}` });
-          continue;
-        }
-        if (r?.view === undefined || r.view === null) continue;
-        if (!isPlainJson(r.view)) add({ type, where, problem: 'tap returned a view that is not plain JSON' });
-        else {
+    // Folders of its own for this widget's taps, never the working directory; gone after.
+    const root = mkdtempSync(join(tmpdir(), 'kiosko-check-taps-'));
+    const dirs = { dataDir: join(root, 'data'), cacheDir: join(root, 'cache') };
+    mkdirSync(dirs.dataDir);
+    mkdirSync(dirs.cacheDir);
+    try {
+      for (const size of [min, pref]) {
+        // With its demo data in the middle and near each corner; and in the middle with no data yet (just started, nothing kept).
+        for (const [fx, fy, demo] of [[0.5, 0.5, true], [0.05, 0.05, true], [0.95, 0.05, true], [0.05, 0.95, true], [0.95, 0.95, true], [0.5, 0.5, false]] as const) {
+          const where = `${size.w}x${size.h} at ${fx},${fy}${demo ? '' : ', no data yet'}`;
+          const as = { size, locale, ...(demo ? {} : { demo: false }) };
+          let r: TapResult | undefined;
+          try {
+            r = await tapWidget(w, { fx, fy }, { ...as, ...dirs });
+          } catch (err) {
+            add({ type, where, problem: `tap threw: ${err instanceof Error ? err.message : String(err)}` });
+            continue;
+          }
+          if (r?.view === undefined || r.view === null) continue;
+          if (!isPlainJson(r.view)) {
+            add({ type, where, problem: 'tap returned a view that is not plain JSON' });
+            continue;
+          }
           const bytes = JSON.stringify(r.view).length;
           if (bytes > MAX_VIEW_BYTES) add({ type, where, problem: `tap returned a view of ${bytes} bytes (at most ${MAX_VIEW_BYTES})` });
+          const painted = renderWidget(w, { ...as, view: r.view, touch: true });
+          if (painted.error) add({ type, where, problem: `render threw with the view its tap chose: ${painted.error}` });
+          else if (painted.outside > 0) add({ type, where, problem: `painted ${painted.outside} px outside its box with the view its tap chose` });
+          try {
+            await tapWidget(w, { fx, fy }, { ...as, view: r.view, ...dirs });
+          } catch (err) {
+            add({ type, where, problem: `tap threw with the view its tap chose: ${err instanceof Error ? err.message : String(err)}` });
+          }
         }
-        const painted = renderWidget(w, { size, locale, view: r.view, touch: true });
-        if (painted.error) add({ type, where, problem: `render threw with the view its tap chose: ${painted.error}` });
-        else if (painted.outside > 0) add({ type, where, problem: `painted ${painted.outside} px outside its box with the view its tap chose` });
       }
+      if (w.tapActs && !declares && readdirSync(dirs.dataDir).length === 0) add({ type, where: '', problem: 'tapActs, but its taps act on nothing: the plugin declares no network, programs, files or devices, and they wrote nothing in its data folder (dataDir)' });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
-    if (w.tapActs && !p.permissions?.network?.length && !p.permissions?.exec?.length) add({ type, where: '', problem: 'tapActs, but the plugin declares no network and no programs: what does its tap act on?' });
   }
   return issues;
 }

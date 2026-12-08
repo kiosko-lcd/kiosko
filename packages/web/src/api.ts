@@ -67,6 +67,8 @@ export interface WidgetInfo {
   hideWhenEmpty: boolean | null;
   /** The widget can tell it's empty (`empty`), so "hide even alone" means something. */
   empty?: boolean;
+  /** Its tap acts (`tapActs`): taps reach it only on screens whose `touch.mode` is `all` (missing from older servers). */
+  tapActs?: boolean;
 }
 
 /** What a plugin declares it does on the machine (see the SDK's `Permissions`). */

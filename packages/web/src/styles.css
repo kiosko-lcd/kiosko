@@ -914,6 +914,17 @@ ul.plain .pill { margin-left: 6px; }
 .browser-waiting .bw-text { display: grid; gap: 2px; min-width: 0; }
 .browser-waiting .bw-text small { margin-left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .browser-waiting .menu-item.on { background: var(--panel-2); outline: 1px solid var(--accent, var(--line-2)); }
+/* Screens → Touch: the three modes, each with what it lets a tap do. */
+.touch-modes { display: grid; gap: 2px; margin: 4px 0 8px; }
+.touch-modes .menu-item { align-items: flex-start; }
+.touch-modes .menu-item .icon { flex: none; margin-top: 2px; color: var(--text-2); }
+.touch-modes .menu-item.on { background: var(--panel-2); outline: 1px solid var(--accent, var(--line-2)); }
+.touch-modes .menu-item.on .icon { color: var(--accent); }
+.touch-modes .tm-text { display: grid; gap: 2px; min-width: 0; }
+.touch-modes .tm-text > span { font-weight: 600; }
+.touch-modes .tm-text small { margin-left: 0; font-family: inherit; color: var(--text-2); line-height: 1.4; }
+.touch-acts.wiz-warn { align-items: flex-start; }
+.touch-acts .icon { flex: none; margin-top: 2px; }
 .browser-pair { max-width: 460px; }
 .net-screens .exposure { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 6px; }
 .net-screens .exposure .icon, .browser-pair .exposure .icon { flex-shrink: 0; margin-top: 2px; color: var(--ok); }

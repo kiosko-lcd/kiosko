@@ -230,7 +230,7 @@ warn info ok up down`) · `ctx.theme.fonts` (`sans sansBold mono monoBold`) ·
 `ctx.fmt` (times and ages, below) · `ctx.location` (the user's place, if
 set) · `ctx.workday` (the user's working week) · `ctx.preview` (true in the
 editor) · `ctx.working` (work hours) · `ctx.view` (the view a tap chose, see
-*Taps*) · `ctx.touch` (the screen takes taps). `visible`, `urgent`, `idle`,
+*Taps*) · `ctx.touch` (a tap on the widget reaches it here). `visible`, `urgent`, `idle`,
 `empty` and `redraw` get `options`, `data`, `sources`, `now`, `working`,
 `workday`, `location` and `view`.
 
@@ -1405,14 +1405,24 @@ defineWidget({
   and the tap counts as failed. Taps on the same tile meanwhile are
   dropped.
 - **A tap that acts outside the panel** (turns a light on, retries a
-  pipeline) declares `tapActs: true`. A screen asks it only when its owner
-  allows it (`touch.mode: "all"`; the default `navigate` only changes what
-  is seen), and never when what it shows changed by itself less than
-  `touch.settleMs` (0.7 s) before the finger went down: the next tap does.
+  pipeline) or on what every screen shares (starts a timer kept in
+  `ctx.dataDir`) declares `tapActs: true`. A screen asks it only when its
+  owner allows it (`touch.mode: "all"`, in Screens → Touch; the default
+  `navigate` only changes what is seen), and never when what it shows
+  changed by itself less than `touch.settleMs` (0.7 s) before the finger
+  went down: the next tap does. What it shows is its data, sources,
+  options and view, and the widget and page there; being painted again as
+  time passes (a running stopwatch, a clock) is no change (Kiosko 0.2.30;
+  before, each new picture counted, and most taps on a stopwatch were
+  lost), and data that comes back within 2 s of a tap on the screen (the
+  timer it started, the light that now says it is on) is that tap's doing.
   Send what was seen (`ctx.data` is the touched frame's: "turn off" if it
   showed on), never a toggle.
-- **Hints** (`ctx.touch`) only where they mean something: it is set on
-  screens that take taps.
+- **Hints** (`ctx.touch`) only where they mean something: it is set where
+  a tap on the widget reaches it, on screens that take taps; for a widget
+  with `tapActs`, only where `touch.mode` is `all` (Kiosko 0.2.30; 0.2.24
+  to 0.2.29 set it on every widget of a screen that takes taps, so a "Tap
+  to start" showed where a tap only turned the page).
 - **Isolated plugins** get `tap` in their process too, with the box at
   0,0 as their pictures are painted.
 - **Older Kiosko** ignores `tap`, `viewMs` and `tapActs`: the widget shows
@@ -1421,9 +1431,14 @@ defineWidget({
 
 In tests, `tapWidget(widget, { fx, fy } | { x, y }, { options, data, view,
 size })` from `@kiosko/sdk/testing` asks `tap` the way Kiosko does and
-returns its answer; `renderWidget(widget, { view, touch })` paints a view;
-`checkTaps(plugin)` taps each widget in the middle and the corners at its
-sizes and checks the views (`kiosko plugins check` runs it). Two of
+returns its answer (give it `dataDir` for a tap that keeps something);
+`renderWidget(widget, { view, touch })` paints a view; `checkTaps(plugin)`
+taps each widget in the middle and the corners at its sizes, and in the
+middle with no data yet, each in a data folder of its own, taps again
+with the view a tap chose, and checks the views (`kiosko plugins check`
+runs it). It warns about a `tapActs` that acts on nothing it can see: a
+plugin that declares no network, programs, files or devices, and whose
+taps wrote nothing in its data folder. Two of
 Kiosko's own widgets answer taps: **List** turns its page when the items
 don't fit (a view), and **Image** brings the next picture of its folder
 (`refresh`).

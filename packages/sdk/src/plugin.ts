@@ -207,9 +207,14 @@ export interface RenderContext<O, D> extends BaseContext, StateContext<O, D> {
   /** Index of the frame being painted while an animation runs (`anim.i`). */
   frame?: number;
   /**
-   * The screen takes taps (a touch screen, Kiosko 0.2.24 and later): draw
-   * what can be tapped as such (a chevron, "Tap for the week"). Missing on
-   * panels without touch, where such hints mean nothing.
+   * A tap on this widget does something here (Kiosko 0.2.24 and later):
+   * the screen takes taps, and they reach it. Draw what can be tapped as
+   * such (a chevron, "Tap for the week"). Missing on panels without touch,
+   * where such hints mean nothing; and, from Kiosko 0.2.30, for a widget
+   * whose tap acts (`tapActs`) on a screen that doesn't let taps act
+   * (`touch.mode` other than `all`), where a tap on it is the tile's (its
+   * next widget, the next page): no "Tap to start" there. Kiosko 0.2.24 to
+   * 0.2.29 set it for every widget of a screen with touch.
    */
   touch?: boolean;
 }
@@ -476,9 +481,9 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
    * next widget of its stack, then the next page). Nothing: taken, nothing
    * changes. May be async (an action outside the panel): it has 5 s, then
    * `ctx.signal` aborts. A tap on the card's title or padding, or one on a
-   * widget whose picture changed by itself just before (with `tapActs`),
-   * never gets here. Kiosko 0.2.24 and later (capability `touch`); older
-   * ones ignore it and the widget shows its normal view.
+   * widget whose data or view changed by itself just before (with
+   * `tapActs`), never gets here. Kiosko 0.2.24 and later (capability
+   * `touch`); older ones ignore it and the widget shows its normal view.
    */
   // A method, not a property: a widget whose views are typed (`'week'`) still fits `WidgetDefinition` (views `unknown`).
   tap?(ctx: TapContext<Infer<OF>, NoInfer<D>, V>): TapResult<V> | void | Promise<TapResult<V> | void>;
@@ -488,11 +493,16 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
    */
   viewMs?: number;
   /**
-   * Its tap does something outside the panel (turns a light on, retries a
-   * pipeline): a screen calls it only when its owner allows it
-   * (`touch.mode: "all"`), never when what the widget showed changed by
-   * itself less than the screen's `settleMs` before the finger went down,
-   * and the store says so. Send what was seen (`ctx.data` is the touched
+   * Its tap does something outside the panel or kept for every screen
+   * (turns a light on, retries a pipeline, starts a timer in `dataDir`): a
+   * screen calls it only when its owner allows it (`touch.mode: "all"`;
+   * elsewhere `ctx.touch` is false for it), never when what the widget
+   * showed changed by itself less than the screen's `settleMs` before the
+   * finger went down, and the store says so. "Changed" is its data,
+   * sources, options or view, or another widget, page or alert there; not a
+   * new picture as time passes (a running stopwatch), nor data that came
+   * back within 2 s of a tap on the screen (the light that now says it is
+   * on), which that tap made. Send what was seen (`ctx.data` is the touched
    * frame's), never a toggle.
    */
   tapActs?: boolean;

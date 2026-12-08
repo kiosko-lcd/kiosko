@@ -1,8 +1,9 @@
 // Touch T2 (docs/es/estudio-tactil.md §3.4, §3.5, §4.2): a tap reaches the
 // widget under the finger. Its view, a pass to the tile, a widget that acts
-// (only with `touch.mode: all`, never about what just changed by itself),
-// fresh data, a slow one and one that throws; on the main thread and in a
-// screen's thread.
+// (only with `touch.mode: all`, never about what just changed by itself, but
+// a picture painted again is no change), `ctx.touch` per widget, fresh data,
+// a slow one and one that throws; on the main thread and in a screen's
+// thread.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
@@ -173,17 +174,51 @@ for (const threads of ['never', 'always'] as const) {
     o = await tapped(rt, () => rt.panel.touch(50, 50));
     assert.deepEqual([o.result, o.view], ['widget', 'set']);
     rt.stop();
-    // What it shows changes by itself every 250 ms: never settled, never asked.
-    rt = setup(threads, [{ id: 'x', type: 'tp/act', options: { blink: true } }], [{ id: 'r', type: 'tp/solid' }], { mode: 'all' });
+    // Its data changes by itself every 150 ms: never settled, never asked.
+    rt = setup(threads, [{ id: 'x', type: 'tp/restless' }], [{ id: 'r', type: 'tp/solid' }], { mode: 'all' });
     await started(rt, t);
+    // Tapped just as a new picture comes: on a busy machine the ticks can bunch up, so not at any moment.
+    const shown = frame(rt);
+    await until(() => frame(rt) !== shown, 4000, 'a change by itself');
     o = await tapped(rt, () => rt.panel.touch(50, 50));
     assert.deepEqual([o.result, o.why], ['ignored', 'settle']);
     // With the window off (`settleMs: 0`), it is.
     rt.stop();
-    rt = setup(threads, [{ id: 'x', type: 'tp/act', options: { blink: true } }], [{ id: 'r', type: 'tp/solid' }], { mode: 'all', settleMs: 0 });
+    rt = setup(threads, [{ id: 'x', type: 'tp/restless' }], [{ id: 'r', type: 'tp/solid' }], { mode: 'all', settleMs: 0 });
     await started(rt, t);
     o = await tapped(rt, () => rt.panel.touch(50, 50));
     assert.equal(o.result, 'widget');
+  });
+
+  test(`touch T2 (${threads}): one that acts, painted again every 250 ms with the same data (a running stopwatch), is asked at every tap`, async (t) => {
+    const rt = setup(threads, [{ id: 'x', type: 'tp/act', options: { blink: true } }], [{ id: 'r', type: 'tp/solid' }], { mode: 'all', holdMs: 1000 });
+    await started(rt, t);
+    const outs: TapOutcome[] = [];
+    // Each tap lands somewhere else in the 250 ms between two pictures (it was mostly "settle" when each picture counted).
+    for (let i = 0; i < 12; i++) {
+      outs.push(await tapped(rt, () => rt.panel.touch(50, 50)));
+      // Never more than 4 a second (`TAPS_PER_SECOND`).
+      await sleep(270 + (i % 4) * 30);
+    }
+    assert.deepEqual(outs.map((o) => o.result), outs.map(() => 'widget'), JSON.stringify(outs.map((o) => o.why ?? o.result)));
+  });
+
+  test(`touch T2 (${threads}): ctx.touch says whether a tap would reach the widget: one that acts is told no where its taps don't act`, async (t) => {
+    const left = [{ id: 'a', type: 'tp/acthint' }];
+    const right = [{ id: 'v', type: 'tp/viewhint' }];
+    let rt = setup(threads, left, right);
+    await started(rt, t);
+    // `navigate`: the one that acts gets no taps (no hint); the one that only shows does.
+    assert.deepEqual([await colorAt(rt, 50, 50), await colorAt(rt, 150, 50)], ['#000000', '#ffffff']);
+    rt.stop();
+    rt = setup(threads, left, right, { mode: 'all' });
+    await started(rt, t);
+    assert.deepEqual([await colorAt(rt, 50, 50), await colorAt(rt, 150, 50)], ['#ffffff', '#ffffff']);
+    rt.stop();
+    // `off`: neither.
+    rt = setup(threads, left, right, { mode: 'off' });
+    await started(rt, t);
+    assert.deepEqual([await colorAt(rt, 50, 50), await colorAt(rt, 150, 50)], ['#000000', '#000000']);
   });
 
   test(`touch T2 (${threads}): refresh asks the main thread for fresh data; one that throws does nothing`, async (t) => {

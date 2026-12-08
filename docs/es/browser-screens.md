@@ -97,7 +97,9 @@ fijada, si la hay).
 Si lo que había bajo el dedo acababa de cambiar solo (el widget de la
 tesela turnó, la página cambió o salió una alerta menos de 0,7 s antes), el
 toque no actúa sobre lo nuevo: recupera lo que había o, en una alerta, no
-hace nada. El toque siguiente ya cuenta.
+hace nada. El toque siguiente ya cuenta. Un widget que solo se repinta con
+el tiempo (un reloj que avanza, un cronómetro que cuenta) no ha cambiado: el
+toque cuenta a la primera.
 
 En la página:
 
@@ -111,8 +113,15 @@ En la página:
   después.
 - Los toques en las bandas negras alrededor de la imagen se ignoran.
 
-Cada pantalla puede cambiarlo en el fichero de configuración (todos los
-campos son opcionales):
+Cada pantalla cambia qué hace un toque, y la espera tras un cambio, en el
+editor: **Pantallas → Tacto**. **Navegar** (lo predeterminado) solo cambia lo
+que se ve: la lista de arriba, y los widgets que enseñan otra cosa al
+tocarlos (la página siguiente de una lista, un día de la previsión). **Todo**
+pasa además el toque a los widgets cuyo toque hace algo (poner en marcha un
+cronómetro, sumar un punto, encender una luz); con **Navegar**, tocarlos
+solo enseña el widget o la página siguiente, y no dicen «Toca para…».
+**Apagado** ignora los toques. Lo demás está en el fichero de configuración
+(todos los campos son opcionales):
 
 ```json
 "touch": { "mode": "navigate", "holdMs": 60000, "wakeMs": 30000, "settleMs": 700, "alerts": "dismiss", "feedback": true }
