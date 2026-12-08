@@ -1107,6 +1107,22 @@ Cada fase se puede probar y publicar sola.
     aviso del inspector para pasar una pantalla a `all`, el aviso de zonas
     pequeñas con `diagonalIn` (§3.4) y adoptarlo en los plugins oficiales
     (el marco de fotos: «la siguiente al tocar»).
+  - **Corregido en 0.2.30**, con lo que encontraron los plugins `timer` y
+    `mirror`:
+    - `changedMs` cuenta desde el primer fotograma con el mismo widget en
+      el mismo sitio, los mismos datos y la misma vista (`sameWidget`), como
+      dice §3.5, no con la misma pintura: la pintura cambia con el reloj, y
+      un cronómetro en marcha perdía 14 de 20 toques. Un cambio solo de
+      datos hasta 2 s después de atender un toque es la respuesta a ese
+      toque (`TAP_ECHO_MS`), no un cambio por sí solo.
+    - `ctx.touch` es por widget: falso en uno con `tapActs` si la pantalla
+      no está en `all`, porque sus toques no le llegan.
+    - `checkTaps` (§4.10) cuenta como efecto escribir en `dataDir` y
+      cualquier permiso que actúe (red, procesos, ficheros, dispositivos);
+      toca también sin datos y con la vista que eligió el primer toque.
+    - El editor cambia el modo y `settleMs` en Pantallas → Tacto, y dice
+      qué widgets de la pantalla actúan al tocarlos (en lugar del aviso del
+      inspector).
 - **T3. Firmware con táctil.**
   - Capa de táctil en la capa de placa, empezando por la placa elegida en
     §2.4.

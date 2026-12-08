@@ -99,7 +99,9 @@ angeheftete Seite kommt zurück).
 Hatte sich das unter dem Finger gerade von selbst geändert (das Widget der
 Kachel war dran, die Seite wechselte oder ein Alarm kam weniger als 0,7 s
 vorher), wirkt das Tippen nicht auf das Neue: Es holt zurück, was da war,
-oder tut bei einem Alarm nichts. Das nächste Tippen zählt.
+oder tut bei einem Alarm nichts. Das nächste Tippen zählt. Ein Widget, das
+sich nur mit der Zeit neu zeichnet (eine Uhr, die weiterläuft, eine
+Stoppuhr, die zählt), hat sich nicht geändert: Das Tippen zählt sofort.
 
 Auf der Seite:
 
@@ -113,8 +115,15 @@ Auf der Seite:
   später.
 - Tippen auf die schwarzen Ränder um das Bild wird ignoriert.
 
-Jeder Bildschirm kann das in der Konfigurationsdatei ändern (alle Felder
-optional):
+Was ein Tippen bewirkt und die Wartezeit nach einer Änderung stellt jeder
+Bildschirm im Editor ein: **Bildschirme → Touch**. **Navigieren** (Standard)
+ändert nur, was zu sehen ist: die Liste oben und Widgets, die beim Tippen
+etwas anderes zeigen (die nächste Seite einer Liste, einen Tag der
+Vorhersage). **Alles** gibt das Tippen auch an Widgets, deren Tippen etwas
+tut (eine Stoppuhr starten, einen Punkt zählen, ein Licht einschalten); mit
+**Navigieren** zeigt ein Tippen auf sie nur das nächste Widget oder die
+nächste Seite, und sie zeigen kein „Tippen zum …“. **Aus** ignoriert
+Tippen. Der Rest steht in der Konfigurationsdatei (alle Felder optional):
 
 ```json
 "touch": { "mode": "navigate", "holdMs": 60000, "wakeMs": 30000, "settleMs": 700, "alerts": "dismiss", "feedback": true }
