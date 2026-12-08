@@ -3,11 +3,12 @@
  * file by the main thread and again by each screen's thread: widgets with
  * something to show from the start, one that is always idle, and a long
  * interlude; and widgets that answer a tap (touch T2): views by colour, a
- * half that passes, one that acts, one that fetches again, one slow, one
- * that throws, one that changes by itself all the time; and two that show
- * whether a tap would reach them (`ctx.touch`).
+ * half that passes, one that acts (ticking or not), one that acts on data
+ * that changes by itself all the time, one that fetches again, one slow,
+ * one that throws; and two that show whether a tap would reach them
+ * (`ctx.touch`).
  */
-import { definePlugin, defineWidget, t } from '@kiosko/sdk';
+import { definePlugin, defineSource, defineWidget, t } from '@kiosko/sdk';
 
 const fill = (g: { fillStyle: unknown; fillRect(x: number, y: number, w: number, h: number): void }, box: { x: number; y: number; w: number; h: number }, color: string) => {
   g.fillStyle = color;
@@ -53,10 +54,20 @@ export default definePlugin({
       chrome: 'bare',
       tapActs: true,
       options: t.object({ blink: t.boolean({ default: false }) }),
-      // With `blink`, it repaints itself every 250 ms: what it shows has always just changed.
+      // With `blink`, it is painted again every 250 ms (a running stopwatch): a new picture, the same thing to tap on.
       redraw: ({ options }) => (options.blink ? { everyMs: 250 } : 'never'),
       tap: () => ({ view: 'done' }),
       render: (g, ctx) => fill(g, ctx.box, ctx.view === 'done' ? '#00ffff' : ctx.options.blink && Math.floor(ctx.now / 250) % 2 ? '#101010' : '#303030'),
+    }),
+    // Acts, on data that changes by itself every 150 ms (`ticker`): what it shows has always just changed.
+    defineWidget({
+      id: 'restless',
+      name: 'Restless',
+      chrome: 'bare',
+      tapActs: true,
+      sources: ['tp/ticker'],
+      tap: () => ({ view: 'done' }),
+      render: (g, ctx) => fill(g, ctx.box, ctx.view === 'done' ? '#00ffff' : ((ctx.sources['tp/ticker'] as { n?: number } | undefined)?.n ?? 0) % 2 ? '#101010' : '#303030'),
     }),
     // White where a tap would reach it (`ctx.touch`), black elsewhere: one that acts, and one that only shows.
     defineWidget({
@@ -109,6 +120,18 @@ export default definePlugin({
       chrome: 'bare',
       idle: () => true,
       render: (g, ctx) => fill(g, ctx.box, '#808080'),
+    }),
+  ],
+  sources: [
+    defineSource({
+      id: 'ticker',
+      name: 'Ticker',
+      watch: (_ctx, emit) => {
+        let n = 0;
+        emit({ n });
+        const timer = setInterval(() => emit({ n: ++n }), 150);
+        return () => clearInterval(timer);
+      },
     }),
   ],
   interludes: [

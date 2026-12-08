@@ -4,7 +4,7 @@ import { TOUCH_DEFAULTS, screenTouch } from './config/model.ts';
 import { normalize } from './config/store.ts';
 import { normalizeTouch } from './config/normalize.ts';
 import { FrameSeqs, readTap } from './remote/screen-input.ts';
-import { CONFIRM_MS, GlassRing, TAP_GAP_MS, TapGate, decideTap, describeTap, tileAt, toPage, widgetPoint, type FrameLook, type GlassRecord, type TapScene } from './touch.ts';
+import { CONFIRM_MS, GlassRing, TAP_ECHO_MS, TAP_GAP_MS, TapGate, decideTap, describeTap, sameWidget, tileAt, toPage, widgetPoint, type FrameLook, type GlassRecord, type TapScene } from './touch.ts';
 import type { ShownWidget } from './compositor.ts';
 
 // ---------- coordinates ----------
@@ -274,7 +274,6 @@ const widget = (o: Partial<ShownWidget> = {}): ShownWidget => ({
   data: undefined,
   sources: {},
   view: undefined,
-  paint: 1,
   ...o,
 });
 const card = (w: Partial<ShownWidget> = {}, more: object = {}) => [{ id: 'card', rect: { x: 0, y: 0, w: 100, h: 50 }, shown: 'w1', widget: widget(w), ...more }];
@@ -302,38 +301,95 @@ test('decideTap T2: on the widget, its tap is asked with where and how long it h
   assert.equal(decideTap(tapAt(50, 30), scene([rec(1, 98_000, { tiles: card({ tap: false }) })])).do, 'page');
 });
 
-test('decideTap T2: changedMs counts from the first frame painted the same (painting and view), not the last frame', () => {
-  // Frames 1-2: painting 1; 3-4: painting 2 (its data changed at 99 500), then other tiles changed: same painting.
-  const records = [rec(1, 90_000, { tiles: card({ paint: 1 }) }), rec(2, 95_000, { tiles: card({ paint: 1 }) }), rec(3, 99_500, { tiles: card({ paint: 2 }) }), rec(4, 99_900, { tiles: card({ paint: 2 }) })];
+/** Data and sources as a widget's frames get them: one object per value, replaced (never mutated) when it changes. */
+const DATA = [{ n: 1 }, { n: 2 }, { n: 3 }] as const;
+const SRC = [{ t: 'a' }, { t: 'b' }] as const;
+
+test('sameWidget: a tap means the same on the same widget, placed and painted with the same options, view, data and sources; not on another picture of it', () => {
+  const a = widget({ data: DATA[0], sources: { 'x/s': SRC[0] }, options: { name: 'tea' } });
+  // Painted again (a clock ticked): new objects for its options and its sources, the same values.
+  assert.deepEqual(sameWidget(a, widget({ data: DATA[0], sources: { 'x/s': SRC[0] }, options: { name: 'tea' } })), { place: true, data: true });
+  assert.deepEqual(sameWidget(a, widget({ data: DATA[1], sources: { 'x/s': SRC[0] }, options: { name: 'tea' } })), { place: true, data: false }, 'new data');
+  assert.deepEqual(sameWidget(a, widget({ data: DATA[0], sources: { 'x/s': SRC[1] }, options: { name: 'tea' } })), { place: true, data: false }, 'a source changed');
+  assert.deepEqual(sameWidget(a, widget({ data: DATA[0], sources: {}, options: { name: 'tea' } })), { place: true, data: false }, 'a source less');
+  for (const other of [{ instance: 'w2' }, { view: 'week' }, { options: { name: 'eggs' } }, { box: { x: 10, y: 20, w: 40, h: 12 } }, { outer: { x: 12, y: 20, w: 80, h: 20 } }, { zoom: 1 }]) {
+    assert.deepEqual(sameWidget(a, widget({ data: DATA[0], sources: { 'x/s': SRC[0] }, options: { name: 'tea' }, ...other })), { place: false, data: false }, JSON.stringify(other));
+  }
+});
+
+test('decideTap T2: changedMs counts from the first frame with the same data and view, not from its last picture', () => {
+  // Frames 1-2: data 0; 3-4: data 1 (it changed at 99 500); 4 is another picture of it (a clock ticked).
+  const records = [rec(1, 90_000, { tiles: card({ data: DATA[0] }) }), rec(2, 95_000, { tiles: card({ data: DATA[0] }) }), rec(3, 99_500, { tiles: card({ data: DATA[1] }) }), rec(4, 99_900, { tiles: card({ data: DATA[1] }) })];
   const d = decideTap(tapAt(50, 30), scene(records));
   assert.equal(d.do === 'widget' && d.event.changedMs, 500);
   // A new view is a change too.
-  const viewed = [rec(1, 90_000, { tiles: card({ paint: 1 }) }), rec(2, 99_800, { tiles: card({ paint: 1, view: 'week' }) })];
+  const viewed = [rec(1, 90_000, { tiles: card() }), rec(2, 99_800, { tiles: card({ view: 'week' }) })];
   const v = decideTap(tapAt(50, 30), scene(viewed));
   assert.equal(v.do === 'widget' && v.event.changedMs, 200);
+  // Painted every second, nothing else: as long as it has been there.
+  const ticking = [rec(1, 90_000, { tiles: card({ data: DATA[0] }) }), ...[97_000, 98_000, 99_000].map((at, i) => rec(i + 2, at, { tiles: card({ data: DATA[0], options: {} }) }))];
+  const t = decideTap(tapAt(50, 30), scene(ticking));
+  assert.equal(t.do === 'widget' && t.event.changedMs, 10_000);
 });
 
 test('decideTap T2: one that acts is asked only with touch.mode all, never about what changed by itself within settleMs; a change a tap made does not count', () => {
   const acts = (records: GlassRecord[], mode: 'navigate' | 'all' = 'all') => decideTap(tapAt(50, 30), scene(records, { touch: { ...TOUCH_DEFAULTS, mode } }));
-  const settled = [rec(1, 90_000, { tiles: card({ acts: true, paint: 1 }) })];
+  const settled = [rec(1, 90_000, { tiles: card({ acts: true, data: DATA[0] }) })];
   assert.equal(acts(settled).do, 'widget');
   assert.equal(acts(settled, 'navigate').do, 'page', '`navigate`: the tile\'s, as if it had no tap');
-  // Its picture changed by itself 300 ms before the finger went down: not asked.
-  const fresh = [rec(1, 90_000, { tiles: card({ acts: true, paint: 1 }) }), rec(2, 99_700, { tiles: card({ acts: true, paint: 2 }) })];
+  // Its data changed by itself 300 ms before the finger went down: not asked.
+  const fresh = [rec(1, 90_000, { tiles: card({ acts: true, data: DATA[0] }) }), rec(2, 99_700, { tiles: card({ acts: true, data: DATA[1] }) })];
   assert.deepEqual(acts(fresh), { do: 'ignore', why: 'settle', x: 50, y: 30 });
   // Changed by a tap (the count of taps attended went up between the two frames): asked.
-  const byTap = [rec(1, 90_000, { tiles: card({ acts: true, paint: 1 }) }), rec(2, 99_700, { tiles: card({ acts: true, paint: 2 }), taps: 1 })];
+  const byTap = [rec(1, 90_000, { tiles: card({ acts: true, data: DATA[0] }) }), rec(2, 99_700, { tiles: card({ acts: true, data: DATA[1] }), taps: 1 })];
   assert.equal(acts(byTap).do, 'widget');
   // `settleMs: 0`: the window is off.
   assert.equal(decideTap(tapAt(50, 30), scene(fresh, { touch: { ...TOUCH_DEFAULTS, mode: 'all', settleMs: 0 } })).do, 'widget');
   // One that only shows (a view) is asked anyway: what to do with a fresh change is its own call (`changedMs`).
-  assert.equal(decideTap(tapAt(50, 30), scene([rec(1, 90_000, { tiles: card({ paint: 1 }) }), rec(2, 99_700, { tiles: card({ paint: 2 }) })])).do, 'widget');
+  assert.equal(decideTap(tapAt(50, 30), scene([rec(1, 90_000, { tiles: card({ data: DATA[0] }) }), rec(2, 99_700, { tiles: card({ data: DATA[1] }) })])).do, 'widget');
+});
+
+test('decideTap T2: a running stopwatch (painted again every second, the same data) takes every tap; one whose data or view changed by itself does not', () => {
+  const all = { touch: { ...TOUCH_DEFAULTS, mode: 'all' as const } };
+  // Started at 50 000; a picture a second since, each with its sources object made anew, the same timer in it.
+  const frames = (until: number, more: Partial<ShownWidget> = {}) => Array.from({ length: 11 }, (_, i) => rec(i + 1, until - (10 - i) * 1000, { tiles: card({ acts: true, sources: { 'timer/state': SRC[0] }, ...more }) }));
+  // Taps 0 to 900 ms after a second's picture: every one asked (it was 14 of 20 lost when each picture counted).
+  for (let ms = 0; ms < 1000; ms += 50) {
+    const d = decideTap(tapAt(50, 30, 100_000 + ms), scene(frames(100_000), all));
+    assert.equal(d.do, 'widget', `${ms} ms after a picture`);
+  }
+  // Another screen paused it 300 ms before (its state in the sources changed, no tap here): not asked.
+  const paused = [...frames(99_000), rec(12, 99_700, { tiles: card({ acts: true, sources: { 'timer/state': SRC[1] } }) })];
+  assert.equal((decideTap(tapAt(50, 30), scene(paused, all)) as { why?: string }).why, 'settle');
+  // Its view went back to the normal one by itself (`viewMs` over) 300 ms before: not asked.
+  const viewOver = [...frames(99_000, { view: 'confirm' }), rec(12, 99_700, { tiles: card({ acts: true, sources: { 'timer/state': SRC[0] } }) })];
+  assert.equal((decideTap(tapAt(50, 30), scene(viewOver, all)) as { why?: string }).why, 'settle');
+});
+
+test('decideTap T2: what a tap just did comes back as data a moment later (a file, a light): the next tap is asked', () => {
+  const all = { touch: { ...TOUCH_DEFAULTS, mode: 'all' as const } };
+  const w = (data: object) => card({ acts: true, data });
+  // A tap on the scoreboard at 99 400 (attended: taps 1); its point came back as data at 99 450.
+  const point = [rec(1, 90_000, { tiles: w(DATA[0]) }), rec(2, 99_410, { tiles: w(DATA[0]), taps: 1, tappedAt: 99_400 }), rec(3, 99_450, { tiles: w(DATA[1]), taps: 1, tappedAt: 99_400 })];
+  assert.equal(decideTap(tapAt(50, 30), scene(point, all)).do, 'widget', 'the second point, 550 ms after the first');
+  // A slow answer (a light switched through Home Assistant): its data came while the tap was still being answered (taken up at 99 300, not yet attended).
+  const slow = [rec(1, 90_000, { tiles: w(DATA[0]) }), rec(2, 99_500, { tiles: w(DATA[1]), tappedAt: 99_300 }), rec(3, 99_600, { tiles: w(DATA[1]), taps: 1, tappedAt: 99_600 })];
+  assert.equal(decideTap(tapAt(50, 30), scene(slow, all)).do, 'widget');
+  // Data that changed long after the last tap: by itself.
+  const late = [rec(1, 90_000, { tiles: w(DATA[0]), taps: 1, tappedAt: 99_700 - TAP_ECHO_MS - 1 }), rec(2, 99_700, { tiles: w(DATA[1]), taps: 1, tappedAt: 99_700 - TAP_ECHO_MS - 1 })];
+  assert.equal((decideTap(tapAt(50, 30), scene(late, all)) as { why?: string }).why, 'settle');
+  // Soon after a tap, but another widget came to the tile (its stack turned by itself): not the tap's doing.
+  const turned = [rec(1, 90_000, { tiles: card({ acts: true, instance: 'w0' }, { shown: 'w0', pool: ['w0', 'w1'] }), taps: 1, tappedAt: 99_600 }), rec(2, 99_700, { tiles: card({ acts: true }, { shown: 'w1', pool: ['w0', 'w1'] }), taps: 1, tappedAt: 99_600 })];
+  assert.deepEqual(decideTap(tapAt(50, 30), scene(turned, all)), { do: 'stack', tile: 'card', from: 'w1', to: 'w0', back: true, x: 50, y: 30 });
 });
 
 test('decideTap T2: a stack that turned by itself just before comes back first; its widget is not asked', () => {
-  const two = (shown: string, paint: number) => card({ instance: shown, paint }, { shown, pool: ['w1', 'w2'] });
-  const records = [rec(1, 90_000, { tiles: two('w1', 1) }), rec(2, 99_800, { tiles: two('w2', 2) })];
+  const two = (shown: string) => card({ instance: shown }, { shown, pool: ['w1', 'w2'] });
+  const records = [rec(1, 90_000, { tiles: two('w1') }), rec(2, 99_800, { tiles: two('w2') })];
   assert.deepEqual(decideTap(tapAt(50, 30), scene(records)), { do: 'stack', tile: 'card', from: 'w2', to: 'w1', back: true, x: 50, y: 30 });
+  // The page changed by itself just before, onto one whose widget acts: the page before comes back, the widget is not asked.
+  const page = [rec(1, 90_000, { page: 'p2', tiles: card() }), rec(2, 99_800, { page: 'p1', tiles: card({ acts: true }) })];
+  assert.deepEqual(decideTap(tapAt(50, 30), scene(page, { touch: { ...TOUCH_DEFAULTS, mode: 'all' } })), { do: 'page', from: 'p1', to: 'p2', back: true, x: 50, y: 30 });
 });
 
 test('describeTap T2: what a widget\'s answer did, in a line', () => {

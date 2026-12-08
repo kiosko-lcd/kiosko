@@ -173,12 +173,6 @@ export interface ShownWidget {
   data: unknown;
   sources: Record<string, unknown>;
   view: unknown;
-  /**
-   * The painting it was (the tile's `gen` in the cache, or its kind when
-   * empty): a frame with the same painting showed the same thing. Null:
-   * painted outside the cache, so each frame counts as new.
-   */
-  paint: number | string | null;
 }
 
 const images = new Map<string, Image | null>();
@@ -399,10 +393,9 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   // The tile whose animation is being painted: this frame, never from or into the cache.
   const frame = input.animate?.find((a) => a.tileId === tile.id && a.instanceId === r.inst.id)?.frame;
   const draw = (tg: SKRSContext2D) => drawTileContent(tg, input, r, rect, chrome, out, frame);
-  // What a tap on it finds (touch.ts): where it painted and with what; `paint` is filled in below.
+  // What a tap on it finds (touch.ts): where it painted and with what.
   const boxes = tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale);
-  const hit: ShownWidget = { instance: r.inst.id, type: r.inst.type, box: boxes.box, outer: boxes.outer, zoom: boxes.zoom, tap: typeof r.def.tap === 'function', acts: !!r.def.tapActs, options: r.options, data: r.data, sources: r.sources, view: r.view, paint: null };
-  shown[tile.id] = hit;
+  shown[tile.id] = { instance: r.inst.id, type: r.inst.type, box: boxes.box, outer: boxes.outer, zoom: boxes.zoom, tap: typeof r.def.tap === 'function', acts: !!r.def.tapActs, options: r.options, data: r.data, sources: r.sources, view: r.view };
   if (frame || !input.cache) {
     draw(g);
     return null;
@@ -417,7 +410,6 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   if (cached && cached.key === key && cached.refs.length === refs.length && cached.refs.every((x, i) => x === refs[i])) {
     g.drawImage(cached.canvas, rect.x, rect.y);
     if (cached.error) out.error = cached.error;
-    hit.paint = cached.gen ?? null;
     return cached.gen ?? null;
   }
   // The tile's old picture is replaced: its canvas is painted again (drawImage
@@ -430,7 +422,6 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   g.drawImage(canvas, rect.x, rect.y);
   const gen = ++tileGen;
   input.cache.set(tile.id, { key, refs, canvas, gen, ...(out.error ? { error: out.error } : {}) });
-  hit.paint = gen;
   return gen;
 }
 

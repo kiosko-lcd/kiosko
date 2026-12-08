@@ -23,6 +23,11 @@
  * went, an interlude ended or the screen woke, is left alone. A change that
  * a tap made does not count: whoever tapped saw it coming.
  *
+ * For the widget under the finger, a change is one in what a tap on it
+ * means: the widget, where and with which options it was painted, its data,
+ * its sources and its view. Not its picture: a stopwatch painted again every
+ * second shows the same thing to tap on (`sameWidget`).
+ *
  * Pure.
  */
 import type { Box, TapEvent } from '@kiosko/sdk';
@@ -135,6 +140,13 @@ export interface FrameLook {
   turn: number;
   /** Taps attended on the screen so far: a change between two frames with the same count came by itself. */
   taps: number;
+  /**
+   * When the last tap on the screen was taken up (handed to a widget, or
+   * attended), on Kiosko's clock; 0: none yet. A widget's data that changed
+   * within `TAP_ECHO_MS` after it is that tap's answer, not a change by
+   * itself. Missing: 0.
+   */
+  tappedAt?: number;
 }
 
 /** A frame handed to the device. */
@@ -160,6 +172,13 @@ export const VIEW_MS = 60_000;
 export const MAX_VIEW_MS = 3_600_000;
 /** A view is small plain data: its JSON, at most this many bytes. */
 export const MAX_VIEW_BYTES = 4096;
+/**
+ * A widget's data or sources that change this soon after a tap on its
+ * screen was taken up came from that tap (a timer started, a point scored,
+ * a light that now says it is on), however they came back (a file watched,
+ * a fetch, Home Assistant's events): the next tap acts on them.
+ */
+export const TAP_ECHO_MS = 2_000;
 /** Taps closer than this on a screen are one; and no more than this many a second. */
 export const TAP_GAP_MS = 150;
 export const TAPS_PER_SECOND = 4;
@@ -289,6 +308,32 @@ export function widgetPoint(w: Pick<ShownWidget, 'box' | 'outer' | 'zoom'>, p: {
   return { x, y, fx: clamp01((x - w.box.x) / w.box.w), fy: clamp01((y - w.box.y) / w.box.h) };
 }
 
+const sameBox = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether a tap on `a` and on `b` mean the same, as far as Kiosko can tell
+ * (§3.5): `place`, the same widget where it was, with the same options and
+ * view (what is drawn where); `data`, the same data and sources too (by
+ * reference: they are replaced, never mutated, when they change). Its
+ * picture is not compared: one painted again only because time passed (a
+ * stopwatch, a clock) shows the same things to tap on.
+ */
+export function sameWidget(a: ShownWidget, b: ShownWidget): { place: boolean; data: boolean } {
+  const place = a.instance === b.instance && a.type === b.type && a.zoom === b.zoom && sameBox(a.box, b.box) && sameBox(a.outer, b.outer) && sameJson(a.view, b.view) && sameJson(a.options, b.options);
+  if (!place) return { place, data: false };
+  const ka = Object.keys(a.sources);
+  const data = a.data === b.data && ka.length === Object.keys(b.sources).length && ka.every((k) => a.sources[k] === b.sources[k]);
+  return { place, data };
+}
+
 /**
  * What a tap does (§3.1), by what was on the glass when the finger went down
  * (`scene.records[scene.index]`) and what the screen has now. `passed`: the
@@ -365,19 +410,25 @@ export function decideTap(input: Pick<TapInput, 'x' | 'y' | 'space' | 'downAt' |
     const w = tile.widget;
     const wp = w && w.instance === shown && w.tap && !o.passed && (!w.acts || s.touch.mode === 'all') ? widgetPoint(w, p) : null;
     if (w && wp) {
-      // How long what it showed (the same painting, the same view) had been on the glass; whether a tap changed it.
+      // How long what it showed (what a tap on it means, see `sameWidget`) had been on the glass; whether a tap changed it.
+      const shownIn = (r: GlassRecord) => (r.look.kind === 'page' && r.look.page === page ? (r.look.tiles.find((t) => t.id === tile.id)?.widget ?? null) : null);
       const same = (r: GlassRecord) => {
-        const x = r.look.tiles.find((t) => t.id === tile.id)?.widget;
-        return r.look.kind === 'page' && r.look.page === page && !!x && x.instance === w.instance && w.paint !== null && x.paint === w.paint && x.view === w.view;
+        const x = shownIn(r);
+        return !!x && (x === w || sameWidget(x, w).data);
       };
       let j = s.index;
       while (j > 0 && same(s.records[j - 1]!)) j--;
       const first = s.records[j]!;
       const before = j > 0 ? s.records[j - 1]! : null;
       const changedMs = Math.max(0, Math.round(input.downAt - s.glassAt(first)));
-      const byTap = !!before && before.look.taps !== first.look.taps;
       // One that acts is not asked about what changed by itself just now (§3.5): the next tap is.
-      if (w.acts && !byTap && before && changedMs < s.touch.settleMs) return ignore('settle', at);
+      if (w.acts && before && changedMs < s.touch.settleMs) {
+        const was = shownIn(before);
+        // A tap attended between the two frames; or only its data changed, soon after a tap was taken up: that tap's answer.
+        const tappedAt = first.look.tappedAt ?? 0;
+        const echo = !!was && sameWidget(was, w).place && tappedAt > 0 && first.handedAt - tappedAt < TAP_ECHO_MS;
+        if (before.look.taps === first.look.taps && !echo) return ignore('settle', at);
+      }
       return { do: 'widget', tile: tile.id, widget: w, box: w.box, event: { kind: 'tap', x: wp.x, y: wp.y, fx: wp.fx, fy: wp.fy, at: input.downAt, changedMs }, ...at };
     }
     const pool = tile.pool ?? [];

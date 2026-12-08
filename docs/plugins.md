@@ -1405,10 +1405,17 @@ defineWidget({
   and the tap counts as failed. Taps on the same tile meanwhile are
   dropped.
 - **A tap that acts outside the panel** (turns a light on, retries a
-  pipeline) declares `tapActs: true`. A screen asks it only when its owner
-  allows it (`touch.mode: "all"`; the default `navigate` only changes what
-  is seen), and never when what it shows changed by itself less than
-  `touch.settleMs` (0.7 s) before the finger went down: the next tap does.
+  pipeline) or on what every screen shares (starts a timer kept in
+  `ctx.dataDir`) declares `tapActs: true`. A screen asks it only when its
+  owner allows it (`touch.mode: "all"`, in Screens → Touch; the default
+  `navigate` only changes what is seen), and never when what it shows
+  changed by itself less than `touch.settleMs` (0.7 s) before the finger
+  went down: the next tap does. What it shows is its data, sources,
+  options and view, and the widget and page there; being painted again as
+  time passes (a running stopwatch, a clock) is no change (Kiosko 0.2.30;
+  before, each new picture counted, and most taps on a stopwatch were
+  lost), and data that comes back within 2 s of a tap on the screen (the
+  timer it started, the light that now says it is on) is that tap's doing.
   Send what was seen (`ctx.data` is the touched frame's: "turn off" if it
   showed on), never a toggle.
 - **Hints** (`ctx.touch`) only where they mean something: it is set where
