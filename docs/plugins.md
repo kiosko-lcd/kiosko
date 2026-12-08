@@ -225,7 +225,7 @@ export default definePlugin({ id: 'crypto', name: 'Crypto', version: '1.0.0', wi
 `ctx.theme.colors` (`bg surface surfaceEdge ink inkDim inkFaint accent alert
 warn info ok up down`) · `ctx.theme.fonts` (`sans sansBold mono monoBold`) ·
 `ctx.kit` (text with tracking and small caps, `truncate`, `fitSize`,
-`wrapLines`, `sparkBars`, weather and moon icons…) · `ctx.canvas`
+`wrapLines`, `measureInk`, `sparkBars`, weather and moon icons…) · `ctx.canvas`
 (`createCanvas`, `loadImage`) · `ctx.locale` and `ctx.t({ en, es })` ·
 `ctx.fmt` (times and ages, below) · `ctx.location` (the user's place, if
 set) · `ctx.workday` (the user's working week) · `ctx.preview` (true in the
@@ -282,6 +282,20 @@ Rules of thumb that come from running these panels 24/7:
   in `render`. Use `ctx.canvas.loadImage`, never your own `@napi-rs/canvas`.
 - **Fit text, don't overflow it**: `kit.fitSize`, `kit.truncate`,
   `kit.wrapLines`. Test the smallest size you declare.
+- **Fit it by its ink on a tile's edge.** The kit measures a text by its
+  advance, but some letters paint past it: a "T", "J" or "j" before its
+  start, a bold "t" or "r" after its end, a pixel or more that the panel
+  cuts off. Pass `ink: true` in the text options and `drawTracked`,
+  `measureTracked`, `truncate`, `fitSize`, `drawClipped` and `wrapLines`
+  place and fit the text by what it paints (`x` is where its ink starts;
+  aligned right, where it ends); `kit.measureInk` gives the numbers,
+  above and below the baseline too, for text painted another way. Kiosko
+  0.2.30; older ones ignore `ink` and fit by the advance, as before:
+
+  ```js
+  const f = { size: 18, family: theme.fonts.sans, color: theme.colors.ink, ink: true };
+  kit.drawTracked(g, kit.truncate(g, title, box.w, f), box.x, box.y + 18, f);
+  ```
 - **Fonts have no emoji.** Draw icons with `kit` or canvas paths.
 - **Chinese, Japanese and Korean just work.** Kiosko puts a CJK font behind
   every font you set (`ctx.font`, `kit`, any canvas), picked for the user's
@@ -1220,8 +1234,8 @@ The audit (below) says before installing what isolation would refuse.
 
 ## Testing your plugin
 
-`@kiosko/sdk/testing` paints widgets the way Kiosko does, with their demo data
-unless you give other:
+`@kiosko/sdk/testing` paints widgets the way Kiosko does, with the panel's
+own fonts and their demo data unless you give other:
 
 ```js
 import { checkPlugin, renderWidget, widgetState } from '@kiosko/sdk/testing';
@@ -1232,6 +1246,19 @@ assert.equal(r.outside, 0);                                    // pixels painted
 assert.equal(widgetState(price, 'urgent', { data: { change: 12 } }), true);
 assert.deepEqual(checkPlugin(plugin), []);                     // every widget, several sizes, themes, languages
 ```
+
+**The panel's fonts.** Kiosko paints `theme.fonts` with DejaVu Sans
+Condensed and DejaVu Sans Mono, which come with it (`dejavu-fonts-ttf`) so
+a frame is the same on Linux, macOS and Windows. The tests use them too
+(SDK 0.2.30): what fits, what is cut and `outside` come out as on the panel,
+and the same on every system. Add the fonts to the plugin's dev
+dependencies (`npm install -D dejavu-fonts-ttf`); a plugin tested against a
+Kiosko checkout (its CI) already has them. Without them the tests paint
+with the system's DejaVu, if any, or with its default font (Arial on macOS
+and Windows), and say so once. `registerPanelFonts()` from the same module
+registers them for a test that paints on a canvas of its own. Chinese,
+Japanese and Korean are not in DejaVu: the tests draw them as empty boxes,
+so look at those languages in the gallery too.
 
 `kiosko plugins check [folder]` runs the same painting check plus the
 conventions of this guide (option names and units, threshold pairs, risks,
