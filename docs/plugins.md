@@ -1431,9 +1431,14 @@ defineWidget({
 
 In tests, `tapWidget(widget, { fx, fy } | { x, y }, { options, data, view,
 size })` from `@kiosko/sdk/testing` asks `tap` the way Kiosko does and
-returns its answer; `renderWidget(widget, { view, touch })` paints a view;
-`checkTaps(plugin)` taps each widget in the middle and the corners at its
-sizes and checks the views (`kiosko plugins check` runs it). Two of
+returns its answer (give it `dataDir` for a tap that keeps something);
+`renderWidget(widget, { view, touch })` paints a view; `checkTaps(plugin)`
+taps each widget in the middle and the corners at its sizes, and in the
+middle with no data yet, each in a data folder of its own, taps again
+with the view a tap chose, and checks the views (`kiosko plugins check`
+runs it). It warns about a `tapActs` that acts on nothing it can see: a
+plugin that declares no network, programs, files or devices, and whose
+taps wrote nothing in its data folder. Two of
 Kiosko's own widgets answer taps: **List** turns its page when the items
 don't fit (a view), and **Image** brings the next picture of its folder
 (`refresh`).
