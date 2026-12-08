@@ -314,7 +314,8 @@ export function newPluginFiles(id: string): Record<string, string> {
       prepublishOnly: 'npm run build && kiosko plugins manifest .',
     },
     peerDependencies: { '@kiosko/sdk': sdk },
-    devDependencies: { '@kiosko/sdk': sdk, '@loksly/lcd-canvas-kit': '^0.2.0', '@napi-rs/canvas': '^1.0.10', '@types/node': '^24.0.0', esbuild: '^0.25.0', typescript: '^5.9.3' },
+    // dejavu-fonts-ttf: the panel's own fonts, which the tests paint with (see @kiosko/sdk/testing).
+    devDependencies: { '@kiosko/sdk': sdk, '@loksly/lcd-canvas-kit': '^0.2.0', '@napi-rs/canvas': '^1.0.10', '@types/node': '^24.0.0', 'dejavu-fonts-ttf': '^2.37.3', esbuild: '^0.25.0', typescript: '^5.9.3' },
   };
   const index = `/**
  * ${name}: a widget fed by a shared source. Rename, then fill in \`read\` and \`render\`.

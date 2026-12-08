@@ -132,6 +132,7 @@ const VERSIONS: Record<string, string> = {
   '@loksly/lcd-canvas-kit': '^0.2.0',
   '@loksly/weather-astro': '^0.2.0',
   '@napi-rs/canvas': '^1.0.10',
+  'dejavu-fonts-ttf': '^2.37.3',
   'ical.js': '^2.2.1',
 };
 
@@ -266,6 +267,8 @@ for (const { dir, def } of loaded) {
   // Its tests paint (@kiosko/sdk/testing, the generated check): they need the canvas and the drawing kit.
   devDependencies['@napi-rs/canvas'] = VERSIONS['@napi-rs/canvas']!;
   devDependencies['@loksly/lcd-canvas-kit'] = VERSIONS['@loksly/lcd-canvas-kit']!;
+  // And the panel's own fonts, which they paint with.
+  devDependencies['dejavu-fonts-ttf'] = VERSIONS['dejavu-fonts-ttf']!;
   const old = existsSync(join(dir, 'package.json')) ? (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { description?: string }) : {};
   const pkg = {
     name: repo,

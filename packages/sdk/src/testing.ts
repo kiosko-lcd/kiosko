@@ -14,18 +14,76 @@
  *   renderWidget(forecast, { view: 'week' });                     // painted with that view
  *
  * A widget is painted the way Kiosko paints it (same context, same drawing
- * kit), with its `demo` data unless given other, and every text it draws
- * through the kit is collected in order. It is painted with a margin around
- * its box, so what it draws outside (which the panel would clip) is counted.
+ * kit, the panel's own fonts), with its `demo` data unless given other, and
+ * every text it draws through the kit is collected in order. It is painted
+ * with a margin around its box, so what it draws outside (which the panel
+ * would clip) is counted.
  */
-import { createCanvas, loadImage, type Canvas } from '@napi-rs/canvas';
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { createCanvas, GlobalFonts, loadImage, type Canvas } from '@napi-rs/canvas';
 import * as kit from '@loksly/lcd-canvas-kit';
 import { createBaseContext } from './context.ts';
 import type { TimeFormat } from './format.ts';
 import type { Alert, Box, PluginDefinition, RenderContext, SourceDefinition, StateContext, TapResult, WidgetDefinition } from './plugin.ts';
 import { validate } from './schema.ts';
-import { THEMES, themeById, type Theme } from './theme.ts';
+import { FONT_FAMILIES, THEMES, themeById, type Theme, type ThemeFonts } from './theme.ts';
 import { DEFAULT_WORKDAY } from './workday.ts';
+
+/** The files Kiosko paints the theme's families with (core's fonts.ts): DejaVu Sans Condensed and Sans Mono. */
+const PANEL_FONT_FILES: [family: keyof ThemeFonts, file: string][] = [
+  ['sans', 'DejaVuSansCondensed.ttf'],
+  ['sansBold', 'DejaVuSansCondensed-Bold.ttf'],
+  ['mono', 'DejaVuSansMono.ttf'],
+  ['monoBold', 'DejaVuSansMono-Bold.ttf'],
+];
+
+/** Where Linux systems keep DejaVu, for when `dejavu-fonts-ttf` is not installed. */
+const SYSTEM_DEJAVU = ['/usr/share/fonts/truetype/dejavu', '/usr/share/fonts/TTF', '/usr/share/fonts/dejavu', '/usr/share/fonts/dejavu-sans-fonts', '/usr/share/fonts/dejavu-sans-mono-fonts'];
+
+/** Folders that may hold the panel's fonts: `dejavu-fonts-ttf` next to this SDK or to the project being tested, then the system's. */
+function fontDirs(): string[] {
+  const dirs: string[] = [];
+  for (const from of [import.meta.url, join(process.cwd(), 'package.json')]) {
+    try {
+      dirs.push(join(dirname(createRequire(from).resolve('dejavu-fonts-ttf/package.json')), 'ttf'));
+    } catch {
+      /* not installed there */
+    }
+  }
+  return [...dirs, ...SYSTEM_DEJAVU];
+}
+
+let panelFonts: boolean | undefined;
+
+/**
+ * Registers the panel's own fonts under the theme's families (`KioskoSans`,
+ * `KioskoSansBold`, `KioskoMono`, `KioskoMonoBold`), as Kiosko does when it
+ * starts, so a test paints with the letters the panel shows, the same on
+ * Linux, macOS and Windows. They come from `dejavu-fonts-ttf` (Kiosko's own
+ * dependency: add it to a plugin's devDependencies), else from the system's
+ * DejaVu. `renderWidget`, `checkPlugin` and `checkTaps` call it; call it
+ * yourself before painting with `theme.fonts` on a canvas of your own.
+ * Families already registered (by Kiosko, in its own process) are left as
+ * they are. False when the fonts were not found: then each system paints
+ * with its default font (Arial on macOS and Windows), and a warning says so
+ * once.
+ */
+export function registerPanelFonts(): boolean {
+  if (panelFonts !== undefined) return panelFonts;
+  const dirs = fontDirs();
+  const files = PANEL_FONT_FILES.map(([key, file]) => [FONT_FAMILIES[key], dirs.map((d) => join(d, file)).find((p) => existsSync(p))] as const);
+  let added = 0;
+  for (const [family, path] of files) if (path && !GlobalFonts.has(family) && GlobalFonts.registerFromPath(path, family)) added++;
+  panelFonts = files.every(([family]) => GlobalFonts.has(family));
+  // What was measured before under these names, with another font, no longer holds.
+  if (added) kit.clearTextCache();
+  if (!panelFonts) {
+    process.emitWarning("the panel's fonts (DejaVu Sans Condensed and Mono) were not found, so widgets are painted with this system's default font and what fits differs from the panel and between systems: add dejavu-fonts-ttf to the devDependencies", 'KioskoTestingWarning');
+  }
+  return panelFonts;
+}
 
 export interface RenderOptions {
   /** The instance's options (validated against the widget's schema, defaults filled in). Default: the demo's, if any. */
@@ -84,6 +142,7 @@ function resolve(w: WidgetDefinition<any, any>, o: RenderOptions) {
 
 /** Paints a widget alone and says what it drew. Never throws: a failing `render` is reported in `error`. */
 export function renderWidget(w: WidgetDefinition<any, any>, o: RenderOptions = {}): RenderResult {
+  registerPanelFonts();
   const { now, locale, options, data, sources } = resolve(w, o);
   const size = o.size ?? w.size?.preferred ?? { w: 480, h: 300 };
   const theme = typeof o.theme === 'object' ? o.theme : themeById(o.theme);
