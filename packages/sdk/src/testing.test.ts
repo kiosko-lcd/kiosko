@@ -1,13 +1,11 @@
 import { test } from 'node:test';
 import { existsSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { definePlugin, defineSource, defineWidget } from './plugin.ts';
 import { t } from './schema.ts';
-import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { checkPlugin, checkTaps, registerPanelFonts, renderWidget, sourceAlerts, tapWidget, widgetAlerts, widgetState } from './testing.ts';
 import { FONT_FAMILIES } from './theme.ts';
