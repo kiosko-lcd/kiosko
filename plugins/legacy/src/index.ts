@@ -96,7 +96,11 @@ export const module = defineWidget({
   render(g, ctx) {
     const mod = ctx.data ? loaded.get(ctx.data.path) : undefined;
     if (!mod) {
-      ctx.kit.drawTracked(g, ctx.options.module ? '…' : ctx.t({ en: 'Pick a module in the options', es: 'Elige un módulo en las opciones', de: 'Wähle ein Modul in den Optionen', 'zh-Hant': '請在選項中選擇模組', 'zh-Hans': '请在选项中选择模块' }), ctx.box.x, ctx.box.y + 30, { size: 22, family: ctx.theme.fonts.sans, color: ctx.theme.colors.inkDim });
+      const hint = ctx.options.module ? '…' : ctx.t({ en: 'Pick a module in the options', es: 'Elige un módulo en las opciones', de: 'Wähle ein Modul in den Optionen', 'zh-Hant': '請在選項中選擇模組', 'zh-Hans': '请在选项中选择模块' });
+      // Smaller in a narrow tile, then cut: never past its edge.
+      const f = { size: 22, family: ctx.theme.fonts.sans, color: ctx.theme.colors.inkDim, ink: true };
+      f.size = ctx.kit.fitSize(g, hint, ctx.box.w, f, 12);
+      ctx.kit.drawTracked(g, ctx.kit.truncate(g, hint, ctx.box.w, f), ctx.box.x, ctx.box.y + 30, f);
       return;
     }
     const box: Box = ctx.box;

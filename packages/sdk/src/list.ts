@@ -200,7 +200,8 @@ export function drawMore(g: Graphics, ctx: DrawCtx, plan: Pick<ListPlan, 'hidden
   if (!m || plan.hidden <= 0) return;
   const size = Math.max(8, Math.round(m.h * 0.62));
   const indent = o.indent ?? 0;
-  const font = { size, family: ctx.theme.fonts.sans, color: ctx.theme.colors.inkDim };
+  // By its ink: on the tile's edge a letter that reaches past its advance would be cut off.
+  const font = { size, family: ctx.theme.fonts.sans, color: ctx.theme.colors.inkDim, ink: true };
   const text = ctx.kit.truncate(g, moreLabel(plan.hidden, ctx.t), Math.max(1, m.w - indent), font);
   const y = m.y + (m.h + size * 0.7) / 2;
   if (o.align === 'right') ctx.kit.drawTracked(g, text, m.x + m.w, y, { ...font, align: 'right' });
@@ -215,6 +216,6 @@ export function drawMore(g: Graphics, ctx: DrawCtx, plan: Pick<ListPlan, 'hidden
 export function drawEmpty(g: Graphics, ctx: DrawCtx & { box: Box }, message: string): void {
   const { box, kit, theme } = ctx;
   const size = Math.max(10, Math.round(Math.min(32, box.h * 0.3)));
-  const font = { size, family: theme.fonts.sans, color: theme.colors.inkDim };
+  const font = { size, family: theme.fonts.sans, color: theme.colors.inkDim, ink: true };
   kit.drawTracked(g, kit.truncate(g, message, box.w, font), box.x, box.y + size * 1.1, font);
 }
