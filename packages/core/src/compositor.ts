@@ -47,8 +47,10 @@ export interface ComposeInput {
    * handed to its hooks as `ctx.view`; undefined: its normal one.
    */
   viewOf?: (inst: WidgetInstance) => unknown;
-  /** The screen takes taps: `ctx.touch` in `render`, for hints of what can be tapped. */
+  /** The screen takes taps: `ctx.touch` in `render`, for hints of what can be tapped (see `widgetTouch`). */
   touch?: boolean;
+  /** Its taps reach widgets whose tap acts, too (`touch.mode: all`). */
+  touchAll?: boolean;
   log?: LogFn;
   /** Disable pixel shift (editor, gallery). */
   noShift?: boolean;
@@ -409,7 +411,7 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   // replaced, never mutated, when they change) and same redraw slot: reuse.
   const cfg = input.cfg;
   // The view a tap chose and whether the screen takes taps are painted too.
-  const key = JSON.stringify([r.inst.id, r.inst.type, r.inst.options, r.inst.title ?? '', zoomOf(r.inst), input.screen.textScale ?? 1, legibleCjkPx(input.screen), chrome, rect, theme.id, theme.colors.up, step ? Math.floor(now / step) : 0, cfg.locale, cfg.timeFormat, cfg.workday, cfg.location ?? null, working, r.view ?? null, !!input.touch]);
+  const key = JSON.stringify([r.inst.id, r.inst.type, r.inst.options, r.inst.title ?? '', zoomOf(r.inst), input.screen.textScale ?? 1, legibleCjkPx(input.screen), chrome, rect, theme.id, theme.colors.up, step ? Math.floor(now / step) : 0, cfg.locale, cfg.timeFormat, cfg.workday, cfg.location ?? null, working, r.view ?? null, widgetTouch(input, r.def)]);
   const refs = [r.data, ...(r.def.sources ?? []).map((s) => r.sources[s])];
   const cached = input.cache.get(tile.id);
   if (cached && cached.key === key && cached.refs.length === refs.length && cached.refs.every((x, i) => x === refs[i])) {
@@ -430,6 +432,17 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   input.cache.set(tile.id, { key, refs, canvas, gen, ...(out.error ? { error: out.error } : {}) });
   hit.paint = gen;
   return gen;
+}
+
+/**
+ * `ctx.touch` for a widget: the screen takes taps and a tap on the widget
+ * does what a hint on it would say. A widget whose tap acts (`tapActs`) gets
+ * its taps only where the screen's owner allows it (`touch.mode: all`);
+ * elsewhere a tap on it is the tile's (the next widget, the next page), so
+ * it is told no, and draws no "Tap to start" that would do nothing.
+ */
+export function widgetTouch(input: Pick<ComposeInput, 'touch' | 'touchAll'>, def: Pick<WidgetDefinition<any, any>, 'tap' | 'tapActs'>): boolean {
+  return !!input.touch && (!def.tapActs || typeof def.tap !== 'function' || !!input.touchAll);
 }
 
 /**
@@ -487,7 +500,7 @@ function drawTileContent(g: SKRSContext2D, input: ComposeInput, r: Resolved, rec
     canvas: CANVAS,
     preview: !!input.preview,
     ...(anim ? { anim, frame: anim.i } : {}),
-    ...(input.touch ? { touch: true } : {}),
+    ...(widgetTouch(input, r.def) ? { touch: true } : {}),
     // For an isolated plugin's stand-in: which profile's data this is (see SOURCE_PROFILE).
     ...(r.inst.profile ? { [SOURCE_PROFILE]: r.inst.profile } : {}),
   };

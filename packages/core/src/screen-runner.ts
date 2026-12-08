@@ -810,7 +810,7 @@ export class ScreenRunner implements Runner {
         into,
         ...(forced ? { forceShown: forced } : {}),
         viewOf: (inst) => this.viewNow(inst.id, now),
-        ...(this.touchable() ? { touch: true } : {}),
+        ...this.touchInput(),
       });
       canvas = result.canvas;
       this.animatable = result.animatable;
@@ -1204,7 +1204,7 @@ export class ScreenRunner implements Runner {
         animate,
         rotate: turn,
         viewOf: (inst) => this.viewNow(inst.id, when),
-        ...(this.touchable() ? { touch: true } : {}),
+        ...this.touchInput(),
         // The two canvases take turns: the next frame is painted while this one is encoded.
         into: (into = this.animCanvases.take(swap ? screen.height : screen.width, swap ? screen.width : screen.height, into)),
       });
@@ -1555,6 +1555,12 @@ export class ScreenRunner implements Runner {
   /** The screen takes taps: its device sends them and its owner wants them (`ctx.touch`, for hints). */
   private touchable(): boolean {
     return screenTouch(this.screen).mode !== 'off' && !!this.device.input?.kinds.includes('tap');
+  }
+
+  /** What the compositor needs for each widget's `ctx.touch` (see `widgetTouch`). */
+  private touchInput(): { touch?: true; touchAll?: true } {
+    if (!this.touchable()) return {};
+    return screenTouch(this.screen).mode === 'all' ? { touch: true, touchAll: true } : { touch: true };
   }
 
   /** A tap did something: the pages stay where they are a while (someone is looking), and it shows at once. */

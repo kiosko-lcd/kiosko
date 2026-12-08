@@ -207,9 +207,14 @@ export interface RenderContext<O, D> extends BaseContext, StateContext<O, D> {
   /** Index of the frame being painted while an animation runs (`anim.i`). */
   frame?: number;
   /**
-   * The screen takes taps (a touch screen, Kiosko 0.2.24 and later): draw
-   * what can be tapped as such (a chevron, "Tap for the week"). Missing on
-   * panels without touch, where such hints mean nothing.
+   * A tap on this widget does something here (Kiosko 0.2.24 and later):
+   * the screen takes taps, and they reach it. Draw what can be tapped as
+   * such (a chevron, "Tap for the week"). Missing on panels without touch,
+   * where such hints mean nothing; and, from Kiosko 0.2.30, for a widget
+   * whose tap acts (`tapActs`) on a screen that doesn't let taps act
+   * (`touch.mode` other than `all`), where a tap on it is the tile's (its
+   * next widget, the next page): no "Tap to start" there. Kiosko 0.2.24 to
+   * 0.2.29 set it for every widget of a screen with touch.
    */
   touch?: boolean;
 }
@@ -490,7 +495,7 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
   /**
    * Its tap does something outside the panel (turns a light on, retries a
    * pipeline): a screen calls it only when its owner allows it
-   * (`touch.mode: "all"`), never when what the widget showed changed by
+   * (`touch.mode: "all"`; elsewhere `ctx.touch` is false for it), never when what the widget showed changed by
    * itself less than the screen's `settleMs` before the finger went down,
    * and the store says so. Send what was seen (`ctx.data` is the touched
    * frame's), never a toggle.

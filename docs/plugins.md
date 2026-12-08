@@ -230,7 +230,7 @@ warn info ok up down`) · `ctx.theme.fonts` (`sans sansBold mono monoBold`) ·
 `ctx.fmt` (times and ages, below) · `ctx.location` (the user's place, if
 set) · `ctx.workday` (the user's working week) · `ctx.preview` (true in the
 editor) · `ctx.working` (work hours) · `ctx.view` (the view a tap chose, see
-*Taps*) · `ctx.touch` (the screen takes taps). `visible`, `urgent`, `idle`,
+*Taps*) · `ctx.touch` (a tap on the widget reaches it here). `visible`, `urgent`, `idle`,
 `empty` and `redraw` get `options`, `data`, `sources`, `now`, `working`,
 `workday`, `location` and `view`.
 
@@ -1411,8 +1411,11 @@ defineWidget({
   `touch.settleMs` (0.7 s) before the finger went down: the next tap does.
   Send what was seen (`ctx.data` is the touched frame's: "turn off" if it
   showed on), never a toggle.
-- **Hints** (`ctx.touch`) only where they mean something: it is set on
-  screens that take taps.
+- **Hints** (`ctx.touch`) only where they mean something: it is set where
+  a tap on the widget reaches it, on screens that take taps; for a widget
+  with `tapActs`, only where `touch.mode` is `all` (Kiosko 0.2.30; 0.2.24
+  to 0.2.29 set it on every widget of a screen that takes taps, so a "Tap
+  to start" showed where a tap only turned the page).
 - **Isolated plugins** get `tap` in their process too, with the box at
   0,0 as their pictures are painted.
 - **Older Kiosko** ignores `tap`, `viewMs` and `tapActs`: the widget shows

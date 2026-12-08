@@ -1,8 +1,8 @@
 // Touch T2 (docs/es/estudio-tactil.md §3.4, §3.5, §4.2): a tap reaches the
 // widget under the finger. Its view, a pass to the tile, a widget that acts
 // (only with `touch.mode: all`, never about what just changed by itself),
-// fresh data, a slow one and one that throws; on the main thread and in a
-// screen's thread.
+// `ctx.touch` per widget, fresh data, a slow one and one that throws; on the
+// main thread and in a screen's thread.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
@@ -184,6 +184,24 @@ for (const threads of ['never', 'always'] as const) {
     await started(rt, t);
     o = await tapped(rt, () => rt.panel.touch(50, 50));
     assert.equal(o.result, 'widget');
+  });
+
+  test(`touch T2 (${threads}): ctx.touch says whether a tap would reach the widget: one that acts is told no where its taps don't act`, async (t) => {
+    const left = [{ id: 'a', type: 'tp/acthint' }];
+    const right = [{ id: 'v', type: 'tp/viewhint' }];
+    let rt = setup(threads, left, right);
+    await started(rt, t);
+    // `navigate`: the one that acts gets no taps (no hint); the one that only shows does.
+    assert.deepEqual([await colorAt(rt, 50, 50), await colorAt(rt, 150, 50)], ['#000000', '#ffffff']);
+    rt.stop();
+    rt = setup(threads, left, right, { mode: 'all' });
+    await started(rt, t);
+    assert.deepEqual([await colorAt(rt, 50, 50), await colorAt(rt, 150, 50)], ['#ffffff', '#ffffff']);
+    rt.stop();
+    // `off`: neither.
+    rt = setup(threads, left, right, { mode: 'off' });
+    await started(rt, t);
+    assert.deepEqual([await colorAt(rt, 50, 50), await colorAt(rt, 150, 50)], ['#000000', '#000000']);
   });
 
   test(`touch T2 (${threads}): refresh asks the main thread for fresh data; one that throws does nothing`, async (t) => {

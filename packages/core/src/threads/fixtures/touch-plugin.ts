@@ -4,7 +4,8 @@
  * something to show from the start, one that is always idle, and a long
  * interlude; and widgets that answer a tap (touch T2): views by colour, a
  * half that passes, one that acts, one that fetches again, one slow, one
- * that throws, one that changes by itself all the time.
+ * that throws, one that changes by itself all the time; and two that show
+ * whether a tap would reach them (`ctx.touch`).
  */
 import { definePlugin, defineWidget, t } from '@kiosko/sdk';
 
@@ -56,6 +57,22 @@ export default definePlugin({
       redraw: ({ options }) => (options.blink ? { everyMs: 250 } : 'never'),
       tap: () => ({ view: 'done' }),
       render: (g, ctx) => fill(g, ctx.box, ctx.view === 'done' ? '#00ffff' : ctx.options.blink && Math.floor(ctx.now / 250) % 2 ? '#101010' : '#303030'),
+    }),
+    // White where a tap would reach it (`ctx.touch`), black elsewhere: one that acts, and one that only shows.
+    defineWidget({
+      id: 'acthint',
+      name: 'Act hint',
+      chrome: 'bare',
+      tapActs: true,
+      tap: () => ({ view: 'done' }),
+      render: (g, ctx) => fill(g, ctx.box, ctx.touch ? '#ffffff' : '#000000'),
+    }),
+    defineWidget({
+      id: 'viewhint',
+      name: 'View hint',
+      chrome: 'bare',
+      tap: () => ({ view: 'done' }),
+      render: (g, ctx) => fill(g, ctx.box, ctx.touch ? '#ffffff' : '#000000'),
     }),
     // Fetches a counter; a tap asks for it again.
     defineWidget({
