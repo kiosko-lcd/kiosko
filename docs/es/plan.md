@@ -1728,6 +1728,95 @@ Lo que cambia en el camino:
     con aviso. Falta: el cliente del Kindle (con jailbreak) y probarlo en un
     Kindle 4 real; en el núcleo, `frame.changed` en las pantallas de tirar, la
     página de cada fotograma y que un dispositivo guarde su token.
+
+81. **Plugins que pide el mercado.** Estudio del 2026-12-07 en
+    [estudio-plugins-mercado.md](estudio-plugins-mercado.md): 50 candidatos
+    sacados de lo que ofrecen y usan las pantallas del PC, los paneles del
+    hogar, del homelab y de tinta (MagicMirror², TRMNL, Home Assistant,
+    Homepage), los relojes de píxeles (Tidbyt, LaMetric, AWTRIX), la
+    cartelería y los paneles de KPI, y de lo que pide la comunidad. Puntuados
+    por demanda (que cuenta doble), encaje, fuente de datos y esfuerzo. Entre
+    paréntesis va su puesto en el estudio. Todos serían opcionales y ninguno
+    pediría datos mientras nadie lo ve.
+    - *Oleada 1, victorias rápidas* (esfuerzo S, datos locales o sin clave):
+      `comics` (1; xkcd y tiras con licencia libre, nada de GoComics), `daily`
+      (4; frase, chiste, dato y palabra del día), F1 como primera fase de
+      `sports` (5, punto 17), sol y luna en `weather` (6), `timer` (7;
+      pomodoro, temporizadores y marcador, que arrancan con un toque),
+      cumpleaños y festivos en `calendar` (8), `sheet` (9; Google Sheets
+      publicado como CSV, Excel o CSV local), `ups` (10; el SAI por NUT, a
+      pantalla completa cuando se va la luz), el tiempo en contexto en
+      `weather` (15), el estado de los proveedores (Statuspage) en `uptime`
+      (27), METAR y TAF en `flights` (28) y «días desde» en `mirror` (29).
+    - *Oleada 2, esfuerzo M con mucha demanda*: la música en Windows y macOS
+      (2; hoy `mirror/nowplaying` solo funciona en Linux), tareas de la nube
+      (3; Todoist, Microsoft To Do, Google Tasks y CalDAV), `servers` (11;
+      Proxmox, TrueNAS, Unraid, Synology y Glances), `home-energy` (12;
+      inversores solares y contador sin Home Assistant), `docker` (13),
+      salvapantallas en `fractals` (14), `bins` (16; qué cubo sale hoy),
+      `space` (17, amplía el punto 63), `family` (18, punto 49), vistas de
+      mes y semana por persona en `calendar` (19), eventos de Frigate (20,
+      punto 23) y la luz europea con su CO₂ en `electricity` (21). Los de
+      homelab y energía, como familias con adaptadores, empezando por el
+      adaptador más usado.
+    - *Oleada 3, el resto por puesto*: `menu` (22), estación meteorológica
+      (23, punto 41), VPN, router y Starlink en `network` (24), `birds` (25),
+      fondo animado con lecturas encima en `video` (26), fútbol en `sports`
+      (30, punto 17), `media-server` (31), `rooms` (32), `ev` con evcc (33,
+      punto 33), `notices` (34), `hwinfo` (35), micro y volumen en `calls`
+      (36), `social` (37, puntos 15 y 51), `deals` con los juegos gratis de
+      Epic (38, punto 55), progreso del año y reloj literario en `clocks`
+      (39), `backups` (40), Jira en `board` (41), `incidents` (42), `fuel`
+      (43), contribuciones y descargas en `github` (47, punto 44), `power`
+      (48, punto 46) y `ai-radar` (49, punto 47).
+    - *En espera de una regla del proyecto*: `webshot` (44; cuánto puede
+      gastar un Chromium sin cabeza), `visualizer` (45, punto 34; cuántos
+      fotogramas por segundo admite el núcleo), `actions` (46; qué puede
+      lanzar un toque y desde qué pantallas) y `simracing` (50).
+    - *Descartados por la fuente*: Instagram, X, la API web de Spotify (modo
+      de desarrollo), las clasificaciones de Strava, Riot, GoComics, Opsgenie
+      y Grafana OnCall, entre otros; motivos en el estudio.
+    - *Antes de construir cada uno*: comprobar su fuente (el estudio marca lo
+      que no se verificó) y, cuando la tienda dé cifras, medir la demanda
+      propia en vez de la ajena.
+
+82. **Apagar el panel al bloquear la sesión.** Kiosko ya baja el brillo de
+    noche (`night`) y apaga la pantalla cuando todos sus widgets están en
+    reposo (`sleepWhenIdle`), pero no mira si la sesión está bloqueada ni si
+    nadie toca el teclado. Es de lo más pedido en turing-smart-screen
+    ([#687](https://github.com/mathoudebine/turing-smart-screen-python/issues/687),
+    [#531](https://github.com/mathoudebine/turing-smart-screen-python/issues/531))
+    y aplica de lleno el principio de no gastar en lo que no se ve.
+    - *Qué*: una opción por pantalla para dormir con la sesión bloqueada o
+      tras N minutos sin teclado ni ratón; las alertas la despiertan, como
+      ya hacen con `sleepWhenIdle`.
+    - *Por verificar*: cómo saberlo sin permisos especiales en cada sistema
+      (logind en Linux, notificaciones de sesión en Windows, el bloqueo de
+      pantalla en macOS).
+
+83. **Kiosko como servidor MCP.** TRMNL ya ofrece un agente que crea
+    plugins a partir de una frase y un servidor MCP para que asistentes como
+    Claude los construyan
+    ([TRMNL](https://help.trmnl.com/en/articles/14130438-ai-agent)). Kiosko
+    ya separó el esquema y la revisión de la configuración pensando en ello
+    (`packages/core/src/config/jsonschema.ts` y `review.ts`). Falta el
+    servidor MCP local: leer la configuración, proponer páginas y teselas y
+    verlas en la vista previa, con los cambios pasando por el editor como
+    cualquier otro.
+
+84. **Aparatos nuevos con pantalla que vigilar** (complementa los puntos 61
+    y 62):
+    - Pantallas Wi-Fi baratas con ESP8266/ESP32 tipo **GeekMagic SmallTV**
+      (5–15 €): smalltv-mod y token-tv les mandan imágenes por su álbum de
+      fotos de serie, sin cambiar el firmware (sin comprobar el protocolo).
+    - Las **LCD de los NAS y mini PC** (AOOSTAR WTR MAX), donde ya se
+      escriben pantallas de Proxmox.
+    - La **pantalla de tinta de la Steam Machine**: Valve publicó el diseño
+      (ESP32 y panel de 5,83″) con licencia MIT
+      ([GamingOnLinux](https://www.gamingonlinux.com/2026/07/valve-open-source-the-steam-machine-e-ink-screen-so-you-can-make-your-own/)).
+    - Competencia: **HYTE Nexus 3** es de código abierto (AGPL-3.0) y
+      multiplataforma; conviene seguir su SDK, sin reutilizar su código.
+
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como
