@@ -74,6 +74,7 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'usage/ccusage': { bin: 'exec' },
   'usage/agents': { bin: 'exec' },
   'calendar/events': { 'urls[]': 'network' },
+  'calendar/birthdays': { 'files[]': 'path', 'addresses[]': 'network' },
   'news/deck': { 'feeds[].url': 'network' },
   'mirror/tasks': { file: 'path', bin: 'exec' },
   'gitlab/merge-requests': { host: 'network', bin: 'exec' },
@@ -110,6 +111,10 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'waiting-room/mqtt': { url: 'network' },
   'waiting-room/queue': { url: 'network' },
   'uptime/services': { 'checks[].target': 'network', kuma: 'network', gatus: 'network', ca: 'path' },
+  'uptime/providers': { 'pages[]': 'network' },
+  'flights/sky': { receiverUrl: 'network' },
+  'sheet/table': { url: 'network', path: 'path' },
+  'ups/state': { host: 'network' },
   'prices/products': { 'products[].url': 'network' },
 };
 
