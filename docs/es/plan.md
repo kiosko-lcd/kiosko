@@ -1837,6 +1837,15 @@ Lo que cambia en el camino:
     intermedio de un minuto. Falta (0.2): tú en tu despacho, el rack con
     los pipelines, la cafetera con el cupo de IA y celebraciones.
 
+87. **Tus agentes vistos para la productividad** (`kiosko-plugin-flow`).
+    *Hecho* (2026-12-10): `kiosko-plugin-flow` 0.1.0, plugin opcional. La
+    cola de lo que te reclama (primero lo bloqueado por ti), un carril por
+    sesión en las últimas horas (trabajando, bloqueada, terminada, parada)
+    y las cifras del día: tiempo de agente esperándote, horas trabajando,
+    tu tiempo de respuesta, sesiones a la vez y coste. Historial en RAM.
+    Falta (0.2): mapa de calor semanal de cuándo eres tú el cuello de
+    botella, con un resumen por hora que sobreviva al reinicio.
+
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como
