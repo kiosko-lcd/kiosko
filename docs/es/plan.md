@@ -1827,6 +1827,16 @@ Lo que cambia en el camino:
     suscripciones. Falta: ver en vivo una caída, un 429 y la sesión
     caducando.
 
+86. **La oficina de tus agentes** (`kiosko-plugin-office`). *Hecho*
+    (2026-12-09): `kiosko-plugin-office` 0.1.1, plugin opcional. Cada
+    sesión de agente es un oficinista en pixel art (arte generado con
+    Gemini): teclea, piensa, toma café o hace cola en tu puerta cuando te
+    necesita. Una oficina por día de la semana, luz según el sol, el tiempo
+    en las ventanas, rangos por modelo, becarios para los subagentes,
+    papeles y tazas por tokens y coste, decoración por fechas y un
+    intermedio de un minuto. Falta (0.2): tú en tu despacho, el rack con
+    los pipelines, la cafetera con el cupo de IA y celebraciones.
+
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como
