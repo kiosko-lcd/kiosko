@@ -1817,6 +1817,16 @@ Lo que cambia en el camino:
     - Competencia: **HYTE Nexus 3** es de código abierto (AGPL-3.0) y
       multiplataforma; conviene seguir su SDK, sin reutilizar su código.
 
+85. **¿Está todo bien en Azure?** (`kiosko-plugin-azure`). *Hecho*
+    (2026-12-10): `kiosko-plugin-azure` 0.1.0, plugin opcional. Un
+    semáforo por entorno (producción, preproducción…) con lo que falla:
+    container apps (en marcha, réplicas, 5xx y reinicios), gateways,
+    Redis, Resource Health, alertas de Azure Monitor y URL propias. Solo
+    lectura, con el token de la sesión de Azure CLI (en memoria), y un aviso
+    en todas las pantallas cuando cae producción. Probado en real con dos
+    suscripciones. Falta: ver en vivo una caída, un 429 y la sesión
+    caducando.
+
 ### Decisiones abiertas para ti
 
 - **Nombre**: `Kiosko` es provisional (el paquete npm está como

@@ -101,6 +101,7 @@ const REQUIREMENTS: Record<string, string[]> = {
   telegram: ['Public channels: nothing (no account, no key). Groups and chats: a bot of yours from @BotFather, its token, and the bot added to them (with Group Privacy off for groups). Your own Telegram account is not used.'],
   flights: ['Your place in Settings, and nothing to sign up for: adsb.lol\'s open ADS-B network with no key (500 questions a day, so the radar estimates positions between them). Optionally a free adsb.lol key for fresher data, or your own ADS-B receiver (readsb, dump1090-fa or tar1090) on the local network.'],
   kindle: ['A jailbroken Kindle on the same network, with a small client that fetches its picture once a minute (see the protocol in docs/protocol.md). Plugged in, for a screen always on.'],
+  azure: ['The Azure CLI (`az`) signed in (`az login`) on the computer Kiosko runs on, with read access to the subscriptions to watch. Nothing else: it borrows the CLI\'s token and only reads.'],
   vitals: ['The `system/vitals` source from [kiosko-plugin-system](../kiosko-plugin-system).'],
   weather: ['Your location in Kiosko → Settings (Open-Meteo, no key needed).'],
   calendar: ['The ICS address of a published calendar (Outlook: *Settings → Calendar → Shared calendars → Publish*; Google: *Secret address in iCal format*). Treat it as a password.'],
