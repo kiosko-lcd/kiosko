@@ -15,6 +15,18 @@ that real Linux setup itself, read before and after updating: three 1920×462
 Thermalright panels fed through Frame file screens, an ESP32 Wi-Fi screen and
 about 30 plugins. Your numbers will differ with your screens and widgets.
 
+## [Unreleased]
+
+### Fixed
+
+- **`kiosko plugins check` no longer runs out of memory with heavy
+  widgets.** It painted every size, theme and language in one go without
+  letting go of the canvases it had painted, so a plugin with a 3D scene
+  climbed past 4 GB and was killed (cats 0.3.0). It now uses the new
+  `checkPluginAsync` from `@kiosko/sdk/testing`, which finds the same
+  problems but frees that memory as it goes, and both reuse one canvas per
+  size. `checkPlugin`, which the plugins' own tests call, works as before.
+
 ## [0.2.29] - 2026-12-04
 
 ### Added

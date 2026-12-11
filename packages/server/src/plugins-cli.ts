@@ -91,10 +91,11 @@ async function check(dir: string, argv: string[]): Promise<{ errors: number; war
   if (why) issues.push({ level: 'warn', where: 'plugin', message: `this Kiosko can't run it: ${why}` });
   if (pkg.version && pkg.version !== def.version) issues.push({ level: 'warn', where: 'package.json', message: `version ${pkg.version} differs from the definition's ${def.version}` });
   // Painting needs the canvas: from Kiosko's own copy.
-  const { checkPlugin, checkTaps } = await import('@kiosko/sdk/testing');
+  const { checkPluginAsync, checkTaps } = await import('@kiosko/sdk/testing');
   // The same problem at the same size in every theme and language is one line.
   const painted = new Map<string, { type: string; size: string; problem: string; looks: string[] }>();
-  for (const p of checkPlugin(def, { locales: declaredLanguages(def, meta) })) {
+  // The async check: it lets go of the canvases it painted as it goes (a heavy widget held gigabytes with the synchronous one).
+  for (const p of await checkPluginAsync(def, { locales: declaredLanguages(def, meta) })) {
     const [size = '', ...look] = p.where.split(' ');
     const problem = p.problem.replace(/\d+ px/, 'N px').replace(/\d+ ms/, 'N ms');
     const key = `${p.type}|${size}|${problem}`;

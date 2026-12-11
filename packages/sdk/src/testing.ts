@@ -143,14 +143,28 @@ function resolve(w: WidgetDefinition<any, any>, o: RenderOptions) {
 
 /** Paints a widget alone and says what it drew. Never throws: a failing `render` is reported in `error`. */
 export function renderWidget(w: WidgetDefinition<any, any>, o: RenderOptions = {}): RenderResult {
+  return paint(w, o);
+}
+
+/**
+ * `renderWidget`, painting on `reuse` when given (a canvas of the same size,
+ * cleared and its state reset first) instead of a new one. The native memory
+ * of a canvas is only given back when its finalizer runs, and finalizers don't
+ * run while the code that made them keeps the event loop busy: a check that
+ * paints hundreds of times in a row would hold every canvas it made.
+ */
+function paint(w: WidgetDefinition<any, any>, o: RenderOptions, reuse?: Canvas): RenderResult {
   registerPanelFonts();
   const { now, locale, options, data, sources } = resolve(w, o);
   const size = o.size ?? w.size?.preferred ?? { w: 480, h: 300 };
   const theme = typeof o.theme === 'object' ? o.theme : themeById(o.theme);
   const texts: string[] = [];
   const spy = { ...kit, drawTracked: (...a: Parameters<typeof kit.drawTracked>) => (texts.push(a[1]), kit.drawTracked(...a)) };
-  const canvas = createCanvas(size.w + 2 * MARGIN, size.h + 2 * MARGIN);
+  const fits = reuse && reuse.width === size.w + 2 * MARGIN && reuse.height === size.h + 2 * MARGIN;
+  const canvas = fits ? reuse : createCanvas(size.w + 2 * MARGIN, size.h + 2 * MARGIN);
   const g = canvas.getContext('2d');
+  // Transparent again, with no transform, clip or style left by the paint before.
+  if (fits) g.reset();
   const box: Box = { x: MARGIN, y: MARGIN, w: size.w, h: size.h };
   const ctx: RenderContext<any, any> = {
     ...createBaseContext({ now, locale, ...(o.timeFormat ? { timeFormat: o.timeFormat } : {}) }),
@@ -289,6 +303,14 @@ export interface PluginIssue {
   problem: string;
 }
 
+/** What `checkPlugin` and `checkPluginAsync` take. */
+export interface CheckPluginOptions {
+  locales?: string[];
+  themes?: string[];
+  slowMs?: number;
+  extraSizes?: { w: number; h: number }[];
+}
+
 /**
  * Paints every widget of a plugin with its demo data at its minimum and
  * preferred sizes and a wide and a tall one, in every theme and in each
@@ -299,9 +321,31 @@ export interface PluginIssue {
  * A widget with `tap` is also tapped in the middle and the corners of its
  * box at its minimum and preferred sizes (see `checkTaps`, which is async:
  * run it as well).
+ *
+ * It paints hundreds of times without letting the event loop run, so the
+ * canvases a widget makes for itself pile up until it ends (their memory is
+ * freed by finalizers that wait for the loop): for a plugin with heavy
+ * widgets, use `checkPluginAsync`, which finds the same and lets them go.
  */
-export function checkPlugin(p: PluginDefinition, o: { locales?: string[]; themes?: string[]; slowMs?: number; extraSizes?: { w: number; h: number }[] } = {}): PluginIssue[] {
+export function checkPlugin(p: PluginDefinition, o: CheckPluginOptions = {}): PluginIssue[] {
   const issues: PluginIssue[] = [];
+  for (const _ of checking(p, o, issues));
+  return issues;
+}
+
+/**
+ * `checkPlugin`, the same list in the same order, letting the event loop run
+ * after each paint so the memory of the canvases already painted is given
+ * back as it goes (what `kiosko plugins check` uses).
+ */
+export async function checkPluginAsync(p: PluginDefinition, o: CheckPluginOptions = {}): Promise<PluginIssue[]> {
+  const issues: PluginIssue[] = [];
+  for (const _ of checking(p, o, issues)) await new Promise<void>((done) => setImmediate(done));
+  return issues;
+}
+
+/** The check, one paint at a time: it stops (yields) after each size, theme and language. */
+function* checking(p: PluginDefinition, o: CheckPluginOptions, issues: PluginIssue[]): Generator<void> {
   const locales = o.locales ?? (p.languages?.length ? p.languages : ['en', 'es']);
   const themes = o.themes ?? THEMES.map((t) => t.id);
   const slow = o.slowMs ?? 50;
@@ -311,31 +355,35 @@ export function checkPlugin(p: PluginDefinition, o: { locales?: string[]; themes
     const min = w.size?.min ?? { w: Math.round(pref.w / 2), h: Math.round(pref.h / 2) };
     const sizes = [min, pref, { w: Math.max(pref.w * 2, 900), h: Math.max(min.h, 120) }, { w: Math.max(min.w, 200), h: Math.max(pref.h * 2, 500) }, ...(o.extraSizes ?? [])];
     for (const size of sizes) {
+      // One canvas for every paint at this size: only the widget's own are left to the finalizers.
+      let canvas: Canvas | undefined;
       for (const theme of themes) {
         for (const locale of locales) {
           const where = `${size.w}x${size.h} ${theme} ${locale}`;
-          const r = renderWidget(w, { size, theme, locale });
+          const r = paint(w, { size, theme, locale }, canvas);
+          canvas = r.canvas;
           if (r.error) issues.push({ type, where, problem: `render threw: ${r.error}` });
           else if (r.outside > 0) issues.push({ type, where, problem: `painted ${r.outside} px outside its box` });
           // The first paint pays for loading fonts and compiling code; on the panel a widget paints
           // again and again. Slow means slow every time: the best of three.
           if (r.ms > slow && !r.error) {
-            const ms = Math.min(r.ms, renderWidget(w, { size, theme, locale }).ms, renderWidget(w, { size, theme, locale }).ms);
+            const ms = Math.min(r.ms, paint(w, { size, theme, locale }, canvas).ms, paint(w, { size, theme, locale }, canvas).ms);
             if (ms > slow) issues.push({ type, where, problem: `render took ${Math.round(ms)} ms` });
           }
+          yield;
         }
       }
     }
     // Something must show with the demo data, at least at the preferred size.
-    const r = renderWidget(w, { size: pref });
+    const r = paint(w, { size: pref });
     if (!r.error) {
       const px = r.canvas.getContext('2d').getImageData(r.box.x, r.box.y, r.box.w, r.box.h).data;
       let inked = 0;
       for (let i = 3; i < px.length; i += 4) if (px[i]! > 24) inked++;
       if (!inked) issues.push({ type, where: `${pref.w}x${pref.h}`, problem: 'painted nothing with its demo data (add a `demo`)' });
     }
+    yield;
   }
-  return issues;
 }
 
 /** A view is small plain data (see `TapResult.view`): its JSON at most this many bytes. */
