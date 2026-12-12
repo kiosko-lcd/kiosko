@@ -13,6 +13,30 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.30: Kioskito schaltet deine Panels ein
+
+- **Das ist Kioskito, Kioskos Maskottchen**: ein kleines LCD-Panel, das
+  läuft. Beim Start von Kiosko zeigt jedes Panel, wie es schlafend mit dem
+  Stecker seines Kabels hereinkommt, das Logo einsteckt und aufwacht,
+  während das Logo in den Farben deines Themes aufleuchtet. Beim ersten
+  Start zeigt es auf die Adresse des Editors. Ohne Kioskito starten:
+  `bootAnimation: false`.
+- **Kiosko ist orange**, in Kioskitos Farbe: Editor, Website und Store.
+  Text auf Orange ist jetzt dunkel, Schaltflächen sind gut lesbar. Die
+  Themes deiner Panels ändern sich nicht.
+- **Sieben neue Plugins, optional**: **flights** (Flugzeuge über deinem
+  Zuhause), **kindle** (ein gejailbreakter Kindle als E-Ink-Bildschirm, im
+  Test), **azure**, **office**, **flow**, **kitchen** und **aquarium**.
+  Installiere sie unter **Plugins → Store**.
+- **Problem melden** (Einstellungen → Allgemein oder Aktivität) erstellt
+  einen Fehlerbericht mit den technischen Angaben; Namen, Ordner und
+  Zugangsdaten sind schon verborgen. Du liest ihn, bevor etwas rausgeht.
+- **Bildschirme → Touch** stellt den Touch-Modus eines Bildschirms im
+  Editor ein. Tipps auf Kacheln, die sich ständig bewegen (eine laufende
+  Stoppuhr), gehen nicht mehr verloren.
+- **Die Bildschirm-Firmware ist 0.1.7**, in den neuen Farben: Kiosko
+  bietet sie deinen gekoppelten ESP32-Bildschirmen an.
+
 ## 0.2.29: Konzerte, Preise und Telegram; kein Aufwand für Unsichtbares
 
 - **Drei neue Plugins, optional**: **events** (Konzerte, Theater und
