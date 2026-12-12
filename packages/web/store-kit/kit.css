@@ -10,10 +10,12 @@
   --ks-panel-2: #1c1713;
   --ks-ink: #f4efe9;
   --ks-dim: #b3aa9f;
-  --ks-faint: #877e72;
+  --ks-faint: #8a8174;
   --ks-line: rgba(255, 255, 255, 0.1);
   --ks-line-2: rgba(255, 255, 255, 0.2);
   --ks-accent: #ff8a3d;
+  /* Written on the orange: a warm near-black (white is 2.4-3.2:1 on it). */
+  --ks-on-accent: #1d1410;
   --ks-accent-2: #22d3ee;
   --ks-ok: #34d399;
   --ks-ok-ink: #6ee7b7;
@@ -41,8 +43,8 @@ svg.ks-ic { flex: none; vertical-align: -0.15em; }
 
 .ks-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px; border-radius: 999px; border: 1px solid var(--ks-line); background: var(--ks-panel-2); color: var(--ks-ink); font: 620 15px var(--ks-font); cursor: pointer; text-decoration: none; transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ks-ease), box-shadow 0.2s ease; }
 .ks-button:hover { text-decoration: none; background: var(--ks-hover); border-color: var(--ks-line-2); }
-.ks-button.primary { border-color: transparent; background: linear-gradient(120deg, #f06414, #e5484d); color: #fff; box-shadow: 0 8px 30px rgba(255, 122, 26, 0.28); }
-.ks-button.primary:hover { transform: translateY(-1px); background: linear-gradient(120deg, #ff7424, #f05a5e); box-shadow: 0 12px 36px rgba(255, 122, 26, 0.4); }
+.ks-button.primary { border-color: transparent; background: var(--ks-grad); color: #1d1410; box-shadow: 0 8px 30px rgba(255, 122, 26, 0.28); }
+.ks-button.primary:hover { transform: translateY(-1px); background: linear-gradient(135deg, #ff9a45 0%, #ff7a50 50%, #ff6680 100%); box-shadow: 0 12px 36px rgba(255, 122, 26, 0.4); }
 .ks-button.small { padding: 6px 12px; font-size: 13px; gap: 6px; }
 .ks-button.big { padding: 13px 22px; font-size: 16px; }
 .ks-button:disabled { opacity: 0.5; cursor: default; transform: none; box-shadow: none; }
@@ -60,7 +62,7 @@ svg.ks-ic { flex: none; vertical-align: -0.15em; }
 .ks-chip span { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--ks-line); background: var(--ks-panel); color: var(--ks-dim); font: 580 14px var(--ks-font); white-space: nowrap; transition: background 0.2s, color 0.2s, border-color 0.2s; }
 .ks-chip:hover span { color: var(--ks-ink); border-color: var(--ks-line-2); }
 /* Opaque, so the white words read on a light page too (4.5:1 at both ends). */
-.ks-chip input:checked + span, .ks-chip[aria-pressed='true'] span { color: #fff; background: linear-gradient(120deg, #f06414, #e5484d); border-color: transparent; }
+.ks-chip input:checked + span, .ks-chip[aria-pressed='true'] span { color: #1d1410; background: var(--ks-grad); border-color: transparent; }
 .ks-chip input:focus-visible + span { outline: 2px solid var(--ks-accent); outline-offset: 2px; }
 .ks-empty { color: var(--ks-dim); display: grid; justify-items: center; gap: 12px; text-align: center; padding: 48px 16px; margin: 8px 0 20px; border: 1px dashed var(--ks-line-2); border-radius: 16px; }
 .ks-empty .ks-ic { color: var(--ks-faint); }
@@ -108,7 +110,7 @@ svg.ks-ic { flex: none; vertical-align: -0.15em; }
 .ks-title { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px; align-items: center; }
 .ks-names { display: grid; min-width: 0; }
 .ks-about h3 { font-size: 17px; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; color: var(--ks-ink); }
-.ks-app-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--ks-grad); color: #fff; box-shadow: 0 6px 18px rgba(255, 122, 26, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.ks-app-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--ks-grad); color: #1d1410; box-shadow: 0 6px 18px rgba(255, 122, 26, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
 .ks-app-icon.big { width: 44px; height: 44px; border-radius: 13px; }
 .ks-app-icon.huge { width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 14px 40px rgba(255, 122, 26, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
 .ks-desc { color: var(--ks-dim); font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -130,7 +132,7 @@ svg.ks-cls { fill: none; stroke: var(--ks-dim); stroke-width: 1.6; }
 .ks-badge.unreviewed { color: #2b1d02; background: var(--ks-warn); border-color: transparent; }
 .ks-badge.free { color: var(--ks-accent-2); border-color: color-mix(in srgb, var(--ks-accent-2) 45%, transparent); }
 .ks-badge.installed { color: var(--ks-ok-ink); border-color: rgba(52, 211, 153, 0.35); }
-.ks-badge.update { color: #fff; background: var(--ks-accent); border-color: transparent; }
+.ks-badge.update { color: var(--ks-on-accent); background: var(--ks-accent); border-color: transparent; }
 
 /* A plugin's page. */
 .ks-plugin-page { position: relative; isolation: isolate; }

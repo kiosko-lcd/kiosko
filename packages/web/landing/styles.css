@@ -5,7 +5,7 @@
   --panel: #15110e;
   --ink: #f4efe9;
   --dim: #b3aa9f;
-  --faint: #7f7669;
+  --faint: #8a8174;
   --line: rgba(255, 255, 255, 0.1);
   --accent: #ff8a3d;
   --accent-2: #22d3ee;
@@ -66,8 +66,8 @@ code, pre { font-family: var(--mono); }
 }
 button.button { font-family: inherit; cursor: pointer; }
 .button:hover { text-decoration: none; background: rgba(58, 48, 40, 0.85); border-color: rgba(255, 255, 255, 0.24); }
-.button.primary { border-color: transparent; background: linear-gradient(120deg, #f06414, #e5484d); color: #fff; }
-.button.primary:hover { transform: translateY(-1px); background: linear-gradient(120deg, #ff7424, #f05a5e); }
+.button.primary { border-color: transparent; background: linear-gradient(135deg, #ff8a2a 0%, #ff6a3d 50%, #ff4f6d 100%); color: #1d1410; }
+.button.primary:hover { transform: translateY(-1px); background: linear-gradient(135deg, #ff9a45 0%, #ff7a50 50%, #ff6680 100%); }
 .cta { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* ---------- Top bar ---------- */
@@ -153,7 +153,7 @@ html.no3d[data-step='kioskito'] .slab video.kioskito { display: block; }
 .step.editor .copy h2 { font-size: clamp(26px, 2.9vw, 42px); }
 .step.editor .copy > p:not(.kicker) { font-size: 15.5px; }
 .window { grid-column: 1; grid-row: 1; justify-self: end; width: min(100%, calc((100svh - 160px) * 1280 / 790)); border-radius: 12px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.14); background: #0a0d13; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.5); }
-.bar { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; background: #141925; border-bottom: 1px solid var(--line); }
+.bar { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; background: #1c1713; border-bottom: 1px solid var(--line); }
 .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2b3242; }
 .bar span { margin: 0 auto; padding-right: 44px; color: var(--faint); font-size: 12px; }
 /* The editor at its own size (1280×760), scaled to the window: --k is set from its width. */

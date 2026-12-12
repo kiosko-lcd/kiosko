@@ -5,7 +5,7 @@
   --dim: #98a2b6;
   --faint: #5d6679;
   --line: rgba(255, 255, 255, 0.12);
-  --glass: rgba(14, 17, 24, 0.62);
+  --glass: rgba(21, 17, 14, 0.62);
   --accent: #ff8a3d;
   --font: 'Inter', 'Inter var', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
@@ -124,7 +124,7 @@ button, .button {
 }
 button:hover, .button:hover { background: rgba(58, 48, 40, 0.8); border-color: rgba(255, 255, 255, 0.22); }
 button:focus-visible, .button:focus-visible, .brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button[aria-pressed='true'] { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 22%, rgba(14, 17, 24, 0.7)); }
+button[aria-pressed='true'] { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 22%, rgba(21, 17, 14, 0.7)); }
 button[hidden] { display: none; }
 .rec.on { border-color: #ff5d5d; color: #ffd0d0; }
 .rec.on::before { content: '●'; color: #ff5d5d; margin-right: 6px; animation: blink 1s steps(2) infinite; }
