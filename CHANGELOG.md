@@ -17,6 +17,8 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+## [0.2.30] - 2026-12-12
+
 ### Added
 
 - **Kioskito, Kiosko's mascot.** A little LCD panel that walks: its head
@@ -36,6 +38,24 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 - **The Windows installer has Kiosko's icon** (installer, Start menu,
   Apps) and Kioskito on its pages.
 
+- **Report a problem**, in Settings → General and in Activity: it builds
+  the technical part of a bug report (version, system, how Kiosko is
+  installed, screens by kind and size, plugins, what is failing, the last
+  activity) and hides names, folders, e-mails and credentials before
+  showing it. You read it, then copy it or open the issue on GitHub.
+  Nothing is sent on its own (#161).
+- **Seven more official plugins, optional**: **flights** (planes over your
+  home, live, and an alert to look out when one passes low and close,
+  #173), **kindle** (a jailbroken Kindle as an e-ink screen, in testing,
+  #174), **azure** (a traffic light per Azure environment, #178),
+  **office** (your AI agent sessions as pixel-art office workers, #179),
+  **flow** (who waits for you, and how long, across your agent sessions,
+  #180), **kitchen** and **aquarium** (#183). Install them from
+  **Plugins → Store**.
+- **A screen's touch mode in the editor**: Screens has a **Touch** tab with
+  Off / Navigate / Everything, the widgets whose taps act, and the wait
+  after a change (#177).
+
 ### Changed
 
 - **Kiosko is orange now**, Kioskito's colour, instead of violet and
@@ -49,6 +69,21 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ### Fixed
 
+- **Taps on tiles that repaint by themselves** (a running stopwatch) were
+  mostly dropped as "changed meanwhile": what a tap means is compared now,
+  not its picture. `ctx.touch` is true for a widget with `tapActs` only
+  where its taps arrive (#177).
+- **Text no longer pokes out of its tile**: the canvas kit fits text by its
+  ink (`measureInk`, `ink: true`), not its advance, and plugin tests paint
+  with the panel's fonts. `core/date`, `core/image`, `core/json` and
+  `core/push` no longer paint outside their tile. An isolated plugin no
+  longer shows another profile's picture for a few seconds at start
+  (#176).
+- **One version per plugin**: the editor, the store and `kiosko plugins
+  list` show the version of the plugin's `package.json` where it has one,
+  as the update check does (#162).
+- **Raw and PNG frames** are held to a size limit only when their device
+  declares one; the limit for LY panels applies to JPEG only (#163).
 - **`kiosko plugins check` no longer runs out of memory with heavy
   widgets.** It painted every size, theme and language in one go without
   letting go of the canvases it had painted, so a plugin with a 3D scene
@@ -56,6 +91,11 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   `checkPluginAsync` from `@kiosko/sdk/testing`, which finds the same
   problems but frees that memory as it goes, and both reuse one canvas per
   size. `checkPlugin`, which the plugins' own tests call, works as before.
+
+### Plugins
+
+- **usage 0.4.1**: it loads in a browser again, so the site's demo and 3D
+  view start with it.
 
 ## [0.2.29] - 2026-12-04
 
@@ -960,6 +1000,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.30]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.29...v0.2.30
 [0.2.29]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.28...v0.2.29
 [0.2.28]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.27...v0.2.28
 [0.2.27]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.26...v0.2.27

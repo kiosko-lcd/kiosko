@@ -10,6 +10,28 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.30: Kioskito switches your panels on
+
+- **Meet Kioskito, Kiosko's mascot**: a little LCD panel that walks. When
+  Kiosko starts, each panel plays it walking in asleep with its cable's
+  plug, plugging the logo in and waking up as the logo lights up in your
+  theme's colours. On a first run it points at the editor's address. To
+  start without it, set `bootAnimation: false`.
+- **Kiosko is orange**, Kioskito's colour: the editor, the site and the
+  store. Text on orange is dark now, so buttons read well. Your panels'
+  themes don't change.
+- **Seven new plugins, optional**: **flights** (planes over your home),
+  **kindle** (a jailbroken Kindle as an e-ink screen, in testing),
+  **azure**, **office**, **flow**, **kitchen** and **aquarium**. Install
+  them from **Plugins → Store**.
+- **Report a problem** (Settings → General, or Activity) builds a bug
+  report with the technical details, with names, folders and credentials
+  already hidden. You read it before anything leaves.
+- **Screens → Touch** sets a screen's touch mode from the editor. Taps on
+  tiles that keep moving (a running stopwatch) are no longer dropped.
+- **The screen firmware is 0.1.7**, in the new colours: Kiosko offers it
+  to your paired ESP32 screens.
+
 ## 0.2.29: Concerts, prices and Telegram; nothing spent on what isn't shown
 
 - **Three new plugins, optional**: **events** (concerts, theatre and plans

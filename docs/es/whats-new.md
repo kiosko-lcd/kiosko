@@ -12,6 +12,30 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.30: Kioskito enciende tus paneles
+
+- **Te presentamos a Kioskito, la mascota de Kiosko**: un panel LCD
+  pequeñito que anda. Al arrancar Kiosko, cada panel lo muestra entrando
+  dormido con la clavija de su cable, enchufando el logo y despertando
+  mientras el logo se enciende con los colores de tu tema. La primera vez
+  señala la dirección del editor. Para arrancar sin él, pon
+  `bootAnimation: false`.
+- **Kiosko es naranja**, el color de Kioskito: el editor, la web y la
+  tienda. El texto sobre naranja ahora es oscuro y los botones se leen
+  bien. Los temas de tus paneles no cambian.
+- **Siete plugins nuevos, opcionales**: **flights** (los aviones que pasan
+  sobre tu casa), **kindle** (un Kindle con jailbreak como pantalla de
+  tinta electrónica, en pruebas), **azure**, **office**, **flow**,
+  **kitchen** y **aquarium**. Instálalos desde **Plugins → Tienda**.
+- **Informar de un problema** (Ajustes → General, o Actividad) prepara un
+  aviso con los datos técnicos, con nombres, carpetas y credenciales ya
+  ocultos. Lo lees antes de que salga nada.
+- **Pantallas → Tacto** elige el modo táctil de una pantalla desde el
+  editor. Ya no se pierden los toques en teselas que no paran de moverse
+  (un cronómetro en marcha).
+- **El firmware de las pantallas es el 0.1.7**, con los colores nuevos:
+  Kiosko se lo ofrece a tus pantallas ESP32 emparejadas.
+
 ## 0.2.29: Conciertos, precios y Telegram; nada de gasto en lo que no se ve
 
 - **Tres plugins nuevos, opcionales**: **events** (conciertos, teatro y
