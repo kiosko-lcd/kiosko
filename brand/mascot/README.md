@@ -1,0 +1,111 @@
+# Kio, Kiosko's mascot
+
+![Kio waving](renders/three-quarter.png)
+
+Kio is a little LCD panel that walks: the panel is its head, its face lives on
+the screen, and its tail is the USB-C cable that feeds it. It is what Kiosko
+does, standing on two feet, and it reads at a glance on a shelf, a sticker or
+a loading screen.
+
+- **Personality:** curious, helpful, a bit proud of its screen. It waves hello,
+  it naps when nothing is connected, it gets hearts in its eyes for a new plugin.
+- **Name:** Kio (from Kiosko). Short, says the same in every language Kiosko speaks.
+- **One model for everything:** `packages/web/src/mascot/model.ts` builds it in
+  three.js. The editor's start-up animation, the 3D files for the figure and the
+  pictures here all come from it. The flat drawings (`scripts/mascot-art.mjs`) use
+  the same proportions and colours, seen from the front.
+
+## Colour
+
+**Tangerine** is Kio's colour. Violet and indigo are what most tech and AI
+brands use now, and blue is the most common colour in tech. A warm orange
+stands out on a shop shelf and on a dark PC desk, and it is complementary to the
+cyan glow of the face, which makes the face pop. The cream body and the
+graphite hands and feet look like a gadget and keep the figure friendly.
+
+| Part | Tangerine (main) | Cloud (limited edition) | Pantone (to check against a physical swatch) |
+|---|---|---|---|
+| Head (shell) | `#FF7A1A` | `#F4EFE6` | ≈ 1505 C · ≈ 11-0602 TCX |
+| Body, arms, legs, cable | `#F4EFE6` | `#F4EFE6` | ≈ 11-0602 TCX (warm white) |
+| Hands, feet, antenna ball | `#2B2F38` | `#FF7A1A` | ≈ 433 C · ≈ 1505 C |
+| Screen | `#0B1020` | `#0B1020` | ≈ Black 6 C, gloss |
+| Face (eyes, mouth) | `#A5F3FC` | `#A5F3FC` | ≈ 317 C, or glow-in-the-dark |
+| Cheeks | `#FF8FAB` | `#FF8FAB` | ≈ 1775 C |
+
+The Pantone numbers are the closest guesses from the screen colours. Before
+anything is printed or moulded, check them on a physical swatch book. **Cloud**
+is a warm white with orange details, close to Pantone's colour of the year 2026
+(Cloud Dancer). Keep it for a limited or premium edition. The old violet
+(`--colorway violet`) is kept only to compare against.
+
+| | |
+|---|---|
+| ![front](renders/front.png) | ![side](renders/side.png) |
+| ![back](renders/back.png) | ![cloud edition](renders/cloud-edition.png) |
+
+## The figure
+
+`3d/kio-wave.glb` (with colours) and `3d/kio-wave.stl` (one solid, mm) come
+from `node --conditions=source scripts/mascot-export.ts` (also `--pose
+stand|hello`, `--colorway cloud`, `--height <mm>`).
+
+- **Size:** 100 mm to the top of the head, 102 mm with the antenna; 75 × 58 mm footprint.
+- **Stands by itself:** big flat soles and the cable's plug resting on the floor
+  behind, which makes a third foot. The head is the heaviest part, so a
+  rotocast (hollow) head or a weighted foot is needed in solid resin.
+- **No thin parts:** the thinnest are the antenna's stem and the cable
+  (3.6–4.4 mm). Every edge is rounded.
+- **How it splits for vinyl:** the head (with the screen as a separate glossy insert,
+  pad-printed or as a lenticular that blinks), the torso, two arms on peg joints
+  (they turn at the shoulder: wave / hello / stand are the same parts), two legs
+  with their feet, and the cable with its plug in a hole in the back.
+  That is about six paint colours.
+- **Back of the head:** Kiosko's logo in relief, the four tiles of `public/icon.svg`.
+  It is also the place for the licence and batch stamp.
+- **Who it is for:** as a collectible for adults (14+), the antenna ball and the
+  plug are fine. As a toy for children under 3 they are small parts. Then it needs
+  EN 71 / ASTM F963 testing and a design change (antenna moulded in one piece, no
+  loose plug).
+- **From here to a shop:** print the STL as a prototype to check its size and
+  balance. Then a sculptor cleans it up from the GLB, which is the usual input for
+  a vinyl factory and for a quote. Then the box: a window box, with the
+  start-up animation's pose on the front.
+
+## Stickers and print
+
+`node scripts/mascot-art.mjs` writes:
+
+- `kio-<pose>-<face>.svg`: the character alone, transparent, for slides, the
+  web, posters. Poses `stand`, `wave`, `hello`. Faces `smile`, `happy`, `wink`,
+  `wow`, `love`, `sleep`.
+- `kio-lockup.svg`: Kio and the word Kiosko side by side (posters, a stand banner).
+  The word is live text (Inter or system UI). Convert it to outlines for print.
+- `stickers/*.svg`: die-cut stickers. The white border is the cut line: give the
+  print shop its outline as the cut path (most want it as a separate layer or spot
+  colour named `CutContour`).
+- `stickers/sheet-a4.svg` / `.pdf`: nine stickers 60 mm tall on an A4 sheet, for a
+  first order or a test at home.
+
+Orange is at the edge of what CMYK can print: ask for a proof, or for the head's
+orange as a spot colour on large runs.
+
+## In the editor
+
+`packages/web/src/mascot/splash.ts`: when the editor opens, Kio drops in, its
+screen turns on, it blinks and waves, while the editor loads. When loading is
+slower it costs nothing; when loading is faster it adds about two seconds, and a
+click or a key skips it. It plays once per tab. It is not played for robots
+(tests, screenshots), with reduced motion, inside a frame (the site's tour) or
+without WebGL. `?splash=1` plays it anyway, `?splash=0` never. Three.js comes in
+its own chunk, loaded only when it plays, and everything is freed when it ends.
+Dialogs (the first-run wizard) wait for it.
+
+The faces are made for the editor too: `sleep` when no panel is connected,
+`wow` for an update, `love` when a plugin is installed. They are not used there yet.
+
+## Rules
+
+- Don't recolour Kio outside its colourways, stretch it, or add a mouth or eyes
+  outside the screen.
+- Don't name any panel maker on it or next to it: Kio is a generic panel.
+- Smallest size: 24 px tall on screen and 15 mm in print. Below that, use the logo.
