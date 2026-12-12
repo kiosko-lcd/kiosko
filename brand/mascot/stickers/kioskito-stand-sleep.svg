@@ -43,8 +43,8 @@
 <rect x="81.2" y="102.4" width="237.6" height="180" rx="36" fill="#FF7A1A" stroke="#2B2F38" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="110" y="106" width="180" height="10.8" rx="5.4" fill="#FFA45C"/>
 <rect x="110" y="270.5" width="180" height="7.9" rx="4" fill="#E25F00" opacity=".7"/>
-<defs><linearGradient id="kio-glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#172554"/><stop offset="1" stop-color="#0B1020"/></linearGradient></defs>
-<rect x="102.8" y="124" width="194.4" height="136.8" rx="21.6" fill="url(#kio-glass)" stroke="#2B2F38" stroke-width="4"/>
+<defs><linearGradient id="kioskito-glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#172554"/><stop offset="1" stop-color="#0B1020"/></linearGradient></defs>
+<rect x="102.8" y="124" width="194.4" height="136.8" rx="21.6" fill="url(#kioskito-glass)" stroke="#2B2F38" stroke-width="4"/>
 <path d="M110 134.8 L142.4 134.8 L110 178 Z" fill="#fff" opacity=".08"/>
 <path d="M142.4 181.6 H171.2" fill="none" stroke="#A5F3FC" stroke-width="9.4" stroke-linecap="round"/><path d="M228.8 181.6 H257.6" fill="none" stroke="#A5F3FC" stroke-width="9.4" stroke-linecap="round"/><circle cx="200" cy="217.6" r="6.5" fill="none" stroke="#A5F3FC" stroke-width="7.2"/><path d="M261.2 142 H277.4 L261.2 158.2 H277.4" fill="none" stroke="#A5F3FC" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"/></g>
 </svg>

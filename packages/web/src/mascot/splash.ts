@@ -1,5 +1,5 @@
 /**
- * The start-up animation: Kio drops in, its screen turns on, it waves, and the
+ * The start-up animation: Kioskito drops in, its screen turns on, it waves, and the
  * editor shows. It plays while the editor loads, so it costs no waiting when
  * loading is slower than the animation; when loading is faster, it adds about
  * two seconds that a click or a key skips.
@@ -99,7 +99,7 @@ export function playSplash(loading: Promise<unknown>): Promise<void> {
           if (ended && !el.isConnected) return;
           t += last ? Math.min((now - last) / 1000, 1 / 20) : 0;
           last = now;
-          helloAt(s.kio, t);
+          helloAt(s.kioskito, t);
           // Turns from three quarters to facing us as it lands.
           s.yaw(-0.55 + 0.45 * Math.min(1, t / 1.2) ** 0.5);
           s.render();

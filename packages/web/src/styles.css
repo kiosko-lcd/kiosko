@@ -72,7 +72,7 @@ a { color: var(--accent-2); }
 .boot-error { max-width: 520px; margin: 15vh auto; padding: 24px; }
 @keyframes breathe { 50% { transform: scale(0.92); opacity: 0.7; } }
 
-/* The start-up animation (src/mascot/splash.ts): Kio, over the page, while it loads, in its own orange. */
+/* The start-up animation (src/mascot/splash.ts): Kioskito, over the page, while it loads, in its own orange. */
 .splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; background: radial-gradient(circle at 50% 44%, color-mix(in srgb, #ff7a1a 16%, var(--bg)) 0%, var(--bg) 62%); opacity: 0; transition: opacity 0.2s ease; cursor: pointer; }
 .splash.on { opacity: 1; }
 .splash canvas { width: min(340px, 64vmin); height: min(340px, 64vmin); transition: transform 0.35s cubic-bezier(0.5, 0, 0.75, 0); }

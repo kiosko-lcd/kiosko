@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Draws Kio, Kiosko's mascot, flat, as SVG: for stickers, posters, slides and the
+// Draws Kioskito, Kiosko's mascot, flat, as SVG: for stickers, posters, slides and the
 // web. Same proportions and colours as the 3D model (packages/web/src/mascot/model.ts),
 // seen from the front, so the sticker and the figure are the same character.
 //
 //   node scripts/mascot-art.mjs [--out brand/mascot] [--colorway tangerine|cloud|violet]
 //
 // Writes into <out>:
-//   kio-<pose>-<face>.svg        the character alone, transparent, for any background
-//   kio-lockup.svg               Kio next to the word Kiosko (posters, slides, the stand)
-//   stickers/<name>.svg          die-cut stickers: Kio with a white border around it
+//   kioskito-<pose>-<face>.svg        the character alone, transparent, for any background
+//   kioskito-lockup.svg               Kioskito next to the word Kiosko (posters, slides, the stand)
+//   stickers/<name>.svg          die-cut stickers: Kioskito with a white border around it
 //   stickers/sheet-a4.svg        a sheet of them, A4, for a print shop (or a test at home)
 //
 // Each sticker's border is its cut line: a print shop takes the outline of the white
@@ -21,7 +21,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const out = resolve(args.includes('--out') ? args[args.indexOf('--out') + 1] : join(root, 'brand/mascot'));
 
-// The model's colourways (KIO_PALETTES), plus a lighter and a darker tone for flat shading.
+// The model's colourways (KIOSKITO_PALETTES), plus a lighter and a darker tone for flat shading.
 const PALETTES = {
   tangerine: { shell: '#FF7A1A', shellLight: '#FFA45C', shellDark: '#E25F00', body: '#F4EFE6', limb: '#2B2F38', limbLight: '#4B5260', plug: '#2B2F38', port: '#2B2F38', cheek: '#FF8FAB', line: '#2B2F38' },
   cloud: { shell: '#F4EFE6', shellLight: '#FFFFFF', shellDark: '#DDD5C7', body: '#F4EFE6', limb: '#FF7A1A', limbLight: '#FFA45C', plug: '#FF7A1A', port: '#2B2F38', cheek: '#FF8FAB', line: '#2B2F38' },
@@ -86,10 +86,10 @@ function face(kind) {
 }
 
 /**
- * Kio's shapes, back to front. With `cut`, every shape is the sticker's white
+ * Kioskito's shapes, back to front. With `cut`, every shape is the sticker's white
  * border instead: filled white and stroked wide, which together make its outline.
  */
-function kio({ pose = 'stand', expr = 'smile', cut = 0 } = {}) {
+function kioskito({ pose = 'stand', expr = 'smile', cut = 0 } = {}) {
   const p = POSES[pose];
   const line = cut ? `stroke="#fff" stroke-width="${cut}" stroke-linejoin="round" stroke-linecap="round"` : `stroke="${C.line}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"`;
   const fill = (c) => (cut ? `fill="#fff" ${line}` : `fill="${c}" ${line}`);
@@ -142,8 +142,8 @@ function kio({ pose = 'stand', expr = 'smile', cut = 0 } = {}) {
     // Flat shading: light along the top, a darker band at the bottom.
     parts.push(rrect(0, 0.885, 0.5, 0.03, 0.015, `fill="${C.shellLight}"`));
     parts.push(rrect(0, 0.432, 0.5, 0.022, 0.011, `fill="${C.shellDark}" opacity=".7"`));
-    parts.push(`<defs><linearGradient id="kio-glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.screenTop}"/><stop offset="1" stop-color="${C.screen}"/></linearGradient></defs>`);
-    parts.push(rrect(0, 0.66, 0.54, 0.38, 0.06, `fill="url(#kio-glass)" stroke="${C.line}" stroke-width="4"`));
+    parts.push(`<defs><linearGradient id="kioskito-glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.screenTop}"/><stop offset="1" stop-color="${C.screen}"/></linearGradient></defs>`);
+    parts.push(rrect(0, 0.66, 0.54, 0.38, 0.06, `fill="url(#kioskito-glass)" stroke="${C.line}" stroke-width="4"`));
     // A glint across the glass.
     parts.push(`<path d="M${X(-0.25)} ${Y(0.82)} L${X(-0.16)} ${Y(0.82)} L${X(-0.25)} ${Y(0.7)} Z" fill="#fff" opacity=".08"/>`);
     parts.push(face(expr));
@@ -154,16 +154,16 @@ function kio({ pose = 'stand', expr = 'smile', cut = 0 } = {}) {
 
 const svg = (w, h, body, extra = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"${extra}>\n${body}\n</svg>\n`;
 
-/** Kio fits in 400 × 450 at (0, 0); a few poses reach higher (hands up). */
+/** Kioskito fits in 400 × 450 at (0, 0); a few poses reach higher (hands up). */
 const BOX = { x: 40, y: 20, w: 320, h: 420 };
 
 function sticker(o) {
   const pad = 26;
   const vb = `${BOX.x - pad} ${BOX.y - pad} ${BOX.w + pad * 2} ${BOX.h + pad * 2}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${BOX.w + pad * 2}" height="${BOX.h + pad * 2}">
-<g opacity=".25" transform="translate(0 4)"><g filter="blur(0)">${kio({ ...o, cut: 34 }).replaceAll('#fff', '#000')}</g></g>
-<g>${kio({ ...o, cut: 34 })}</g>
-<g>${kio(o)}</g>
+<g opacity=".25" transform="translate(0 4)"><g filter="blur(0)">${kioskito({ ...o, cut: 34 }).replaceAll('#fff', '#000')}</g></g>
+<g>${kioskito({ ...o, cut: 34 })}</g>
+<g>${kioskito(o)}</g>
 </svg>
 `;
 }
@@ -185,17 +185,17 @@ const VARIANTS = [
   ['stand', 'sleep'],
 ];
 for (const [pose, expr] of VARIANTS) {
-  write(`kio-${pose}-${expr}.svg`, svg(400, 450, `<g>${kio({ pose, expr })}</g>`, ` viewBox="${BOX.x - 10} ${BOX.y - 10} ${BOX.w + 20} ${BOX.h + 20}"`).replace(/ viewBox="0 0 400 450" width="400" height="450"/, ` width="${BOX.w + 20}" height="${BOX.h + 20}"`));
-  write(`stickers/kio-${pose}-${expr}.svg`, sticker({ pose, expr }));
+  write(`kioskito-${pose}-${expr}.svg`, svg(400, 450, `<g>${kioskito({ pose, expr })}</g>`, ` viewBox="${BOX.x - 10} ${BOX.y - 10} ${BOX.w + 20} ${BOX.h + 20}"`).replace(/ viewBox="0 0 400 450" width="400" height="450"/, ` width="${BOX.w + 20}" height="${BOX.h + 20}"`));
+  write(`stickers/kioskito-${pose}-${expr}.svg`, sticker({ pose, expr }));
 }
 
-// Kio and the word, side by side.
+// Kioskito and the word, side by side.
 write(
-  'kio-lockup.svg',
+  'kioskito-lockup.svg',
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 10 900 440" width="900" height="440">
-<defs><linearGradient id="kio-word" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7A1A"/><stop offset="1" stop-color="#FF4F6D"/></linearGradient></defs>
-<g>${kio({ pose: 'wave', expr: 'smile' })}</g>
-<text x="400" y="290" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="150" font-weight="800" letter-spacing="-6" fill="url(#kio-word)">Kiosko</text>
+<defs><linearGradient id="kioskito-word" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7A1A"/><stop offset="1" stop-color="#FF4F6D"/></linearGradient></defs>
+<g>${kioskito({ pose: 'wave', expr: 'smile' })}</g>
+<text x="400" y="290" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="150" font-weight="800" letter-spacing="-6" fill="url(#kioskito-word)">Kiosko</text>
 </svg>
 `,
 );
@@ -214,14 +214,14 @@ const tiles = cells
   .map(([pose, expr], i) => {
     const cx = ox + (i % 3) * cellW + (cellW - vbW * scale) / 2;
     const cy = oy + Math.floor(i / 3) * cellH;
-    return `<g transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) scale(${scale.toFixed(5)}) translate(${-(BOX.x - pad)} ${-(BOX.y - pad)})">${kio({ pose, expr, cut: 34 })}${kio({ pose, expr })}</g>`;
+    return `<g transform="translate(${cx.toFixed(2)} ${cy.toFixed(2)}) scale(${scale.toFixed(5)}) translate(${-(BOX.x - pad)} ${-(BOX.y - pad)})">${kioskito({ pose, expr, cut: 34 })}${kioskito({ pose, expr })}</g>`;
   })
   .join('\n');
 write(
   'stickers/sheet-a4.svg',
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm">
 <rect width="210" height="297" fill="#EEF0F5"/>
-<text x="105" y="18" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="7" font-weight="700" fill="#E25F00">Kio · Kiosko</text>
+<text x="105" y="18" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="7" font-weight="700" fill="#E25F00">Kioskito · Kiosko</text>
 ${tiles}
 <text x="105" y="290" text-anchor="middle" font-family="Inter, system-ui, sans-serif" font-size="3.2" fill="#838DA0">kioskolcd.dev</text>
 </svg>

@@ -1,17 +1,17 @@
 /**
- * A small stage for Kio: renderer, camera and lights on a transparent canvas.
+ * A small stage for Kioskito: renderer, camera and lights on a transparent canvas.
  * The start-up animation plays on it, and the turnaround pictures are taken on it.
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildKio, type Kio, type KioColorway } from './model.ts';
+import { buildKioskito, type Kioskito, type KioskitoColorway } from './model.ts';
 
 export { HELLO_SECONDS, helloAt } from './model.ts';
 
 export interface Stage {
-  kio: Kio;
+  kioskito: Kioskito;
   renderer: THREE.WebGLRenderer;
-  /** Turns Kio round (radians; 0 = facing the camera). */
+  /** Turns Kioskito round (radians; 0 = facing the camera). */
   yaw(r: number): void;
   render(): void;
   /** Compiles the shaders (without blocking where the browser can do it in parallel): the first frame would otherwise stall. */
@@ -20,7 +20,7 @@ export interface Stage {
   dispose(): void;
 }
 
-export function createStage(canvas: HTMLCanvasElement, { pixelRatio = 1, shadow = true, colorway = 'tangerine' as KioColorway } = {}): Stage {
+export function createStage(canvas: HTMLCanvasElement, { pixelRatio = 1, shadow = true, colorway = 'tangerine' as KioskitoColorway } = {}): Stage {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -59,13 +59,13 @@ export function createStage(canvas: HTMLCanvasElement, { pixelRatio = 1, shadow 
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const kio = buildKio({ colorway });
+  const kioskito = buildKioskito({ colorway });
   const turn = new THREE.Group();
-  turn.add(kio.root);
+  turn.add(kioskito.root);
   scene.add(turn);
 
   return {
-    kio,
+    kioskito,
     renderer,
     yaw: (r) => (turn.rotation.y = r),
     render: () => renderer.render(scene, camera),
@@ -76,7 +76,7 @@ export function createStage(canvas: HTMLCanvasElement, { pixelRatio = 1, shadow 
       camera.updateProjectionMatrix();
     },
     dispose() {
-      kio.dispose();
+      kioskito.dispose();
       floor.geometry.dispose();
       (floor.material as THREE.Material).dispose();
       env.dispose();

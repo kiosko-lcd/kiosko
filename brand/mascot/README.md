@@ -1,15 +1,24 @@
-# Kio, Kiosko's mascot
+# Kioskito, Kiosko's mascot
 
-![Kio waving](renders/three-quarter.png)
+![Kioskito waving](renders/three-quarter.png)
 
-Kio is a little LCD panel that walks: the panel is its head, its face lives on
+Kioskito is a little LCD panel that walks: the panel is its head, its face lives on
 the screen, and its tail is the USB-C cable that feeds it. It is what Kiosko
 does, standing on two feet, and it reads at a glance on a shelf, a sticker or
 a loading screen.
 
 - **Personality:** curious, helpful, a bit proud of its screen. It waves hello,
   it naps when nothing is connected, it gets hearts in its eyes for a new plugin.
-- **Name:** Kio (from Kiosko). Short, says the same in every language Kiosko speaks.
+- **Name:** Kioskito, the Spanish diminutive of Kiosko: the little one of the
+  family. It is said the same way in English and German. In Chinese, proposed
+  **小亭** (xiǎo tíng, "little kiosk", as in 报亭, a newsstand): the same idea,
+  translated rather than spelled out. A native speaker has to confirm it first.
+  Avoid spelling out the sound with 基 (jī), which is slang for "gay".
+- **Why not Kio:** KIO is a registered trademark for toys in China (class 28) and
+  for printed matter, stickers included, in the EU (class 16). On 2026-12-12
+  TMview had no Kioskito, and nothing like it, in classes 16, 25 or 28 at the
+  EUIPO, OEPM, DPMA, CNIPA, WIPO or USPTO. Have a trademark attorney confirm this
+  before anything is made, and register the name.
 - **One model for everything:** `packages/web/src/mascot/model.ts` builds it in
   three.js. The editor's start-up animation, the 3D files for the figure and the
   pictures here all come from it. The flat drawings (`scripts/mascot-art.mjs`) use
@@ -17,7 +26,7 @@ a loading screen.
 
 ## Colour
 
-**Tangerine** is Kio's colour. Violet and indigo are what most tech and AI
+**Tangerine** is Kioskito's colour. Violet and indigo are what most tech and AI
 brands use now, and blue is the most common colour in tech. A warm orange
 stands out on a shop shelf and on a dark PC desk, and it is complementary to the
 cyan glow of the face, which makes the face pop. The cream body and the
@@ -45,7 +54,7 @@ is a warm white with orange details, close to Pantone's colour of the year 2026
 
 ## The figure
 
-`3d/kio-wave.glb` (with colours) and `3d/kio-wave.stl` (one solid, mm) come
+`3d/kioskito-wave.glb` (with colours) and `3d/kioskito-wave.stl` (one solid, mm) come
 from `node --conditions=source scripts/mascot-export.ts` (also `--pose
 stand|hello`, `--colorway cloud`, `--height <mm>`).
 
@@ -75,10 +84,10 @@ stand|hello`, `--colorway cloud`, `--height <mm>`).
 
 `node scripts/mascot-art.mjs` writes:
 
-- `kio-<pose>-<face>.svg`: the character alone, transparent, for slides, the
+- `kioskito-<pose>-<face>.svg`: the character alone, transparent, for slides, the
   web, posters. Poses `stand`, `wave`, `hello`. Faces `smile`, `happy`, `wink`,
   `wow`, `love`, `sleep`.
-- `kio-lockup.svg`: Kio and the word Kiosko side by side (posters, a stand banner).
+- `kioskito-lockup.svg`: Kioskito and the word Kiosko side by side (posters, a stand banner).
   The word is live text (Inter or system UI). Convert it to outlines for print.
 - `stickers/*.svg`: die-cut stickers. The white border is the cut line: give the
   print shop its outline as the cut path (most want it as a separate layer or spot
@@ -91,7 +100,7 @@ orange as a spot colour on large runs.
 
 ## In the editor
 
-`packages/web/src/mascot/splash.ts`: when the editor opens, Kio drops in, its
+`packages/web/src/mascot/splash.ts`: when the editor opens, Kioskito drops in, its
 screen turns on, it blinks and waves, while the editor loads. When loading is
 slower it costs nothing; when loading is faster it adds about two seconds, and a
 click or a key skips it. It plays once per tab. It is not played for robots
@@ -105,7 +114,7 @@ The faces are made for the editor too: `sleep` when no panel is connected,
 
 ## Rules
 
-- Don't recolour Kio outside its colourways, stretch it, or add a mouth or eyes
+- Don't recolour Kioskito outside its colourways, stretch it, or add a mouth or eyes
   outside the screen.
-- Don't name any panel maker on it or next to it: Kio is a generic panel.
+- Don't name any panel maker on it or next to it: Kioskito is a generic panel.
 - Smallest size: 24 px tall on screen and 15 mm in print. Below that, use the logo.

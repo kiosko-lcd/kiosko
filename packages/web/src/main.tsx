@@ -167,7 +167,7 @@ effect(() => {
 document.documentElement.classList.add('js');
 render(<App />, document.getElementById('app')!);
 const booting = boot();
-// Kio says hello while the editor loads (mascot/splash.ts); dialogs wait for it.
+// Kioskito says hello while the editor loads (mascot/splash.ts); dialogs wait for it.
 const greeted = wantSplash() ? playSplash(booting) : Promise.resolve();
 booting
   .then(async () => {

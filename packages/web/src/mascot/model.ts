@@ -1,5 +1,5 @@
 /**
- * Kio, Kiosko's mascot: a little LCD panel that walks. The head is the panel
+ * Kioskito, Kiosko's mascot: a little LCD panel that walks. The head is the panel
  * (an orange shell around a dark screen), the face is drawn on that screen, and
  * a USB-C cable is its tail.
  *
@@ -7,7 +7,7 @@
  * the figure's 3D file (scripts/mascot-export.ts writes it as GLB and STL) and the
  * turnaround pictures in brand/mascot. It uses no DOM, so it builds in Node too.
  *
- * Units: Kio is 1 tall without its antenna (1.06 with it): 1 = 100 mm for the 10 cm
+ * Units: Kioskito is 1 tall without its antenna (1.06 with it): 1 = 100 mm for the 10 cm
  * figure. The feet stand on y = 0, the face looks down +z.
  *
  * Shaped to be made: no part thinner than 3.6 mm at that size (the antenna's stem,
@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /** What each part is painted in. */
-export interface KioPalette {
+export interface KioskitoPalette {
   shell: number; // the head
   body: number; // torso, arms, legs, cable
   limb: number; // hands, feet, antenna ball
@@ -30,18 +30,18 @@ export interface KioPalette {
 }
 
 /**
- * Colourways. «tangerine» is Kio's own: a warm orange that stands out on a shelf and
+ * Colourways. «tangerine» is Kioskito's own: a warm orange that stands out on a shelf and
  * on a dark desk (and away from the violets and blues of tech brands), complementary
  * to the cyan of its face. The others are for limited editions.
  */
-export const KIO_PALETTES = {
+export const KIOSKITO_PALETTES = {
   tangerine: { shell: 0xff7a1a, body: 0xf4efe6, limb: 0x2b2f38, screen: 0x0b1020, face: 0xa5f3fc, cheek: 0xff8fab, port: 0x2b2f38, plug: 0x2b2f38 },
   cloud: { shell: 0xf4efe6, body: 0xf4efe6, limb: 0xff7a1a, screen: 0x0b1020, face: 0xa5f3fc, cheek: 0xff8fab, port: 0x2b2f38, plug: 0xff7a1a },
   violet: { shell: 0x8b5cf6, body: 0x6366f1, limb: 0x22d3ee, screen: 0x0b1020, face: 0xa5f3fc, cheek: 0xf472b6, port: 0x1e1b4b, plug: 0xe2e8f0 },
-} as const satisfies Record<string, KioPalette>;
+} as const satisfies Record<string, KioskitoPalette>;
 
-export type KioColorway = keyof typeof KIO_PALETTES;
-export const KIO_COLORS: KioPalette = KIO_PALETTES.tangerine;
+export type KioskitoColorway = keyof typeof KIOSKITO_PALETTES;
+export const KIOSKITO_COLORS: KioskitoPalette = KIOSKITO_PALETTES.tangerine;
 
 /** The faces the screen can show. */
 export type Expression = 'smile' | 'happy' | 'wink' | 'wow' | 'sleep';
@@ -49,7 +49,7 @@ export type Expression = 'smile' | 'happy' | 'wink' | 'wow' | 'sleep';
 /** Hero poses: the figure's (wave) and the stickers' others. */
 export type Pose = 'stand' | 'wave' | 'hello';
 
-export interface Kio {
+export interface Kioskito {
   root: THREE.Group;
   /** Everything above the legs: bobs, squashes and leans. */
   body: THREE.Group;
@@ -67,10 +67,10 @@ export interface Kio {
   dispose(): void;
 }
 
-export interface KioOptions {
+export interface KioskitoOptions {
   /** Shiny materials for the editor; flat ones are enough for the 3D file. */
   look?: 'render' | 'file';
-  colorway?: KioColorway;
+  colorway?: KioskitoColorway;
 }
 
 const HIPS = 0.2;
@@ -79,8 +79,8 @@ const SHOULDER_X = 0.18;
 const HEAD_Y = 0.66;
 const SCREEN_Z = 0.12;
 
-export function buildKio({ look = 'render', colorway = 'tangerine' }: KioOptions = {}): Kio {
-  const KIO_COLORS = KIO_PALETTES[colorway];
+export function buildKioskito({ look = 'render', colorway = 'tangerine' }: KioskitoOptions = {}): Kioskito {
+  const KIOSKITO_COLORS = KIOSKITO_PALETTES[colorway];
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const geo = <G extends THREE.BufferGeometry>(g: G): G => (geometries.push(g), g);
@@ -101,21 +101,21 @@ export function buildKio({ look = 'render', colorway = 'tangerine' }: KioOptions
     return o;
   };
 
-  const shell = vinyl(KIO_COLORS.shell, 'shell');
-  const body = vinyl(KIO_COLORS.body, 'body');
-  const limb = vinyl(KIO_COLORS.limb, 'limb');
-  const port = vinyl(KIO_COLORS.port, 'port');
-  const plug = vinyl(KIO_COLORS.plug, 'plug');
-  const screen = new THREE.MeshPhysicalMaterial({ color: KIO_COLORS.screen, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, emissive: 0x1e3a8a, emissiveIntensity: 0 });
+  const shell = vinyl(KIOSKITO_COLORS.shell, 'shell');
+  const body = vinyl(KIOSKITO_COLORS.body, 'body');
+  const limb = vinyl(KIOSKITO_COLORS.limb, 'limb');
+  const port = vinyl(KIOSKITO_COLORS.port, 'port');
+  const plug = vinyl(KIOSKITO_COLORS.plug, 'plug');
+  const screen = new THREE.MeshPhysicalMaterial({ color: KIOSKITO_COLORS.screen, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, emissive: 0x1e3a8a, emissiveIntensity: 0 });
   screen.name = 'screen';
-  const face = new THREE.MeshStandardMaterial({ color: KIO_COLORS.face, emissive: KIO_COLORS.face, emissiveIntensity: 1, roughness: 0.3 });
+  const face = new THREE.MeshStandardMaterial({ color: KIOSKITO_COLORS.face, emissive: KIOSKITO_COLORS.face, emissiveIntensity: 1, roughness: 0.3 });
   face.name = 'face';
-  const cheek = new THREE.MeshStandardMaterial({ color: KIO_COLORS.cheek, emissive: KIO_COLORS.cheek, emissiveIntensity: 0.6, roughness: 0.5, transparent: look === 'render', opacity: 0.85 });
+  const cheek = new THREE.MeshStandardMaterial({ color: KIOSKITO_COLORS.cheek, emissive: KIOSKITO_COLORS.cheek, emissiveIntensity: 0.6, roughness: 0.5, transparent: look === 'render', opacity: 0.85 });
   cheek.name = 'cheek';
   materials.push(screen, face, cheek);
 
   const root = new THREE.Group();
-  root.name = 'Kio';
+  root.name = 'Kioskito';
 
   // Legs and feet: a pivot at each hip.
   const legGeo = geo(new THREE.CapsuleGeometry(0.046, 0.09, 6, 16));
@@ -349,15 +349,15 @@ const ease = {
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const span = (t: number, from: number, to: number) => clamp01((t - from) / (to - from));
 
-/** How long the start-up animation's story lasts, in seconds; after it Kio idles. */
+/** How long the start-up animation's story lasts, in seconds; after it Kioskito idles. */
 export const HELLO_SECONDS = 2.1;
 
 /**
- * Kio at `t` seconds into the start-up animation: drops in and lands with a squash,
+ * Kioskito at `t` seconds into the start-up animation: drops in and lands with a squash,
  * its screen turns on, it blinks, waves, and then breathes and bobs (idle) for as
  * long as it is asked to.
  */
-export function helloAt(k: Kio, t: number): void {
+export function helloAt(k: Kioskito, t: number): void {
   k.setPose('stand');
   // Drop in, land at 0.42 s with a squash, settle.
   const fall = span(t, 0, 0.42);
