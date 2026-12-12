@@ -12,12 +12,12 @@
  *   its own; `video` needs ffmpeg; `fractals` spends CPU while it plays;
  *   `gaming`, `logs` and `hazards` are for some setups only). New official
  *   plugins start here (`electricity`, `network`, `clocks`, `art`, `runners`,
- *   `chess`, `world`, `ntfy`, `share`, `board`, `metrics`, `3d-printer`, `photos`, `streaming`, `transit`, `finance`, `waiting-room`, `uptime`, `events`, `prices`, `telegram`, `flights`, `kindle`, `azure`, `office`, `flow`): Kiosko ships a small set, and a plugin moves to the
+ *   `chess`, `world`, `ntfy`, `share`, `board`, `metrics`, `3d-printer`, `photos`, `streaming`, `transit`, `finance`, `waiting-room`, `uptime`, `events`, `prices`, `telegram`, `flights`, `kindle`, `azure`, `office`, `flow`, `kitchen`, `aquarium`): Kiosko ships a small set, and a plugin moves to the
  *   bundled list only when nearly everyone would want it.
  */
 export const BUNDLED_PLUGIN_IDS = ['agents', 'cats', 'system', 'vitals', 'usage', 'weather', 'calendar', 'news', 'mirror', 'gitlab', 'github', 'calls', 'timesheet', 'llm', 'gpu', 'homeassistant'] as const;
 
-export const OPTIONAL_PLUGIN_IDS = ['doom', 'video', 'fractals', 'gaming', 'logs', 'hazards', 'batteries', 'switchbot', 'electricity', 'network', 'clocks', 'art', 'runners', 'chess', 'world', 'ntfy', 'share', 'board', 'metrics', '3d-printer', 'photos', 'streaming', 'transit', 'finance', 'waiting-room', 'uptime', 'events', 'prices', 'telegram', 'flights', 'kindle', 'azure', 'office', 'flow'] as const;
+export const OPTIONAL_PLUGIN_IDS = ['doom', 'video', 'fractals', 'gaming', 'logs', 'hazards', 'batteries', 'switchbot', 'electricity', 'network', 'clocks', 'art', 'runners', 'chess', 'world', 'ntfy', 'share', 'board', 'metrics', '3d-printer', 'photos', 'streaming', 'transit', 'finance', 'waiting-room', 'uptime', 'events', 'prices', 'telegram', 'flights', 'kindle', 'azure', 'office', 'flow', 'kitchen', 'aquarium'] as const;
 
 export interface OfficialPlugin {
   id: string;

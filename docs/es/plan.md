@@ -1834,8 +1834,9 @@ Lo que cambia en el camino:
     necesita. Una oficina por día de la semana, luz según el sol, el tiempo
     en las ventanas, rangos por modelo, becarios para los subagentes,
     papeles y tazas por tokens y coste, decoración por fechas y un
-    intermedio de un minuto. Falta (0.2): tú en tu despacho, el rack con
-    los pipelines, la cafetera con el cupo de IA y celebraciones.
+    intermedio de un minuto. *Hecho* en 0.2 (2026-12-12): tú en tu
+    despacho, el rack con los pipelines, la cafetera con el cupo de IA y
+    celebraciones.
 
 87. **Tus agentes vistos para la productividad** (`kiosko-plugin-flow`).
     *Hecho* (2026-12-10): `kiosko-plugin-flow` 0.1.0, plugin opcional. La
@@ -1843,8 +1844,19 @@ Lo que cambia en el camino:
     sesión en las últimas horas (trabajando, bloqueada, terminada, parada)
     y las cifras del día: tiempo de agente esperándote, horas trabajando,
     tu tiempo de respuesta, sesiones a la vez y coste. Historial en RAM.
-    Falta (0.2): mapa de calor semanal de cuándo eres tú el cuello de
-    botella, con un resumen por hora que sobreviva al reinicio.
+    *Hecho* en 0.2 (2026-12-12): mapa de calor semanal de cuándo eres tú
+    el cuello de botella, con un resumen por hora en disco.
+
+88. **La cocina: tus agentes como brigada** (`kiosko-plugin-kitchen`).
+    *Hecho* (2026-12-12): `kiosko-plugin-kitchen` 0.1.0, plugin opcional.
+    Cocina de restaurante en pixel art: lo que te necesita sale al pase y
+    toca la campanilla con su comanda en el riel; widget `kitchen/kitchen`
+    e intermedio `kitchen/rush` («¡Hora punta!») con el resumen del día.
+
+89. **La pecera: tus agentes como peces** (`kiosko-plugin-aquarium`).
+    *Hecho* (2026-12-12): `kiosko-plugin-aquarium` 0.1.0, plugin opcional,
+    todo dibujado por código. Lo que te necesita se pega al cristal; widget
+    `aquarium/tank` e intermedio `aquarium/feeding` («¡Hora de comer!»).
 
 ### Decisiones abiertas para ti
 

@@ -104,6 +104,8 @@ const REQUIREMENTS: Record<string, string[]> = {
   azure: ['The Azure CLI (`az`) signed in (`az login`) on the computer Kiosko runs on, with read access to the subscriptions to watch. Nothing else: it borrows the CLI\'s token and only reads.'],
   office: ['The agents plugin (its `agents/sessions` source), and optionally the weather plugin for the windows. Model, cost and interns need kiosko-plugin-agents 0.4.0 or later.', 'Optional, each for one thing: kiosko-plugin-calls (you on the phone), kiosko-plugin-homeassistant or kiosko-plugin-switchbot (whether you are home), kiosko-plugin-gitlab or kiosko-plugin-runners (the rack), kiosko-plugin-usage (the coffee pot).'],
   flow: ['The agents plugin (its `agents/sessions` source); cost, tokens and model need kiosko-plugin-agents 0.4.0 or later. Its two-day history lives in RAM and starts again after a reboot; the weekly heat map keeps an hourly summary on disk.'],
+  kitchen: ['The agents plugin (its `agents/sessions` source); model, cost and pull requests need kiosko-plugin-agents 0.4.0 or later. Optional: the weather plugin for the window, the calls plugin for the chef on the phone.'],
+  aquarium: ['The agents plugin (its `agents/sessions` source); model, cost and pull requests need kiosko-plugin-agents 0.4.0 or later. Optional: the weather plugin (darker water when it rains), the calls plugin.'],
   vitals: ['The `system/vitals` source from [kiosko-plugin-system](../kiosko-plugin-system).'],
   weather: ['Your location in Kiosko → Settings (Open-Meteo, no key needed).'],
   calendar: ['The ICS address of a published calendar (Outlook: *Settings → Calendar → Shared calendars → Publish*; Google: *Secret address in iCal format*). Treat it as a password.'],
