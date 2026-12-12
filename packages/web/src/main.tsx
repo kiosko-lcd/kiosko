@@ -15,6 +15,7 @@ import { startTour, touring } from './demo/tour.ts';
 import { DemoBanner, demoBootError } from './demo/ui.tsx';
 import { KioskoNotice, kioskoCount, watchKioskoUpdates } from './views/KioskoUpdate.tsx';
 import { Wizard, offerWizard, wizardOpen } from './wizard/Wizard.tsx';
+import { playSplash, wantSplash } from './mascot/splash.ts';
 
 const NAV: { id: View; icon: string }[] = [
   { id: 'editor', icon: 'layout-dashboard' },
@@ -165,8 +166,12 @@ effect(() => {
 // The store's parts (store-kit) show what needs a script only on `html.js`, as on the site.
 document.documentElement.classList.add('js');
 render(<App />, document.getElementById('app')!);
-boot()
-  .then(() => {
+const booting = boot();
+// Kio says hello while the editor loads (mascot/splash.ts); dialogs wait for it.
+const greeted = wantSplash() ? playSplash(booting) : Promise.resolve();
+booting
+  .then(async () => {
+    await greeted;
     // The site's front page shows the editor driving itself (demo/tour.ts).
     if (KIOSKO_DEMO && touring()) startTour();
     else offerWizard();
