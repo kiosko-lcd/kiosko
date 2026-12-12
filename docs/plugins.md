@@ -1247,6 +1247,12 @@ assert.equal(widgetState(price, 'urgent', { data: { change: 12 } }), true);
 assert.deepEqual(checkPlugin(plugin), []);                     // every widget, several sizes, themes, languages
 ```
 
+`checkPlugin` paints hundreds of times in a row; `await checkPluginAsync(plugin)`
+finds the same but lets the event loop run between paints, so the memory of
+the canvases a widget makes for itself is given back as it goes (their
+finalizers wait for the loop). Use it for a plugin with heavy widgets (a 3D
+scene, big offscreen canvases): `kiosko plugins check` does.
+
 **The panel's fonts.** Kiosko paints `theme.fonts` with DejaVu Sans
 Condensed and DejaVu Sans Mono, which come with it (`dejavu-fonts-ttf`) so
 a frame is the same on Linux, macOS and Windows. The tests use them too

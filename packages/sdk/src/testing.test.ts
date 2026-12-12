@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { definePlugin, defineSource, defineWidget } from './plugin.ts';
 import { t } from './schema.ts';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
-import { checkPlugin, checkTaps, registerPanelFonts, renderWidget, sourceAlerts, tapWidget, widgetAlerts, widgetState } from './testing.ts';
+import { checkPlugin, checkPluginAsync, checkTaps, registerPanelFonts, renderWidget, sourceAlerts, tapWidget, widgetAlerts, widgetState } from './testing.ts';
 import { FONT_FAMILIES } from './theme.ts';
 
 const good = defineWidget({
@@ -88,6 +88,34 @@ test('checkPlugin: a clean plugin passes; it names what throws, spills over or s
   assert.ok(by('bad/sloppy').every((p) => /outside its box/.test(p)));
   assert.ok(by('bad/broken').every((p) => p === 'render threw: no data'));
   assert.deepEqual(by('bad/blank'), ['painted nothing with its demo data (add a `demo`)']);
+});
+
+test('checkPluginAsync finds the same as checkPlugin, in the same order', async () => {
+  for (const plugin of [definePlugin({ id: 'ok', name: 'Ok', version: '1.0.0', widgets: [good] }), definePlugin({ id: 'bad', name: 'Bad', version: '1.0.0', widgets: [sloppy, broken, blank] })]) {
+    const o = { themes: ['midnight', 'paper'], locales: ['en', 'es'] };
+    assert.deepEqual(await checkPluginAsync(plugin, o), checkPlugin(plugin, o));
+  }
+});
+
+test('checkPlugin paints each size on one canvas, with nothing left from the paint before', async () => {
+  // Shifts without restoring (a second paint on the same state would land 10 px further), and spills over only in Spanish.
+  const shifty = defineWidget({
+    id: 'shifty',
+    name: 'Shifty',
+    size: { min: { w: 100, h: 50 }, preferred: { w: 200, h: 100 } },
+    render(g, { box, locale }) {
+      g.translate(10, 0);
+      g.fillStyle = '#fff';
+      g.fillRect(box.x, box.y, box.w - 10, box.h);
+      if (locale === 'es') g.fillRect(box.x - 15, box.y, 5, 5);
+    },
+  });
+  const plugin = definePlugin({ id: 'p', name: 'P', version: '1.0.0', widgets: [shifty] });
+  const o = { themes: ['midnight', 'paper'], locales: ['en', 'es', 'de'] };
+  for (const issues of [checkPlugin(plugin, o), await checkPluginAsync(plugin, o)]) {
+    assert.equal(issues.length, 4 * 2, 'four sizes in two themes, in Spanish only');
+    assert.ok(issues.every((i) => i.where.endsWith(' es') && /painted \d+ px outside its box/.test(i.problem)), JSON.stringify(issues));
+  }
 });
 
 // ---------- taps (touch T2) ----------
