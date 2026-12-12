@@ -16,6 +16,7 @@
  */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { KIOSKITO_COLORWAYS } from './colors.ts';
 
 /** What each part is painted in. */
 export interface KioskitoPalette {
@@ -29,17 +30,15 @@ export interface KioskitoPalette {
   plug: number; // the cable's plug
 }
 
-/**
- * Colourways. «tangerine» is Kioskito's own: a warm orange that stands out on a shelf and
- * on a dark desk (and away from the purples and blues of tech brands), complementary
- * to the cyan of its face. «cloud» is for a limited edition.
- */
-export const KIOSKITO_PALETTES = {
-  tangerine: { shell: 0xff7a1a, body: 0xf4efe6, limb: 0x2b2f38, screen: 0x0b1020, face: 0xa5f3fc, cheek: 0xff8fab, port: 0x2b2f38, plug: 0x2b2f38 },
-  cloud: { shell: 0xf4efe6, body: 0xf4efe6, limb: 0xff7a1a, screen: 0x0b1020, face: 0xa5f3fc, cheek: 0xff8fab, port: 0x2b2f38, plug: 0xff7a1a },
-} as const satisfies Record<string, KioskitoPalette>;
+/** The colourways (colors.ts, shared with the flat drawings), as the numbers three.js takes. */
+const hex = (h: string): number => parseInt(h.slice(1), 16);
+const palette = (c: (typeof KIOSKITO_COLORWAYS)[KioskitoColorway]): KioskitoPalette => ({ shell: hex(c.shell), body: hex(c.body), limb: hex(c.limb), screen: hex(c.screen), face: hex(c.face), cheek: hex(c.cheek), port: hex(c.port), plug: hex(c.plug) });
+export const KIOSKITO_PALETTES: Record<KioskitoColorway, KioskitoPalette> = {
+  tangerine: palette(KIOSKITO_COLORWAYS.tangerine),
+  cloud: palette(KIOSKITO_COLORWAYS.cloud),
+};
 
-export type KioskitoColorway = keyof typeof KIOSKITO_PALETTES;
+export type KioskitoColorway = keyof typeof KIOSKITO_COLORWAYS;
 export const KIOSKITO_COLORS: KioskitoPalette = KIOSKITO_PALETTES.tangerine;
 
 /** The faces the screen can show. */

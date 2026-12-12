@@ -100,6 +100,7 @@ const easeBack = (x: number) => {
 };
 
 /** Kioskito's orange: its shell, its plug, the spark. */
+/** Kioskito's orange (packages/web/src/mascot/colors.ts: core can't import it). */
 const ORANGE = '#FF7A1A';
 
 /** The logo's four tiles, in its 64-unit box (the editor's and the site's mark). */

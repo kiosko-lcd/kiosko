@@ -16,19 +16,16 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { KIOSKITO_COLORWAYS } from '../packages/web/src/mascot/colors.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const out = resolve(args.includes('--out') ? args[args.indexOf('--out') + 1] : join(root, 'brand/mascot'));
 
-// The model's colourways (KIOSKITO_PALETTES), plus a lighter and a darker tone for flat shading.
-const PALETTES = {
-  tangerine: { shell: '#FF7A1A', shellLight: '#FFA45C', shellDark: '#E25F00', body: '#F4EFE6', limb: '#2B2F38', limbLight: '#4B5260', plug: '#2B2F38', port: '#2B2F38', cheek: '#FF8FAB', line: '#2B2F38' },
-  cloud: { shell: '#F4EFE6', shellLight: '#FFFFFF', shellDark: '#DDD5C7', body: '#F4EFE6', limb: '#FF7A1A', limbLight: '#FFA45C', plug: '#FF7A1A', port: '#2B2F38', cheek: '#FF8FAB', line: '#2B2F38' },
-};
+// Kioskito's colours, the same file the 3D model reads (with the flat drawings' lighter and darker tones).
 const colorway = args.includes('--colorway') ? args[args.indexOf('--colorway') + 1] : 'tangerine';
-if (!PALETTES[colorway]) throw new Error(`--colorway: one of ${Object.keys(PALETTES).join(', ')}`);
-const C = { ...PALETTES[colorway], screen: '#0B1020', screenTop: '#172554', face: '#A5F3FC' };
+if (!KIOSKITO_COLORWAYS[colorway]) throw new Error(`--colorway: one of ${Object.keys(KIOSKITO_COLORWAYS).join(', ')}`);
+const C = KIOSKITO_COLORWAYS[colorway];
 
 // Model units to pixels: 1 = 360 px, the floor at y = 430, the middle at x = 200.
 const S = 360;
