@@ -7,6 +7,7 @@ import { batch, computed, signal } from '@preact/signals';
 import { localize, pickLocale } from '@kiosko/sdk/i18n';
 import { STARTER_NAMES, type Config, type Page, type Screen, type Tile, type WidgetInstance } from '@kiosko/core/model';
 import { History } from './history.ts';
+import type { Mood } from './kioskito-moods.ts';
 import { CLIENT_ID, api, connectEvents, type AlertInfo, type AppState, type FrameEvent, type KioskoUpdateStatus, type PluginInfo, type Status, type WidgetInfo } from './api.ts';
 
 export type View = 'editor' | 'screens' | 'plugins' | 'play' | 'settings' | 'logs';
@@ -29,7 +30,7 @@ export const saving = signal<'idle' | 'pending' | 'saving' | 'saved' | 'error'>(
 export const saveError = signal<string | null>(null);
 export const lastFrame = signal<Record<string, FrameEvent>>({});
 export const logs = signal<{ at: number; scope: string; message: string }[]>([]);
-export const toast = signal<{ text: string; kind: 'info' | 'error' | 'ok' | 'warn'; at: number } | null>(null);
+export const toast = signal<{ text: string; kind: 'info' | 'error' | 'ok' | 'warn'; at: number; mood?: Mood } | null>(null);
 /** UI theme of the editor itself (not the panel's). */
 export const uiTheme = signal<'dark' | 'light'>(readUiTheme());
 export const showGrid = signal(true);
@@ -92,10 +93,13 @@ export const widget = computed<WidgetInstance | null>(() => {
   return t.widgets.find((w) => w.id === selectedWidget.value) ?? t.widgets[0] ?? null;
 });
 
-/** A message at the bottom for a while: 4 s, or 10 for a warning, which has more to say. */
-export function notify(text: string, kind: 'info' | 'error' | 'ok' | 'warn' = 'info'): void {
+/**
+ * A message at the bottom for a while: 4 s, or 10 for a warning, which has more to say.
+ * A mood puts Kioskito beside it, for the few moments worth celebrating.
+ */
+export function notify(text: string, kind: 'info' | 'error' | 'ok' | 'warn' = 'info', mood?: Mood): void {
   const ms = kind === 'warn' ? 10_000 : 4000;
-  toast.value = { text, kind, at: Date.now() };
+  toast.value = { text, kind, at: Date.now(), ...(mood ? { mood } : {}) };
   setTimeout(() => {
     if (toast.value && Date.now() - toast.value.at >= ms - 100) toast.value = null;
   }, ms);

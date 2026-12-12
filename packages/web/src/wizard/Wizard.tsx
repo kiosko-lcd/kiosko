@@ -280,7 +280,7 @@ function Welcome() {
       <div class="wiz-hello">
         {/* Kioskito, the mascot (brand/mascot), greets whoever sets Kiosko up. */}
         <p class="wiz-lead">{tr('wiz.what')}</p>
-        <img class="wiz-kioskito" src="kioskito.svg" width="85" height="110" alt="" />
+        <img class="wiz-kioskito" src="kioskito/hello.svg" width="85" height="110" alt="" />
       </div>
       <ul class="wiz-points">
         <li><Icon name="usb" size={16} /> {tr('wiz.point1')}</li>

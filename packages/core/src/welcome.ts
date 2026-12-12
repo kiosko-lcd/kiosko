@@ -1,18 +1,19 @@
 /**
  * What a panel shows when Kiosko starts, before its pages: a short boot
- * animation (Kioskito, the mascot, booting in the middle of a black screen:
- * a loading bar on its own screen and under it, then its face, and a wave;
- * the logo's four tiles coming together if its pictures can't be read), and
- * on a first run a card saying Kiosko is running and how to open the editor,
+ * animation (Kioskito, the mascot, walking in asleep and plugging the logo in;
+ * the logo lights up, it wakes and waves; the logo's four tiles coming
+ * together if its pictures can't be read), and on a first run a card saying
+ * Kiosko is running and how to open the editor, Kioskito pointing at it,
  * until its setup is done or skipped (`offersSetup`).
  *
  * Part of core, not a plugin: it must work with no plugin installed. It is
  * painted by each screen's runner (on its own thread too) at the screen's
  * own fps, in the theme's colours and the panel's language, and it is cheap:
- * the animation is 2.8 s of pictures rendered beforehand (one sheet of 42
+ * the animation is 3.8 s of pictures rendered beforehand (one sheet of 57
  * frames, assets/kioskito-boot.webp, read when a screen boots and let go
- * after; scripts/mascot-boot-frames.mjs makes it from the 3D model), the card
- * a single still frame.
+ * after), the card a single still frame (Kioskito from assets/kioskito-card.webp,
+ * read for it and let go). scripts/mascot-boot-frames.mjs makes both from the
+ * 3D model.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -240,6 +241,28 @@ export function acquireBootSprite(): { ready: Promise<BootSprite | null>; releas
       if (--held.users === 0 && sprite === held) sprite = null;
     },
   };
+}
+
+/** Kioskito still for the first-run card: pointing (beside the text) and waving (above it), in squares side by side. */
+export interface CardSprite {
+  image: Image;
+  cell: number;
+  poses: ('point' | 'wave')[];
+  /** Per pose, where it is in its square, as fractions: [left, top, right, bottom]. */
+  boxes: [number, number, number, number][];
+}
+
+/** The card's Kioskito, read each time the card is painted (rarely: it changes only with the theme, language or address). Null when it can't be read: the logo instead. */
+export async function loadCardSprite(): Promise<CardSprite | null> {
+  try {
+    const file = shipped('kioskito-card.webp');
+    const meta = shipped('kioskito-card.json');
+    if (!file || !meta) return null;
+    const m = JSON.parse(readFileSync(meta, 'utf8')) as Omit<CardSprite, 'image'>;
+    return { ...m, image: await loadImage(readFileSync(file)) };
+  } catch {
+    return null;
+  }
 }
 
 const CABLE = '#F4EFE6';
@@ -506,18 +529,25 @@ export function paintBoot(g: SKRSContext2D, w: number, h: number, ms: number, lo
  * editor (`kiosko editor`, or its address), in the panel's language, laid out
  * for the panel's shape. Still: one frame.
  */
-export function paintCard(g: SKRSContext2D, w: number, h: number, look: WelcomeLook): void {
+export function paintCard(g: SKRSContext2D, w: number, h: number, look: WelcomeLook, kioskito?: CardSprite | null): void {
   const { theme } = look;
   const tx = welcomeTexts(look.locale);
   const shape = shapeOf(w, h);
   const pad = Math.round(Math.min(w, h) * 0.08);
   const mark = shape === 'wide' ? Math.round(h * 0.42) : shape === 'tall' ? Math.round(w * 0.5) : Math.round(Math.min(w * 0.3, h * 0.28));
   const gap = Math.round(pad * 0.8);
-  const mx = shape === 'wide' ? pad + Math.round(mark * 0.1) : Math.round((w - mark) / 2);
-  // The text block: beside the mark on a strip, under it otherwise (the two centred together).
-  const bx = shape === 'wide' ? mx + mark + Math.round(mark * 0.35) : pad;
+  // What goes beside the text (on a strip) or above it: Kioskito, pointing at it or
+  // waving, a little taller than the logo would be; the logo when it can't be read.
+  const pose = kioskito ? kioskito.poses.indexOf(shape === 'wide' ? 'point' : 'wave') : -1;
+  const box = pose >= 0 ? kioskito!.boxes[pose]! : null;
+  const artH = box ? Math.round(shape === 'wide' ? h * 0.74 : mark * 1.3) : mark;
+  const cellPx = box ? artH / (box[3] - box[1]) : 0;
+  const artW = box ? Math.round((box[2] - box[0]) * cellPx) : mark;
+  const mx = shape === 'wide' ? pad + Math.round(mark * 0.1) : Math.round((w - artW) / 2);
+  // The text block: beside the art on a strip, under it otherwise (the two centred together).
+  const bx = shape === 'wide' ? mx + artW + Math.round(mark * 0.35) : pad;
   const bw = w - bx - pad;
-  const bh = shape === 'wide' ? h - 2 * pad : h - 2 * pad - mark - gap;
+  const bh = shape === 'wide' ? h - 2 * pad : h - 2 * pad - artH - gap;
   const bold = theme.fonts.sansBold;
   const sans = theme.fonts.sans;
   const mono = theme.fonts.monoBold;
@@ -546,10 +576,17 @@ export function paintCard(g: SKRSContext2D, w: number, h: number, look: WelcomeL
   let L = layout(k);
   while (k > 12 && (L.height > bh || !L.fits)) L = layout(--k);
   // At the smallest size the title may take two lines.
-  const my = shape === 'wide' ? Math.round((h - mark) / 2) : Math.max(pad, Math.round((h - mark - gap - L.height) / 2));
-  paintBackground(g, w, h, theme, mx + mark / 2, my + mark / 2, 1);
-  paintMark(g, mx, my, mark, theme);
-  let y = shape === 'wide' ? pad + Math.max(0, Math.round((bh - L.height) / 2)) : my + mark + gap;
+  const my = shape === 'wide' ? Math.round((h - artH) / 2) : Math.max(pad, Math.round((h - artH - gap - L.height) / 2));
+  paintBackground(g, w, h, theme, mx + artW / 2, my + artH / 2, 1);
+  if (box) {
+    const c = kioskito!.cell;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(kioskito!.image, pose * c, 0, c, c, mx - box[0] * cellPx, my - box[1] * cellPx, cellPx, cellPx);
+  } else {
+    paintMark(g, mx, my, mark, theme);
+  }
+  let y = shape === 'wide' ? pad + Math.max(0, Math.round((bh - L.height) / 2)) : my + artH + gap;
   const ax = center ? w / 2 : bx;
   const align = center ? 'center' : 'left';
   for (const line of L.title) {

@@ -479,3 +479,35 @@ export function bootAt(k: Kioskito, t: number): void {
     k.head.rotation.z = 0.08 * raise;
   }
 }
+
+/** Kioskito on the panels' first-run card (welcome.ts in core), next to the editor's address. */
+export type CardPose = 'point' | 'wave';
+
+/**
+ * Kioskito still, for the first-run card: `point`, turned a little and pointing,
+ * its arm out to the screen's right, where the card says how to open the editor;
+ * `wave`, facing the camera, glad, for a card that has its text underneath.
+ * Its cable stays: here it is plugged in, and the card shows it.
+ */
+export function cardAt(k: Kioskito, pose: CardPose): void {
+  k.setPose('stand');
+  k.setCable(true);
+  k.setScreen(1);
+  k.root.position.y = 0;
+  k.body.scale.set(1, 1, 1);
+  k.face.group.scale.set(1, 1, 1);
+  k.face.eyeL.scale.y = k.face.eyeR.scale.y = 1;
+  k.setExpression('happy');
+  if (pose === 'point') {
+    k.root.rotation.y = 0.42;
+    k.armR.rotation.z = 1.42;
+    k.armR.rotation.x = -0.35;
+    k.armL.rotation.z = -0.3;
+    k.head.rotation.z = -0.06;
+  } else {
+    k.root.rotation.y = 0.12;
+    k.armR.rotation.z = 2.25;
+    k.armR.rotation.x = 0.55;
+    k.head.rotation.z = -0.08;
+  }
+}

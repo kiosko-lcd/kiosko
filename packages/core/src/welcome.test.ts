@@ -7,7 +7,7 @@ import { normalize } from './config/store.ts';
 import { registerFonts } from './fonts.ts';
 import { Registry } from './registry.ts';
 import { Runtime, type FrameInfo } from './runtime.ts';
-import { BOOT_MS, BOOT_STILL_MS, BOOT_WINDOW_MS, acquireBootSprite, CARD_EVERY_MS, cardUrl, editorUrl, paintBoot, paintCard, shapeOf, welcomeDue, welcomeTexts } from './welcome.ts';
+import { BOOT_MS, BOOT_STILL_MS, BOOT_WINDOW_MS, acquireBootSprite, CARD_EVERY_MS, cardUrl, editorUrl, loadCardSprite, paintBoot, paintCard, shapeOf, welcomeDue, welcomeTexts } from './welcome.ts';
 
 process.env.KIOSKO_QUIET = '1';
 
@@ -140,4 +140,32 @@ test('Kioskito: its pictures last the animation, it switches the logo on, on any
   const next = acquireBootSprite();
   assert.notEqual(await next.ready, sp);
   next.release();
+});
+
+test('the card: Kioskito beside the text on a strip (pointing at it), above it otherwise; the logo if its picture is missing', async () => {
+  registerFonts();
+  const sp = await loadCardSprite();
+  assert.ok(sp, 'assets/kioskito-card.webp and .json are read');
+  assert.deepEqual(sp.poses, ['point', 'wave']);
+  assert.equal(sp.image.width, sp.poses.length * sp.cell);
+  const theme = THEMES[0]!;
+  const look = { theme, locale: 'en', url: 'http://127.0.0.1:7420' };
+  const orangeIn = (g: ReturnType<ReturnType<typeof createCanvas>['getContext']>, x: number, y: number, w: number, h: number) => {
+    const d = g.getImageData(x, y, w, h).data;
+    let n = 0;
+    for (let k = 0; k < d.length; k += 4) if (d[k]! > 200 && d[k + 1]! > 90 && d[k + 1]! < 150 && d[k + 2]! < 80) n++;
+    return n;
+  };
+  for (const [w, h] of [[1920, 462], [480, 480], [462, 1920], [320, 240]] as const) {
+    const c = createCanvas(w, h);
+    const g = c.getContext('2d');
+    paintCard(g, w, h, look, sp);
+    const withIt = createHash('sha256').update(g.getImageData(0, 0, w, h).data).digest('hex');
+    // Where it stands: the left of a strip, the top half otherwise.
+    const [x, y, bw, bh] = shapeOf(w, h) === 'wide' ? [0, 0, Math.round(w * 0.25), h] : [0, 0, w, Math.round(h / 2)];
+    assert.ok(orangeIn(g, x, y, bw, bh) > w * h * 0.002, `${w}×${h}: Kioskito`);
+    paintCard(g, w, h, look, null);
+    assert.ok(orangeIn(g, x, y, bw, bh) < 50, `${w}×${h}: without it, the logo in the theme's colours`);
+    assert.notEqual(createHash('sha256').update(g.getImageData(0, 0, w, h).data).digest('hex'), withIt);
+  }
 });

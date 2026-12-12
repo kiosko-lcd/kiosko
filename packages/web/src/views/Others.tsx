@@ -13,13 +13,14 @@ import { route } from '../store.ts';
 import { KioskoCard, kioskoCount } from './KioskoUpdate.tsx';
 import { Resources } from '../resources.tsx';
 import { ReportButton } from './Report.tsx';
+import type { Mood } from '../kioskito.tsx';
 
 /** Runs a plugin action, shows how it went and takes the new state. */
-async function pluginAction(run: () => Promise<AppState | { state: AppState; problem: string | null }>, done: string): Promise<void> {
+async function pluginAction(run: () => Promise<AppState | { state: AppState; problem: string | null }>, done: string, mood?: Mood): Promise<void> {
   try {
     const r = await serverChange(run);
     const problem = 'problem' in r ? r.problem : null;
-    notify(problem ?? done, problem ? 'error' : 'ok');
+    notify(problem ?? done, problem ? 'error' : 'ok', problem ? undefined : mood);
   } catch (err) {
     notify(errorText(err), 'error');
   }
@@ -311,7 +312,7 @@ function InstalledPlugins() {
   const ownFolder = (p: PluginInfo) => !p.builtin && !p.origin.startsWith('npm:');
   const install = async (spec: string) => {
     setBusy(true);
-    await pluginAction(() => api.install(spec), tr('toast.installed'));
+    await pluginAction(() => api.install(spec), tr('toast.installed'), 'love');
     setBusy(false);
   };
   const [copied, setCopied] = useState(false);

@@ -16,6 +16,7 @@ import { DemoBanner, demoBootError } from './demo/ui.tsx';
 import { KioskoNotice, kioskoCount, watchKioskoUpdates } from './views/KioskoUpdate.tsx';
 import { Wizard, offerWizard, wizardOpen } from './wizard/Wizard.tsx';
 import { playSplash, wantSplash } from './mascot/splash.ts';
+import { Kioskito, kioskitoHtml } from './kioskito.tsx';
 
 const NAV: { id: View; icon: string }[] = [
   { id: 'editor', icon: 'layout-dashboard' },
@@ -140,8 +141,8 @@ function App() {
       )}
       {wizardOpen.value && <Wizard />}
       {toast.value && (
-        <div class={`toast ${toast.value.kind}`} role="status">
-          <Icon name={toast.value.kind === 'error' ? 'circle-alert' : toast.value.kind === 'ok' ? 'circle-check' : toast.value.kind === 'warn' ? 'triangle-alert' : 'info'} size={16} /> {toast.value.text}
+        <div class={`toast ${toast.value.kind}${toast.value.mood ? ' with-kioskito' : ''}`} role="status">
+          {toast.value.mood ? <Kioskito mood={toast.value.mood} size={44} class="toast-kioskito" /> : <Icon name={toast.value.kind === 'error' ? 'circle-alert' : toast.value.kind === 'ok' ? 'circle-check' : toast.value.kind === 'warn' ? 'triangle-alert' : 'info'} size={16} />} {toast.value.text}
         </div>
       )}
     </div>
@@ -178,5 +179,5 @@ booting
     watchKioskoUpdates();
   })
   .catch((err) => {
-    document.getElementById('app')!.innerHTML = KIOSKO_DEMO ? demoBootError(err) : `<div class="boot-error"><h1>Kiosko</h1><p>${t('bootError', { error: String(err) })}</p></div>`;
+    document.getElementById('app')!.innerHTML = KIOSKO_DEMO ? demoBootError(err) : `<div class="boot-error">${kioskitoHtml('wow', 120)}<h1>Kiosko</h1><p>${t('bootError', { error: String(err) })}</p></div>`;
   });

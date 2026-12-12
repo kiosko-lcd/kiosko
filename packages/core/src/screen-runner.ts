@@ -23,7 +23,7 @@ import { ThemeClock } from './config/theme-schedule.ts';
 import { encodePng, pack, quantize, unpackToRgba, unwrapFrame, wrapFrame, type WireFrame } from './frame-adapt.ts';
 import { CANVAS, baseContext, kit, resolveLocale, type LogFn } from './env.ts';
 import { offersSetup } from './config/starter.ts';
-import { BOOT_FPS, BOOT_MS, BOOT_STILL_MS, CARD_EVERY_MS, CARD_MS, FIRST_CARD_MS, acquireBootSprite, cardUrl, paintBoot, paintCard, welcomeDue } from './welcome.ts';
+import { BOOT_FPS, BOOT_MS, BOOT_STILL_MS, CARD_EVERY_MS, CARD_MS, FIRST_CARD_MS, acquireBootSprite, cardUrl, loadCardSprite, paintBoot, paintCard, welcomeDue } from './welcome.ts';
 import { registerFonts, setFontLocale } from './fonts.ts';
 import { FrameStats, type ScreenFrameStats } from './frame-stats.ts';
 import type { Registry } from './registry.ts';
@@ -1001,7 +1001,7 @@ export class ScreenRunner implements Runner {
     registerFonts();
     setFontLocale(look.locale);
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
-    paintCard(canvas.getContext('2d'), screen.width, screen.height, look);
+    paintCard(canvas.getContext('2d'), screen.width, screen.height, look, await loadCardSprite());
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: now, image: lazyJpeg(canvas), tiles: [], interlude: 'kiosko/welcome', sleeping: false };
     this.rt.frame(this.lastInfo);

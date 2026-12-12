@@ -3,7 +3,9 @@
 // (bootAt in packages/web/src/mascot/model.ts), walking on the spot and without
 // its cable, as square frames on a transparent background in one sprite sheet.
 // Core's welcome.ts moves them across the panel and draws the cable, the plug,
-// the spark and the logo.
+// the spark and the logo. Also Kioskito still for the first-run card
+// (cardAt): kioskito-card.webp, pointing and waving side by side, and
+// kioskito-card.json, each pose's box in its square.
 //
 //   node scripts/mascot-boot-frames.mjs [--cell 256] [--fps 15]
 //
@@ -38,7 +40,7 @@ try {
   // The page: the model on its stage, and a function that renders every frame into a sheet.
   const page = `
     import { createStage } from ${JSON.stringify(join(root, 'packages/web/src/mascot/stage.ts'))};
-    import { bootAt, BOOT_SECONDS, BOOT_ARRIVE, BOOT_PLUG, BOOT_AWAKE } from ${JSON.stringify(join(root, 'packages/web/src/mascot/model.ts'))};
+    import { bootAt, cardAt, BOOT_SECONDS, BOOT_ARRIVE, BOOT_PLUG, BOOT_AWAKE } from ${JSON.stringify(join(root, 'packages/web/src/mascot/model.ts'))};
     window.renderSheet = async (cell, fps) => {
       const big = cell * 2;
       const canvas = document.createElement('canvas');
@@ -96,6 +98,34 @@ try {
       stage.dispose();
       return { data: sheet.toDataURL('image/webp', 0.9), meta: { cell, columns, frames, fps, arrive: BOOT_ARRIVE, plug: BOOT_PLUG, awake: BOOT_AWAKE, feet: r3(all[frames - 1][3]), left: r3(Math.min(...turned.map((b) => b[0]))), right: r3(Math.max(...turned.map((b) => b[2]))), port, hand } };
     };
+    // The first-run card's Kioskito: still, pointing (beside the text) and waving (above it), side by side.
+    window.renderCard = async (cell) => {
+      const big = cell * 2;
+      const canvas = document.createElement('canvas');
+      const stage = createStage(canvas, { pixelRatio: 1 });
+      stage.resize(big, big);
+      await stage.warm();
+      const poses = ['point', 'wave'];
+      const sheet = document.createElement('canvas');
+      sheet.width = poses.length * cell;
+      sheet.height = cell;
+      const g = sheet.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high';
+      const boxes = [];
+      poses.forEach((pose, i) => {
+        cardAt(stage.kioskito, pose);
+        stage.render();
+        g.drawImage(canvas, big * 0.06, big * 0.03, big * 0.9, big * 0.9, i * cell, 0, cell, cell);
+        const d = g.getImageData(i * cell, 0, cell, cell).data;
+        const b = [cell, cell, 0, 0];
+        for (let y = 0; y < cell; y++) for (let x = 0; x < cell; x++) if (d[(y * cell + x) * 4 + 3] > 200) {
+          b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x + 1); b[3] = Math.max(b[3], y + 1);
+        }
+        boxes.push(b.map((v) => Math.round((v / cell) * 1000) / 1000));
+      });
+      stage.dispose();
+      return { data: sheet.toDataURL('image/webp', 0.92), meta: { cell, poses, boxes } };
+    };
     document.title = 'ready';
   `;
   await build({ stdin: { contents: page, resolveDir: root, loader: 'js' }, bundle: true, format: 'esm', outfile: join(scratch, 'page.js'), logLevel: 'warning', nodePaths: [join(root, 'node_modules')] });
@@ -149,6 +179,10 @@ try {
     writeFileSync(join(out, 'kioskito-boot.webp'), Buffer.from(data.slice(data.indexOf(',') + 1), 'base64'));
     writeFileSync(join(out, 'kioskito-boot.json'), JSON.stringify(meta).replace(/,"(?=[a-z])/g, ',\n  "').replace(/^{/, '{\n  ').replace(/}$/, '\n}\n'));
     console.log(`${join(out, 'kioskito-boot.webp')}: ${meta.frames} frames of ${cell} px at ${fps} fps, ${meta.columns} a row`);
+    const card = await evaluate(`renderCard(${cell * 2})`);
+    writeFileSync(join(out, 'kioskito-card.webp'), Buffer.from(card.data.slice(card.data.indexOf(',') + 1), 'base64'));
+    writeFileSync(join(out, 'kioskito-card.json'), JSON.stringify(card.meta) + '\n');
+    console.log(`${join(out, 'kioskito-card.webp')}: ${card.meta.poses.join(', ')}, ${card.meta.cell} px`);
     ws.close();
   } finally {
     chrome.kill();

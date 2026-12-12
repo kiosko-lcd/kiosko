@@ -7,6 +7,7 @@ import { app, config, widgets } from '../store.ts';
 import { addWidgetSomewhere, dragging } from './Stage.tsx';
 import { DemoThumb } from '../demo/ui.tsx';
 import { themeChoice } from '@kiosko/core/theme-schedule';
+import { Kioskito } from '../kioskito.tsx';
 
 const CAT_ICON: Record<string, string> = {
   agents: 'bot',
@@ -94,7 +95,7 @@ export function Library() {
             </div>
           );
         })}
-        {!list.length && <div class="empty-note">{tr('library.empty')}</div>}
+        {!list.length && <div class="empty-note"><Kioskito mood="wow" size={72} class="note-kioskito" /><div>{tr('library.empty')}</div></div>}
       </div>
     </aside>
   );

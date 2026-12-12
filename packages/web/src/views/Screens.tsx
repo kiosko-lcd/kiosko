@@ -31,6 +31,7 @@ import { FirmwareOffer, RemoteBacklight, RemoteFoundItem, RemoteSettings } from 
 import { AddBrowserItem, BrowserSettings, NetworkScreensCard, SoundSettings, useBrowserState } from './Browser.tsx';
 import type { BrowserState, JsonSchema, PluginDeviceInfo, RemoteFound, Status, TapOutcome, UsbSeen } from '../api.ts';
 import { FIRST_TAB, LIST_HASH, NETWORK_HASH, actingWidgets, connectionAttention, driverChange, optionDefaults, parseScreensRoute, pickTab, pluginOptionsSet, screenHash, tabParts, tabsFor, touchWith, type Attention, type ScreenTab } from './screens-route.ts';
+import { Kioskito } from '../kioskito.tsx';
 
 type ScreenStatus = Status['screens'][number];
 type SetScreen = (fn: (x: Screen) => void, key?: string) => void;
@@ -1316,7 +1317,7 @@ function LiveThumb({ s }: { s: Screen }) {
   if (!KIOSKO_DEMO && !at) {
     return (
       <div class="live-none">
-        <Icon name={!s.enabled ? 'power-off' : st?.paused ? 'usb' : 'image-off'} size={15} /> {!s.enabled ? tr('screens.disabled') : st?.paused ? tr('screens.paused') : tr('screens.noPicture')}
+        {s.enabled && st?.paused ? <Kioskito mood="sleep" size={40} /> : <Icon name={!s.enabled ? 'power-off' : 'image-off'} size={15} />} {!s.enabled ? tr('screens.disabled') : st?.paused ? tr('screens.paused') : tr('screens.noPicture')}
       </div>
     );
   }

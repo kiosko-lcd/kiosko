@@ -137,8 +137,23 @@ configuration turns it off.
 The plug and the z are bigger than on the figure, on purpose: to be seen from
 across a room.
 
-The faces are made for the editor too: `sleep` when no panel is connected,
-`wow` for an update, `love` when a plugin is installed. They are not used there yet.
+On a first run, the card that says how to open the editor has Kioskito too
+(the same script, `cardAt` in the model: `kioskito-card.webp`, two stills).
+Beside the text on a strip, it points at the address. Above the text on a
+square or a screen standing up, it waves.
+
+## In the editor
+
+Kioskito shows up only at the few moments worth it, as flat drawings
+(`packages/web/public/kioskito/`, copies of the ones here; `src/kioskito.tsx`):
+
+- `sleep`: no panel to design for yet, and a panel unplugged (paused).
+- `wow`: a new Kiosko is out (Plugins → Updates), a widget search with no
+  match, and Kiosko unreachable when the editor opens.
+- `love`: in the notice when a plugin has just been installed.
+- `hello`: the setup wizard's welcome.
+
+Elsewhere it stays out of the way: it is a welcome, not decoration.
 
 ## Rules
 
