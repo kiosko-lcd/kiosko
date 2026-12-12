@@ -16,6 +16,7 @@ import { Icon } from '../icons.tsx';
 import { locale } from '../store.ts';
 import { exportScreen, resetDemo, thumbnail } from './transport.ts';
 import { docsUrl } from '../i18n.ts';
+import { kioskitoHtml } from '../kioskito-moods.ts';
 
 const REPO = 'https://github.com/kiosko-lcd/kiosko';
 
@@ -135,5 +136,5 @@ export { exportScreen };
 /** The boot error, in the demo's words. */
 export function demoBootError(err: unknown): string {
   const msg = String(err instanceof Error ? err.message : err).replace(/[<>&]/g, '');
-  return `<div class="boot-error"><h1>Kiosko</h1><p>${dt('bootError')}: ${msg}</p><p><a href="${docsUrl()}">${dt('install')}</a></p></div>`;
+  return `<div class="boot-error">${kioskitoHtml('wow', 120)}<h1>Kiosko</h1><p>${dt('bootError')}: ${msg}</p><p><a href="${docsUrl()}">${dt('install')}</a></p></div>`;
 }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>{{t:meta-title}}</title>
   <meta name="description" content="{{a:meta-description}}" />
-  <meta name="theme-color" content="#05060a" />
+  <meta name="theme-color" content="#0b0806" />
   <link rel="canonical" href="{{URL}}" />
 {{ALTERNATES}}
   <meta property="og:title" content="{{a:og-title}}" />
@@ -70,6 +70,8 @@
               <!-- What kiosko-plugin-doom paints, recorded (the game's 320×200 at 4:3): the 3D panel shows
                    its frames in the Doom section, and without 3D it plays here, on the picture. Loaded
                    only when that section comes. -->
+              <!-- Kioskito switching Kiosko on, as the panels do when it starts: in its section, the same way. -->
+              <video class="kioskito" data-webm="{{ROOT}}{{KIOSKITO_WEBM}}" data-mp4="{{ROOT}}{{KIOSKITO_VIDEO}}" poster="{{ROOT}}{{KIOSKITO_POSTER}}" width="1920" height="462" muted loop playsinline preload="none"></video>
               <video class="doom" data-webm="{{ROOT}}{{DOOM_WEBM}}" data-mp4="{{ROOT}}{{DOOM_VIDEO}}" poster="{{ROOT}}{{DOOM_POSTER}}" width="320" height="240" muted loop playsinline preload="none"></video>
             </div>
           </div>
@@ -179,6 +181,19 @@
             <p><a href="{{DOCS_REMOTE}}">{{t:wifi-screens-guide}}</a></p>
             <p class="fine"><a href="{{DOCS_BROWSER}}">{{t:browser-screens-link}}</a></p>
           </div>
+        </div>
+      </section>
+
+      <!-- Kiosko's mascot. The panel plays a recording of its boot animation (scripts/mascot-boot-film.ts). -->
+      <section class="step left kioskito" data-step="kioskito">
+        <div class="copy">
+          <img class="mascot" src="{{ROOT}}{{KIOSKITO_PICTURE}}" width="180" height="180" alt="{{t:kioskito-alt}}" loading="lazy" />
+          <p class="kicker">{{t:kioskito-kicker}}</p>
+          <h2>{{t:kioskito-title}}</h2>
+          <p>{{t:kioskito-body}}</p>
+          <p class="fine">
+            <a href="https://github.com/kiosko-lcd/kiosko/tree/main/brand/mascot">{{t:kioskito-link}}</a>
+          </p>
         </div>
       </section>
 

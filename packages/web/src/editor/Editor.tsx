@@ -14,15 +14,14 @@ import { Library } from './Library.tsx';
 import { Stage } from './Stage.tsx';
 import { allTemplates, pageFromTemplate } from './templates.ts';
 import { DemoLiveOff } from '../demo/ui.tsx';
+import { Kioskito } from '../kioskito.tsx';
 
 export function Editor() {
   const s = screen.value;
   if (!s) {
     return (
       <div class="empty-state">
-        <div class="empty-art">
-          <Icon name="monitor-smartphone" size={40} />
-        </div>
+        <Kioskito mood="sleep" size={150} class="empty-kioskito" />
         <h2>{tr('stage.noScreen')}</h2>
         <p class="muted">{tr('stage.noScreenHint')}</p>
         <button class="btn primary" onClick={() => go('screens')}>

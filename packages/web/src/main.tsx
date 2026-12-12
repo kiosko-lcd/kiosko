@@ -15,6 +15,8 @@ import { startTour, touring } from './demo/tour.ts';
 import { DemoBanner, demoBootError } from './demo/ui.tsx';
 import { KioskoNotice, kioskoCount, watchKioskoUpdates } from './views/KioskoUpdate.tsx';
 import { Wizard, offerWizard, wizardOpen } from './wizard/Wizard.tsx';
+import { playSplash, wantSplash } from './mascot/splash.ts';
+import { Kioskito, kioskitoHtml } from './kioskito.tsx';
 
 const NAV: { id: View; icon: string }[] = [
   { id: 'editor', icon: 'layout-dashboard' },
@@ -31,13 +33,13 @@ function Logo() {
     <svg class="logo" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
       <defs>
         <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#8B5CF6" />
-          <stop offset="1" stop-color="#22D3EE" />
+          <stop offset="0" stop-color="#FF7A1A" />
+          <stop offset="1" stop-color="#FF4F6D" />
         </linearGradient>
       </defs>
       <rect x="6" y="6" width="30" height="22" rx="5" fill="url(#lg)" />
-      <rect x="40" y="6" width="18" height="22" rx="5" fill="#22D3EE" opacity=".55" />
-      <rect x="6" y="32" width="18" height="26" rx="5" fill="#8B5CF6" opacity=".55" />
+      <rect x="40" y="6" width="18" height="22" rx="5" fill="#FF4F6D" opacity=".55" />
+      <rect x="6" y="32" width="18" height="26" rx="5" fill="#FF7A1A" opacity=".55" />
       <rect x="28" y="32" width="30" height="26" rx="5" fill="url(#lg)" opacity=".85" />
     </svg>
   );
@@ -139,8 +141,8 @@ function App() {
       )}
       {wizardOpen.value && <Wizard />}
       {toast.value && (
-        <div class={`toast ${toast.value.kind}`} role="status">
-          <Icon name={toast.value.kind === 'error' ? 'circle-alert' : toast.value.kind === 'ok' ? 'circle-check' : toast.value.kind === 'warn' ? 'triangle-alert' : 'info'} size={16} /> {toast.value.text}
+        <div class={`toast ${toast.value.kind}${toast.value.mood ? ' with-kioskito' : ''}`} role="status">
+          {toast.value.mood ? <Kioskito mood={toast.value.mood} size={44} class="toast-kioskito" /> : <Icon name={toast.value.kind === 'error' ? 'circle-alert' : toast.value.kind === 'ok' ? 'circle-check' : toast.value.kind === 'warn' ? 'triangle-alert' : 'info'} size={16} />} {toast.value.text}
         </div>
       )}
     </div>
@@ -165,13 +167,17 @@ effect(() => {
 // The store's parts (store-kit) show what needs a script only on `html.js`, as on the site.
 document.documentElement.classList.add('js');
 render(<App />, document.getElementById('app')!);
-boot()
-  .then(() => {
+const booting = boot();
+// Kioskito says hello while the editor loads (mascot/splash.ts); dialogs wait for it.
+const greeted = wantSplash() ? playSplash(booting) : Promise.resolve();
+booting
+  .then(async () => {
+    await greeted;
     // The site's front page shows the editor driving itself (demo/tour.ts).
     if (KIOSKO_DEMO && touring()) startTour();
     else offerWizard();
     watchKioskoUpdates();
   })
   .catch((err) => {
-    document.getElementById('app')!.innerHTML = KIOSKO_DEMO ? demoBootError(err) : `<div class="boot-error"><h1>Kiosko</h1><p>${t('bootError', { error: String(err) })}</p></div>`;
+    document.getElementById('app')!.innerHTML = KIOSKO_DEMO ? demoBootError(err) : `<div class="boot-error">${kioskitoHtml('wow', 120)}<h1>Kiosko</h1><p>${t('bootError', { error: String(err) })}</p></div>`;
   });

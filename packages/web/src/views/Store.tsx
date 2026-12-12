@@ -369,7 +369,7 @@ export function InstallDialog({ p, st, risky = p.riskyOptions, onClose }: { p: S
     setBusy(true);
     try {
       const r = await serverChange(() => api.installFromStore(p.id, release.version, p.tier === 'found'));
-      notify(r.problem ?? t('store.done', { name: textIn(p.name, lang), v: release.version }), r.problem ? 'error' : 'ok');
+      notify(r.problem ?? t('store.done', { name: textIn(p.name, lang), v: release.version }), r.problem ? 'error' : 'ok', r.problem ? undefined : 'love');
       await loadStore();
       ref.current?.close();
       onClose();

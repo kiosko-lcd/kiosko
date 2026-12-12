@@ -122,6 +122,8 @@ export async function buildSite({ out, editorOptions }) {
   // The Doom section's recording (kiosko-plugin-doom's interlude, 16 s of Freedoom's demo, 320×240,
   // VP9 and H.264: some browsers have only one of them) and its first picture: made once with the plugin's engine and kept here, like card.jpg.
   for (const f of ['doom.webm', 'doom.mp4', 'doom.jpg']) copyFileSync(join(here, f), join(assets, f));
+  // Kioskito's section: the panels' boot animation filmed (scripts/mascot-boot-film.ts), and the mascot waving.
+  for (const f of ['kioskito.webm', 'kioskito.mp4', 'kioskito.jpg', 'kioskito.webp']) copyFileSync(join(here, f), join(assets, f));
 
   // The first page of the sample screen that has something moving: the picture the panel starts with.
   const poster = gallery.pages.find((p) => p.name === 'Cats') ?? gallery.pages[0];
@@ -135,6 +137,10 @@ export async function buildSite({ out, editorOptions }) {
     DOOM_VIDEO: `demo/assets/doom.mp4?v=${hash('doom.mp4')}`,
     DOOM_WEBM: `demo/assets/doom.webm?v=${hash('doom.webm')}`,
     DOOM_POSTER: `demo/assets/doom.jpg?v=${hash('doom.jpg')}`,
+    KIOSKITO_VIDEO: `demo/assets/kioskito.mp4?v=${hash('kioskito.mp4')}`,
+    KIOSKITO_WEBM: `demo/assets/kioskito.webm?v=${hash('kioskito.webm')}`,
+    KIOSKITO_POSTER: `demo/assets/kioskito.jpg?v=${hash('kioskito.jpg')}`,
+    KIOSKITO_PICTURE: `demo/assets/kioskito.webp?v=${hash('kioskito.webp')}`,
     PLUGINS: (lang, prefix) => pluginCards(gallery, texts, lang, prefix),
     PLUGIN_COUNT: (lang) => String(offered(gallery, lang).length),
     // What the store offers in that language: the button says how many it will find there.

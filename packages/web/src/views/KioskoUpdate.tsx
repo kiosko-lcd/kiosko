@@ -13,6 +13,7 @@ import { Icon } from '../icons.tsx';
 import { dateTime, errorText, listOf, sentences, t, tr } from '../i18n.ts';
 import { en, type Key } from '../lang/index.ts';
 import { app, kioskoStatus, notify, online, serverVersion } from '../store.ts';
+import { Kioskito } from '../kioskito.tsx';
 
 const DISMISSED = 'kiosko.updateDismissed';
 const AWAITING = 'kiosko.updatingTo';
@@ -296,8 +297,8 @@ export function KioskoCard() {
   return (
     <section class="card kupd-card">
       <div class="card-head">
-        <h3>
-          <Icon name="sparkles" size={16} /> {t('updates.kiosko', { latest: k.latest, current: k.current })}
+        <Kioskito mood="wow" size={46} class="kupd-kioskito" />
+        <h3>{t('updates.kiosko', { latest: k.latest, current: k.current })}
         </h3>
         <div class="tb-spacer" />
         {u.canUpdate && (

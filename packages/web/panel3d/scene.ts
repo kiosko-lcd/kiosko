@@ -31,7 +31,7 @@ const LEVELS: Record<Quality, { ratio: number; samples: number; mirror: number; 
 };
 const ORDER: Quality[] = ['high', 'medium', 'low'];
 
-const BACKGROUND = 0x05060a;
+const BACKGROUND = 0x0b0806;
 /** How far back the panels lean. */
 const TILT = THREE.MathUtils.degToRad(8);
 /** How high over the desk they float. */
@@ -190,12 +190,12 @@ export class Scene3D {
     key.shadow.camera.near = 2;
     key.shadow.camera.far = 22;
     this.key = key;
-    const rim = new THREE.DirectionalLight(0x7f9fff, 0.6);
+    const rim = new THREE.DirectionalLight(0xffb98a, 0.55);
     rim.position.set(4.5, 3.5, -5);
     scene.add(key, key.target, rim);
 
     // Polished, but not so much that the lamp shows on it as a hot spot.
-    const desk = new THREE.Mesh(new THREE.CircleGeometry(60, 96), new THREE.MeshPhysicalMaterial({ color: 0x0b0d12, roughness: 0.46, metalness: 0 }));
+    const desk = new THREE.Mesh(new THREE.CircleGeometry(60, 96), new THREE.MeshPhysicalMaterial({ color: 0x120e0b, roughness: 0.46, metalness: 0 }));
     desk.rotation.x = -Math.PI / 2;
     desk.receiveShadow = true;
     this.desk = desk;

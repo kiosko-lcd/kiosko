@@ -96,7 +96,8 @@ static void crash_cb(void *arg)
 
 // ---- the screen's own pages ------------------------------------------------------------
 
-static const uint16_t BG = RGB565(14, 20, 32), FG = RGB565(240, 244, 250), MUT = RGB565(150, 165, 190), ACC = RGB565(90, 160, 255);
+// Kiosko's colours, as on its site: a warm near-black, warm white and grey, and Kioskito's orange for the titles.
+static const uint16_t BG = RGB565(16, 12, 9), FG = RGB565(244, 239, 233), MUT = RGB565(179, 170, 159), ACC = RGB565(255, 138, 61);
 
 typedef struct { const char *title; const char **lines; int n; uint16_t color; } page_t;
 

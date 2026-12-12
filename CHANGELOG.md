@@ -17,6 +17,36 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+### Added
+
+- **Kioskito, Kiosko's mascot.** A little LCD panel that walks: its head
+  is the panel, its face is on the screen, its tail a USB-C cable. One 3D
+  model feeds all of it, and `brand/mascot` has the character, its
+  colours, stickers, an A4 sheet and a 3D-printable figure.
+- **The panels switch on with Kioskito.** At start each panel plays it
+  walking in asleep with its cable's plug, plugging the logo in, and
+  waking up as the logo lights up in the theme's colours (about four
+  seconds; a square or standing screen gets a shorter version, e-paper a
+  still). `bootAnimation: false` still turns it off.
+- **Kioskito on the first-run card**, pointing at the editor's address,
+  and in the editor at the few moments worth it: asleep with no panel or
+  an unplugged one, surprised by a new Kiosko, an empty search or a
+  service that can't be reached, in love when a plugin installs. It also
+  greets you in the setup wizard and when the editor opens.
+- **The Windows installer has Kiosko's icon** (installer, Start menu,
+  Apps) and Kioskito on its pages.
+
+### Changed
+
+- **Kiosko is orange now**, Kioskito's colour, instead of violet and
+  cyan: the editor, the site, the store and the logo. Cyan stays for
+  links. The site's blacks are warm. Panel themes don't change.
+- **Text on orange is near-black** (6 to 8.5:1) instead of white, which
+  was 2.4 to 3.2:1 and below WCAG AA. The editor's light theme writes in
+  a deeper orange and red so they stay readable on white.
+- **Screen firmware 0.1.7**: its own pages (the pairing code, hold BOOT,
+  setup) in the same colours. Kiosko offers it to paired screens.
+
 ### Fixed
 
 - **`kiosko plugins check` no longer runs out of memory with heavy

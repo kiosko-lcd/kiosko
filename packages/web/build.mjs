@@ -24,6 +24,9 @@ function editorOptions(outdir, { demo = false } = {}) {
     outdir,
     bundle: true,
     format: 'esm',
+    // Three.js, for the start-up animation (src/mascot), comes in a chunk of its own, loaded only when it plays.
+    splitting: true,
+    chunkNames: 'chunks/[name]-[hash]',
     target: ['es2022', 'chrome110', 'firefox115', 'safari16'],
     jsx: 'automatic',
     jsxImportSource: 'preact',

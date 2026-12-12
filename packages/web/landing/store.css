@@ -3,20 +3,20 @@
 @import '../store-kit/kit.css';
 :root {
   color-scheme: dark;
-  --bg: #05060a;
-  --panel: #0d1118;
-  --panel-2: #121722;
-  --ink: #eef1f7;
-  --dim: #a2abbd;
-  --faint: #737c91;
+  --bg: #0b0806;
+  --panel: #15110e;
+  --panel-2: #1c1713;
+  --ink: #f4efe9;
+  --dim: #b3aa9f;
+  --faint: #8a8174;
   --line: rgba(255, 255, 255, 0.1);
   --line-2: rgba(255, 255, 255, 0.2);
-  --accent: #8b7bff;
+  --accent: #ff8a3d;
   --accent-2: #22d3ee;
   --ok: #34d399;
   --warn: #fbbf24;
-  --grad: linear-gradient(135deg, #8b5cf6 0%, #6366f1 45%, #22d3ee 100%);
-  --tint: #8b7bff;
+  --grad: linear-gradient(135deg, #ff8a2a 0%, #ff6a3d 50%, #ff4f6d 100%);
+  --tint: #ff8a3d;
   --font: 'Inter', 'Inter var', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --mono: ui-monospace, 'JetBrains Mono', 'SF Mono', 'Cascadia Code', Menlo, Consolas, monospace;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -45,14 +45,14 @@ code, pre, .mono { font-family: var(--mono); }
 svg.ic { flex: none; vertical-align: -0.15em; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px; border-radius: 999px; border: 1px solid var(--line); background: rgba(20, 24, 34, 0.7); color: var(--ink); font: 620 15px var(--font); cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease), box-shadow 0.2s ease; }
-.button:hover { text-decoration: none; background: rgba(40, 46, 62, 0.85); border-color: rgba(255, 255, 255, 0.24); }
-.button.primary { border-color: transparent; background: linear-gradient(120deg, #7c5cf6, #19b8d6); color: #fff; box-shadow: 0 8px 30px rgba(124, 92, 246, 0.28); }
-.button.primary:hover { transform: translateY(-1px); background: linear-gradient(120deg, #8a6cff, #22c7e6); box-shadow: 0 12px 36px rgba(124, 92, 246, 0.4); }
+.button:hover { text-decoration: none; background: rgba(58, 48, 40, 0.85); border-color: rgba(255, 255, 255, 0.24); }
+.button.primary { border-color: transparent; background: linear-gradient(135deg, #ff8a2a 0%, #ff6a3d 50%, #ff4f6d 100%); color: #1d1410; box-shadow: 0 8px 30px rgba(255, 122, 26, 0.28); }
+.button.primary:hover { transform: translateY(-1px); background: linear-gradient(135deg, #ff9a45 0%, #ff7a50 50%, #ff6680 100%); box-shadow: 0 12px 36px rgba(255, 122, 26, 0.4); }
 .button.small { padding: 6px 12px; font-size: 13px; gap: 6px; }
 .button.big { padding: 13px 22px; font-size: 16px; }
 
 /* Top bar, as on the front page (but not over a 3D scene: it stays in the flow). */
-.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); background: rgba(5, 6, 10, 0.82); backdrop-filter: blur(14px) saturate(1.4); border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); background: rgba(11, 8, 6, 0.82); backdrop-filter: blur(14px) saturate(1.4); border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 680; font-size: 18px; letter-spacing: -0.01em; }
 .brand:hover { text-decoration: none; }
 .links { display: flex; align-items: center; gap: clamp(10px, 2vw, 22px); font-size: 14.5px; font-weight: 560; }
@@ -63,7 +63,7 @@ svg.ic { flex: none; vertical-align: -0.15em; }
 .lang summary::-webkit-details-marker { display: none; }
 .lang summary::after { content: ''; display: inline-block; margin-left: 7px; width: 6px; height: 6px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
 .lang[open] summary::after { transform: translateY(1px) rotate(-135deg); }
-.lang ul { position: absolute; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; min-width: 140px; border-radius: 12px; border: 1px solid var(--line); background: rgba(13, 17, 24, 0.97); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); z-index: 10; }
+.lang ul { position: absolute; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px; list-style: none; min-width: 140px; border-radius: 12px; border: 1px solid var(--line); background: rgba(21, 17, 14, 0.97); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); z-index: 10; }
 .lang li a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--dim); white-space: nowrap; }
 .lang li a:hover { background: rgba(255, 255, 255, 0.07); color: var(--ink); text-decoration: none; }
 .lang li a[aria-current='page'] { color: var(--ink); background: rgba(255, 255, 255, 0.1); }
@@ -75,10 +75,10 @@ svg.ic { flex: none; vertical-align: -0.15em; }
 
 /* The hero: the words on one side, a panel with real pages of widgets on the other. */
 .hero { position: relative; display: grid; justify-items: center; gap: clamp(28px, 5vh, 48px); padding: clamp(16px, 4vh, 44px) 0 clamp(36px, 7vh, 72px); text-align: center; }
-.hero::before { content: ''; position: absolute; inset: -40px 0 0; z-index: -1; pointer-events: none; background: radial-gradient(55% 32% at 50% 78%, rgba(124, 92, 246, 0.24), transparent 100%), radial-gradient(40% 28% at 72% 64%, rgba(34, 211, 238, 0.12), transparent 100%); }
+.hero::before { content: ''; position: absolute; inset: -40px 0 0; z-index: -1; pointer-events: none; background: radial-gradient(55% 32% at 50% 78%, rgba(255, 122, 26, 0.24), transparent 100%), radial-gradient(40% 28% at 72% 64%, rgba(34, 211, 238, 0.12), transparent 100%); }
 .hero-copy { display: grid; gap: 16px; justify-items: center; max-width: 880px; }
 .hero h1 { font-size: clamp(34px, 4.6vw, 58px); letter-spacing: -0.035em; line-height: 1.02; font-weight: 760; text-wrap: balance; }
-.hero h1 em { display: block; font-style: normal; background: linear-gradient(100deg, #a78bfa 0%, #818cf8 40%, #22d3ee 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 0.06em; }
+.hero h1 em { display: block; font-style: normal; background: linear-gradient(100deg, #ffb067 0%, #ff7a1a 45%, #ff4f6d 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 0.06em; }
 .stats { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 34px; }
 .stats li { display: grid; gap: 0; }
 .stats b { font-size: 26px; font-weight: 720; letter-spacing: -0.02em; line-height: 1.15; }
@@ -128,7 +128,7 @@ html.js .results-bar { display: flex; }
 
 .store-foot { margin-top: 56px; display: grid; gap: 14px; color: var(--dim); }
 .store-foot code { color: var(--ink); }
-.yours { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 22px 24px; border-radius: 18px; border: 1px solid var(--line); background: radial-gradient(400px 160px at 0% 0%, rgba(124, 92, 246, 0.18), transparent 70%), var(--panel); }
+.yours { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 22px 24px; border-radius: 18px; border: 1px solid var(--line); background: radial-gradient(400px 160px at 0% 0%, rgba(255, 122, 26, 0.18), transparent 70%), var(--panel); }
 .yours > .ic { color: var(--accent); }
 .yours p { color: var(--ink); font-size: 15.5px; }
 
@@ -170,7 +170,7 @@ html.js .results-bar { display: flex; }
 .guide code { font-family: var(--mono); font-size: 0.9em; color: #cfe3ff; background: rgba(255, 255, 255, 0.06); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .guide pre { padding: 12px 14px; border-radius: 10px; background: #06080d; border: 1px solid var(--line); overflow-x: auto; line-height: 1.6; }
 .guide pre code { background: none; padding: 0; font-size: 13.5px; overflow-wrap: normal; }
-.guide blockquote { margin-left: 0; padding: 10px 16px; border-left: 3px solid var(--accent); background: rgba(139, 123, 255, 0.08); border-radius: 0 10px 10px 0; }
+.guide blockquote { margin-left: 0; padding: 10px 16px; border-left: 3px solid var(--accent); background: rgba(255, 138, 61, 0.08); border-radius: 0 10px 10px 0; }
 .guide blockquote p { margin: 0; }
 .guide .table { overflow-x: auto; }
 .guide table { border-collapse: collapse; width: 100%; font-size: 15px; }
