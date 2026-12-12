@@ -7,7 +7,7 @@ import { normalize } from './config/store.ts';
 import { registerFonts } from './fonts.ts';
 import { Registry } from './registry.ts';
 import { Runtime, type FrameInfo } from './runtime.ts';
-import { BOOT_MS, BOOT_WINDOW_MS, CARD_EVERY_MS, cardUrl, editorUrl, paintBoot, paintCard, shapeOf, welcomeDue, welcomeTexts } from './welcome.ts';
+import { BOOT_MS, BOOT_STILL_MS, BOOT_WINDOW_MS, acquireBootSprite, CARD_EVERY_MS, cardUrl, editorUrl, paintBoot, paintCard, shapeOf, welcomeDue, welcomeTexts } from './welcome.ts';
 
 process.env.KIOSKO_QUIET = '1';
 
@@ -94,4 +94,50 @@ test('a screen: boot animation frames first, then its pages; with it off, the pa
   await new Promise((r) => setTimeout(r, 300));
   rt.stop();
   assert.ok(seen.every((x) => x === null));
+});
+
+test('Kioskito: its pictures last the animation, it switches the logo on, on any shape, and they are let go after', async () => {
+  const held = acquireBootSprite();
+  const sp = await held.ready;
+  assert.ok(sp, 'assets/kioskito-boot.webp and .json are read');
+  assert.equal(Math.round((sp.frames / sp.fps) * 1000), BOOT_MS, 'as long as the animation');
+  assert.equal(sp.image.width, sp.columns * sp.cell);
+  assert.ok(sp.image.height >= Math.ceil(sp.frames / sp.columns) * sp.cell);
+  assert.equal(sp.port.length, sp.frames);
+  assert.equal(sp.hand.length, sp.frames);
+  assert.ok(sp.arrive < sp.plug && sp.plug < sp.awake && sp.awake < BOOT_MS / 1000);
+  // Two screens booting at once share one decoded sheet.
+  const again = acquireBootSprite();
+  assert.equal(await again.ready, sp);
+  const theme = THEMES[0]!;
+  const near = (px: number[], hex: string, tol: number) => [1, 3, 5].every((i, k) => Math.abs(px[k]! - parseInt(hex.slice(i, i + 2), 16)) <= tol);
+  for (const [w, h] of [[1920, 462], [480, 480], [462, 1920], [320, 240], [172, 320]] as const) {
+    const c = createCanvas(w, h);
+    const g = c.getContext('2d');
+    const look = { theme, locale: 'en', url: 'http://127.0.0.1:7420' };
+    const frames: string[] = [0, (sp.plug + 0.1) * 1000, (sp.awake + 0.3) * 1000, BOOT_STILL_MS].map((ms) => {
+      paintBoot(g, w, h, ms, look, sp);
+      const all = g.getImageData(0, 0, w, h).data;
+      const px = (x: number, y: number) => [...g.getImageData(x, y, 1, 1).data];
+      assert.ok(near(px(0, 0), theme.colors.bg, 12) && near(px(w - 1, h - 1), theme.colors.bg, 12), `${w}×${h} at ${ms}: the theme's background around it`);
+      // Kioskito's orange is on it (on a strip, from as it walks in).
+      let orange = 0;
+      for (let k = 0; k < all.length; k += 4) if (all[k]! > 200 && all[k + 1]! > 90 && all[k + 1]! < 150 && all[k + 2]! < 80) orange++;
+      assert.ok(orange > 20, `${w}×${h} at ${ms}: Kioskito`);
+      return createHash('sha256').update(all).digest('hex');
+    });
+    assert.equal(new Set(frames).size, frames.length, `${w}×${h}: it moves`);
+    // At the end the logo is lit in the theme's colours.
+    paintBoot(g, w, h, BOOT_STILL_MS, look, sp);
+    const all = g.getImageData(0, 0, w, h).data;
+    let lit = 0;
+    for (let k = 0; k < all.length; k += 4) if (near([all[k]!, all[k + 1]!, all[k + 2]!], theme.colors.accent, 24)) lit++;
+    assert.ok(lit > 20, `${w}×${h}: the logo lit`);
+  }
+  held.release();
+  again.release();
+  // Let go: the next boot reads them again.
+  const next = acquireBootSprite();
+  assert.notEqual(await next.ready, sp);
+  next.release();
 });

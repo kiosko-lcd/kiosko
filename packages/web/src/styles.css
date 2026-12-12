@@ -72,6 +72,15 @@ a { color: var(--accent-2); }
 .boot-error { max-width: 520px; margin: 15vh auto; padding: 24px; }
 @keyframes breathe { 50% { transform: scale(0.92); opacity: 0.7; } }
 
+/* The start-up animation (src/mascot/splash.ts): Kioskito, over the page, while it loads, in its own orange. */
+.splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; background: radial-gradient(circle at 50% 44%, color-mix(in srgb, #ff7a1a 16%, var(--bg)) 0%, var(--bg) 62%); opacity: 0; transition: opacity 0.2s ease; cursor: pointer; }
+.splash.on { opacity: 1; }
+.splash canvas { width: min(340px, 64vmin); height: min(340px, 64vmin); transition: transform 0.35s cubic-bezier(0.5, 0, 0.75, 0); }
+.splash-word { margin-top: -6px; font-size: 30px; font-weight: 750; letter-spacing: -0.02em; background: linear-gradient(135deg, #ff7a1a, #ff4f6d); -webkit-background-clip: text; background-clip: text; color: transparent; opacity: 0; transform: translateY(8px); transition: opacity 0.4s ease 0.9s, transform 0.4s ease 0.9s; }
+.splash.on .splash-word { opacity: 1; transform: none; }
+.splash.out { opacity: 0; transition-duration: 0.35s; }
+.splash.out canvas { transform: scale(0.7) translateY(-12%); }
+
 /* ---------- Shell ---------- */
 .shell { display: grid; grid-template-columns: 76px 1fr; grid-template-rows: 56px 1fr; height: 100vh; overflow: hidden; }
 .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; padding: 0 16px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); position: relative; z-index: 5; }

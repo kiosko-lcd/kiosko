@@ -23,7 +23,7 @@ import { ThemeClock } from './config/theme-schedule.ts';
 import { encodePng, pack, quantize, unpackToRgba, unwrapFrame, wrapFrame, type WireFrame } from './frame-adapt.ts';
 import { CANVAS, baseContext, kit, resolveLocale, type LogFn } from './env.ts';
 import { offersSetup } from './config/starter.ts';
-import { BOOT_FPS, BOOT_MS, CARD_EVERY_MS, CARD_MS, FIRST_CARD_MS, cardUrl, paintBoot, paintCard, welcomeDue } from './welcome.ts';
+import { BOOT_FPS, BOOT_MS, BOOT_STILL_MS, CARD_EVERY_MS, CARD_MS, FIRST_CARD_MS, acquireBootSprite, cardUrl, paintBoot, paintCard, welcomeDue } from './welcome.ts';
 import { registerFonts, setFontLocale } from './fonts.ts';
 import { FrameStats, type ScreenFrameStats } from './frame-stats.ts';
 import type { Registry } from './registry.ts';
@@ -961,23 +961,32 @@ export class ScreenRunner implements Runner {
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
     const g = canvas.getContext('2d');
-    const start = Date.now();
-    for (let i = 0; i < frames && !this.alert && !this.closed && !this.paused; i++) {
-      const ms = Math.min(BOOT_MS, Date.now() - start);
-      if (ms >= BOOT_MS) break;
-      const t0 = performance.now();
-      g.save();
-      paintBoot(g, screen.width, screen.height, ms, look);
-      g.restore();
-      await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0, { always: true, look: this.look('interlude', { interlude: { type: 'kiosko/boot', play: false } }) });
-      if (i % 4 === 0) {
-        const snap = CANVAS.createCanvas(canvas.width, canvas.height);
-        snap.getContext('2d').drawImage(canvas, 0, 0);
-        this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: Date.now(), image: lazyJpeg(snap), tiles: [], interlude: 'kiosko/boot', sleeping: false };
-        this.rt.frame(this.lastInfo);
+    // Kioskito's pictures, shared with the screens booting now and let go after.
+    const held = acquireBootSprite();
+    const kioskito = await held.ready;
+    try {
+      const start = Date.now();
+      for (let i = 0; i < frames && !this.alert && !this.closed && !this.paused; i++) {
+        // A panel too slow for the animation (e-ink) gets one frame of it: the end, the logo lit and Kioskito waving.
+        const ms = frames <= 3 ? BOOT_STILL_MS : Math.min(BOOT_MS, Date.now() - start);
+        if (ms >= BOOT_MS) break;
+        const t0 = performance.now();
+        g.save();
+        paintBoot(g, screen.width, screen.height, ms, look, kioskito);
+        g.restore();
+        await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0, { always: true, look: this.look('interlude', { interlude: { type: 'kiosko/boot', play: false } }) });
+        if (i % 4 === 0) {
+          const snap = CANVAS.createCanvas(canvas.width, canvas.height);
+          snap.getContext('2d').drawImage(canvas, 0, 0);
+          this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: Date.now(), image: lazyJpeg(snap), tiles: [], interlude: 'kiosko/boot', sleeping: false };
+          this.rt.frame(this.lastInfo);
+        }
+        const wait = start + ((i + 1) * 1000) / fps - Date.now();
+        await new Promise((r) => (wait > 0 ? setTimeout(r, wait) : setImmediate(r)));
+        if (frames <= 3) break;
       }
-      const wait = start + ((i + 1) * 1000) / fps - Date.now();
-      await new Promise((r) => (wait > 0 ? setTimeout(r, wait) : setImmediate(r)));
+    } finally {
+      held.release();
     }
   }
 
