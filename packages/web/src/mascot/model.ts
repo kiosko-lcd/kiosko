@@ -31,13 +31,12 @@ export interface KioskitoPalette {
 
 /**
  * Colourways. «tangerine» is Kioskito's own: a warm orange that stands out on a shelf and
- * on a dark desk (and away from the violets and blues of tech brands), complementary
- * to the cyan of its face. The others are for limited editions.
+ * on a dark desk (and away from the purples and blues of tech brands), complementary
+ * to the cyan of its face. «cloud» is for a limited edition.
  */
 export const KIOSKITO_PALETTES = {
   tangerine: { shell: 0xff7a1a, body: 0xf4efe6, limb: 0x2b2f38, screen: 0x0b1020, face: 0xa5f3fc, cheek: 0xff8fab, port: 0x2b2f38, plug: 0x2b2f38 },
   cloud: { shell: 0xf4efe6, body: 0xf4efe6, limb: 0xff7a1a, screen: 0x0b1020, face: 0xa5f3fc, cheek: 0xff8fab, port: 0x2b2f38, plug: 0xff7a1a },
-  violet: { shell: 0x8b5cf6, body: 0x6366f1, limb: 0x22d3ee, screen: 0x0b1020, face: 0xa5f3fc, cheek: 0xf472b6, port: 0x1e1b4b, plug: 0xe2e8f0 },
 } as const satisfies Record<string, KioskitoPalette>;
 
 export type KioskitoColorway = keyof typeof KIOSKITO_PALETTES;

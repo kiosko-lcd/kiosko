@@ -2,7 +2,7 @@
 // Writes Kioskito, Kiosko's mascot, as 3D files for making the figure: the model of
 // packages/web/src/mascot/model.ts in its hero pose (waving), 100 mm tall.
 //
-//   node --conditions=source scripts/mascot-export.ts [--out brand/mascot/3d] [--pose wave|stand|hello] [--colorway tangerine|cloud|violet] [--height 100]
+//   node --conditions=source scripts/mascot-export.ts [--out brand/mascot/3d] [--pose wave|stand|hello] [--colorway tangerine|cloud] [--height 100]
 //
 //   kioskito-<pose>.glb   with its colours, one material per paint (for the factory's
 //                    sculptor, renders, AR); in metres, as glTF wants

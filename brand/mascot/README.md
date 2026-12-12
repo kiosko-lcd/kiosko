@@ -44,8 +44,8 @@ graphite hands and feet look like a gadget and keep the figure friendly.
 The Pantone numbers are the closest guesses from the screen colours. Before
 anything is printed or moulded, check them on a physical swatch book. **Cloud**
 is a warm white with orange details, close to Pantone's colour of the year 2026
-(Cloud Dancer). Keep it for a limited or premium edition. The old violet
-(`--colorway violet`) is kept only to compare against.
+(Cloud Dancer). Keep it for a limited or premium edition. There is no purple
+Kioskito: not as a colourway, not on a sticker.
 
 | | |
 |---|---|

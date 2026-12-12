@@ -3,7 +3,7 @@
 // web. Same proportions and colours as the 3D model (packages/web/src/mascot/model.ts),
 // seen from the front, so the sticker and the figure are the same character.
 //
-//   node scripts/mascot-art.mjs [--out brand/mascot] [--colorway tangerine|cloud|violet]
+//   node scripts/mascot-art.mjs [--out brand/mascot] [--colorway tangerine|cloud]
 //
 // Writes into <out>:
 //   kioskito-<pose>-<face>.svg        the character alone, transparent, for any background
@@ -25,7 +25,6 @@ const out = resolve(args.includes('--out') ? args[args.indexOf('--out') + 1] : j
 const PALETTES = {
   tangerine: { shell: '#FF7A1A', shellLight: '#FFA45C', shellDark: '#E25F00', body: '#F4EFE6', limb: '#2B2F38', limbLight: '#4B5260', plug: '#2B2F38', port: '#2B2F38', cheek: '#FF8FAB', line: '#2B2F38' },
   cloud: { shell: '#F4EFE6', shellLight: '#FFFFFF', shellDark: '#DDD5C7', body: '#F4EFE6', limb: '#FF7A1A', limbLight: '#FFA45C', plug: '#FF7A1A', port: '#2B2F38', cheek: '#FF8FAB', line: '#2B2F38' },
-  violet: { shell: '#8B5CF6', shellLight: '#A78BFA', shellDark: '#7C3AED', body: '#6366F1', limb: '#22D3EE', limbLight: '#67E8F9', plug: '#E2E8F0', port: '#1E1B4B', cheek: '#F472B6', line: '#1E1B4B' },
 };
 const colorway = args.includes('--colorway') ? args[args.indexOf('--colorway') + 1] : 'tangerine';
 if (!PALETTES[colorway]) throw new Error(`--colorway: one of ${Object.keys(PALETTES).join(', ')}`);

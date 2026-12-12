@@ -65,7 +65,7 @@ export const FEATURED = ['agents', 'cats', 'homeassistant', 'doom', 'gpu'];
 
 /** Each category's drawing and colour (the glow behind its panels). */
 export const CATEGORY: Record<string, [string, string]> = {
-  agents: ['bot', '#8b7bff'],
+  agents: ['bot', '#ff4f6d'],
   system: ['cpu', '#22d3ee'],
   time: ['calendar', '#fbbf24'],
   productivity: ['list-checks', '#34d399'],
@@ -73,7 +73,7 @@ export const CATEGORY: Record<string, [string, string]> = {
   info: ['newspaper', '#60a5fa'],
   media: ['clapperboard', '#f472b6'],
   scene: ['sparkles', '#fb923c'],
-  fun: ['party-popper', '#e879f9'],
+  fun: ['party-popper', '#a3e635'],
 };
 export const tint = (p: StorePlugin): string => CATEGORY[p.categories[0] ?? '']?.[1] ?? '#ff8a3d';
 
