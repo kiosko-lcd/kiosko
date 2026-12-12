@@ -109,6 +109,34 @@ without WebGL. `?splash=1` plays it anyway, `?splash=0` never. Three.js comes in
 its own chunk, loaded only when it plays, and everything is freed when it ends.
 Dialogs (the first-run wizard) wait for it.
 
+## On the panels
+
+When Kiosko starts, each panel plays Kioskito switching Kiosko on, in about four
+seconds. First the logo waits unlit, just its tiles' outlines. Kioskito walks in
+from the left, still asleep (its screen dim, a z rising), with the plug of its
+cable in its hand, and plugs it into the logo's side. A spark runs along the
+cable. The tiles light up one after another in Kioskito's orange, and a glint
+crossing them leaves the theme's colours behind it. Kioskito wakes up (surprised,
+then glad), the name comes beside the logo, and it turns to the camera and waves.
+
+A strip gets all of that. A square or a screen standing up has no room for the
+walk: Kioskito starts beside the logo, and the name goes under them. A panel too
+slow to animate (e-paper) gets one still frame of the end.
+
+Kioskito itself is pictures rendered beforehand:
+`scripts/mascot-boot-frames.mjs` renders the model on the GPU, walking on the
+spot and without its cable, and writes `packages/core/assets/kioskito-boot.webp`
+(a sprite sheet, ~0.5 MB) and `kioskito-boot.json`. The JSON also gives the
+story's moments and where its belly's port and right hand are in each frame.
+Core's `welcome.ts` moves the pictures across the panel and draws the cable, the
+plug, the spark, the logo and the name around them, for any size and theme. The
+sheet is read once for all the panels starting together and freed after. Without
+it, the previous animation (only the logo) plays. `bootAnimation: false` in the
+configuration turns it off.
+
+The plug and the z are bigger than on the figure, on purpose: to be seen from
+across a room.
+
 The faces are made for the editor too: `sleep` when no panel is connected,
 `wow` for an update, `love` when a plugin is installed. They are not used there yet.
 

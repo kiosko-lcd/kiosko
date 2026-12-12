@@ -62,6 +62,10 @@ export interface Kioskito {
   face: { group: THREE.Group; eyeL: THREE.Object3D; eyeR: THREE.Object3D; mouth: THREE.Group; cheeks: THREE.Group };
   /** The screen's light: 0 off, 1 on (the start-up animation turns it on). */
   setScreen(on: number): void;
+  /** Shows or hides its cable and plug (the panels' boot animation draws its own, plugged in). */
+  setCable(on: boolean): void;
+  /** Points to follow on pictures of it: its belly's port (where the cable starts) and its right hand. */
+  anchors: { port: THREE.Object3D; handR: THREE.Object3D };
   setExpression(e: Expression): void;
   setPose(p: Pose): void;
   dispose(): void;
@@ -142,7 +146,8 @@ export function buildKioskito({ look = 'render', colorway = 'tangerine' }: Kiosk
 
   bodyG.add(mesh(geo(new RoundedBoxGeometry(0.34, 0.24, 0.24, 5, 0.1)), body, 'torso', [0, up(0.3), 0]));
   // Its USB-C port: the belly button.
-  bodyG.add(mesh(geo(new RoundedBoxGeometry(0.11, 0.04, 0.03, 3, 0.019)), port, 'port', [0, up(0.285), 0.112]));
+  const portMesh = mesh(geo(new RoundedBoxGeometry(0.11, 0.04, 0.03, 3, 0.019)), port, 'port', [0, up(0.285), 0.112]);
+  bodyG.add(portMesh);
 
   // The USB-C cable: a tail whose plug rests on the floor, behind.
   const cablePath = new THREE.CatmullRomCurve3([
@@ -152,7 +157,8 @@ export function buildKioskito({ look = 'render', colorway = 'tangerine' }: Kiosk
     new THREE.Vector3(0.1, up(0.035), -0.33),
     new THREE.Vector3(0.17, up(0.03), -0.36),
   ]);
-  bodyG.add(mesh(geo(new THREE.TubeGeometry(cablePath, 40, 0.019, 10, false)), body, 'cable'));
+  const cable = mesh(geo(new THREE.TubeGeometry(cablePath, 40, 0.019, 10, false)), body, 'cable');
+  bodyG.add(cable);
   const plugG = new THREE.Group();
   plugG.name = 'plug';
   plugG.position.set(0.21, up(0.03), -0.37);
@@ -275,6 +281,7 @@ export function buildKioskito({ look = 'render', colorway = 'tangerine' }: Kiosk
       o.scale.setScalar(0.5);
       mouth.add(o);
       const z = new THREE.Group();
+      z.name = 'zzz';
       z.position.set(0.2, 0.12, 0);
       for (const [x, y, r] of [[0, 0.02, Math.PI / 2], [0, -0.02, Math.PI / 2], [0, 0, Math.PI / 4]] as const) {
         const s = mesh(zGeo, face, 'z', [x, y, 0]);
@@ -319,6 +326,10 @@ export function buildKioskito({ look = 'render', colorway = 'tangerine' }: Kiosk
     faceG.visible = k > 0.01;
   };
 
+  const setCable = (on: boolean): void => {
+    cable.visible = plugG.visible = on;
+  };
+
   setExpression('smile');
   setPose('stand');
   setScreen(1);
@@ -333,6 +344,8 @@ export function buildKioskito({ look = 'render', colorway = 'tangerine' }: Kiosk
     legR,
     face: { group: faceG, eyeL, eyeR, mouth, cheeks },
     setScreen,
+    setCable,
+    anchors: { port: portMesh, handR: armR.getObjectByName('hand')! },
     setExpression,
     setPose,
     dispose() {
@@ -398,5 +411,71 @@ export function helloAt(k: Kioskito, t: number): void {
     k.head.rotation.y = Math.sin(i * 0.7) * 0.12;
     k.armL.rotation.z = -0.38 - Math.sin(i * 2.4) * 0.05;
     k.armR.rotation.z = 0.38 + Math.sin(i * 2.4) * 0.05;
+  }
+}
+
+/** How long the panels' boot animation lasts (welcome.ts in core plays its pictures). */
+export const BOOT_SECONDS = 3.8;
+/** When, in it, Kioskito stops walking and reaches for the socket. */
+export const BOOT_ARRIVE = 1.2;
+/** When the plug goes in. */
+export const BOOT_PLUG = 1.45;
+/** When its own screen turns on: the spark has gone along the cable and the logo has lit up. */
+export const BOOT_AWAKE = 2.05;
+
+/**
+ * Kioskito switching Kiosko on, `t` seconds in: it walks in (turned to its right,
+ * the screen's), still asleep, its screen dim, the plug of its cable in its right
+ * hand; reaches out and plugs it in; then (the logo lights up) its own screen turns
+ * on, it lets go, turns to the camera and waves. It walks on the spot, and without
+ * its cable: welcome.ts in core moves its pictures (rendered beforehand by
+ * scripts/mascot-boot-frames.mjs) and draws the cable, the plug, the spark and the
+ * logo, following its port and hand (`anchors`).
+ */
+export function bootAt(k: Kioskito, t: number): void {
+  k.setPose('stand');
+  k.setCable(false);
+  k.root.position.y = 0;
+  k.body.scale.set(1, 1, 1);
+  k.face.group.scale.set(1, 1, 1);
+  // Asleep until the power comes: dim, eyes shut. Then it lights up, surprised, then glad.
+  const awake = span(t, BOOT_AWAKE, BOOT_AWAKE + 0.18);
+  k.setScreen(0.5 + 0.5 * awake);
+  const blink = (at: number) => Math.max(0, 1 - Math.abs(t - at) / 0.07);
+  k.setExpression(t < BOOT_AWAKE ? 'sleep' : t < BOOT_AWAKE + 0.4 ? 'wow' : 'happy');
+  // Its z, bigger than on a sticker (to be seen from across a room), rising and coming back as it snores.
+  const z = k.face.mouth.getObjectByName('zzz');
+  if (z) {
+    const snore = (t * 1.6) % 1;
+    z.scale.setScalar(1.7 + 0.5 * snore);
+    z.position.set(0.15 + 0.03 * snore, 0.13 + 0.06 * snore - k.face.mouth.position.y, 0);
+  }
+  k.face.eyeL.scale.y = k.face.eyeR.scale.y = 1 - 0.9 * blink(BOOT_AWAKE + 0.32);
+  // Turned to its right while it walks and plugs in; to the camera once awake.
+  const turn = ease.inOut(span(t, BOOT_AWAKE + 0.25, BOOT_AWAKE + 0.7));
+  k.root.rotation.y = 1.0 + (0.18 - 1.0) * turn;
+  // Steps, slowing as it arrives.
+  const walk = t < BOOT_ARRIVE ? 1 : Math.max(0, 1 - (t - BOOT_ARRIVE) / 0.15);
+  const phase = t * Math.PI * 2 * 2.0;
+  k.legL.rotation.x = Math.sin(phase) * 0.55 * walk;
+  k.legR.rotation.x = -Math.sin(phase) * 0.55 * walk;
+  k.body.position.y = 0.2 + Math.abs(Math.sin(phase)) * 0.012 * walk;
+  // The left arm swings as it walks.
+  k.armL.rotation.x = -Math.sin(phase) * 0.45 * walk;
+  // The right holds the plug out in front, reaches to the socket, holds it there, and lets go.
+  const reach = ease.inOut(span(t, BOOT_ARRIVE, BOOT_PLUG));
+  const hold = 1 - ease.inOut(span(t, BOOT_AWAKE + 0.15, BOOT_AWAKE + 0.5));
+  k.armR.rotation.x = (-0.95 - 0.5 * reach) * hold;
+  k.armR.rotation.z = 0.38 - 0.28 * hold;
+  k.body.rotation.x = 0.1 * reach * hold;
+  // Awake: a hop of joy, then a wave with the left arm.
+  const hop = span(t, BOOT_AWAKE + 0.1, BOOT_AWAKE + 0.4);
+  k.root.position.y = Math.sin(hop * Math.PI) * 0.045;
+  const wave = span(t, BOOT_AWAKE + 0.55, BOOT_SECONDS);
+  if (wave > 0 && wave < 1) {
+    const raise = ease.inOut(Math.min(1, wave * 4, (1 - wave) * 6));
+    k.armL.rotation.z = -0.38 - raise * (1.85 + 0.35 * Math.sin((t - BOOT_AWAKE) * 15));
+    k.armL.rotation.x = 0.55 * raise;
+    k.head.rotation.z = 0.08 * raise;
   }
 }

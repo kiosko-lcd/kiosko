@@ -14,6 +14,8 @@ export interface Stage {
   /** Turns Kioskito round (radians; 0 = facing the camera). */
   yaw(r: number): void;
   render(): void;
+  /** Where `o`'s centre is on the canvas, as fractions of its width and height (call after render). */
+  project(o: THREE.Object3D): [number, number];
   /** Compiles the shaders (without blocking where the browser can do it in parallel): the first frame would otherwise stall. */
   warm(): Promise<void>;
   resize(width: number, height: number): void;
@@ -69,6 +71,10 @@ export function createStage(canvas: HTMLCanvasElement, { pixelRatio = 1, shadow 
     renderer,
     yaw: (r) => (turn.rotation.y = r),
     render: () => renderer.render(scene, camera),
+    project(o) {
+      const v = o.getWorldPosition(new THREE.Vector3()).project(camera);
+      return [(v.x + 1) / 2, (1 - v.y) / 2];
+    },
     warm: () => renderer.compileAsync(scene, camera).then(() => undefined),
     resize(width, height) {
       renderer.setSize(width, height, false);

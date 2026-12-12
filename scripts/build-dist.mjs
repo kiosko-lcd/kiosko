@@ -93,5 +93,7 @@ for (const f of ['README.md', 'LICENSE']) cpSync(join(root, f), join(out, f));
 mkdirSync(join(out, 'assets'), { recursive: true });
 cpSync(join(root, 'packages/server/assets/store-index.json'), join(out, 'assets/store-index.json'));
 cpSync(join(root, 'packages/core/schema/store-index.json'), join(out, 'assets/store-index.schema.json'));
+// Kioskito's boot animation for the panels (core's welcome.ts reads it from assets/, next to the bundle).
+for (const f of ['kioskito-boot.webp', 'kioskito-boot.json']) cpSync(join(root, 'packages/core/assets', f), join(out, 'assets', f));
 cpSync(join(root, 'examples'), join(out, 'examples'), { recursive: true });
 console.log(`built ${out} (kiosko ${version})`);
