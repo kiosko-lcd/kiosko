@@ -62,6 +62,9 @@ const card = new URLSearchParams(location.search).has('card');
 if (card) {
   html.classList.add('card');
   html.lang = 'en';
+  // Kioskito stands on the desk beside the panel, waving: the face that goes with the name.
+  const src = document.querySelector<HTMLImageElement>('.kioskito img.mascot')?.getAttribute('src');
+  if (src) document.body.insertAdjacentHTML('beforeend', `<img class="card-kioskito" src="${src}" alt="" />`);
 }
 const story = document.querySelector<HTMLElement>('#story')!;
 const steps = [...story.querySelectorAll<HTMLElement>('.step')].map((el) => ({ el, id: el.dataset.step as StepId }));

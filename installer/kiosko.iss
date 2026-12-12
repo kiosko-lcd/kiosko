@@ -30,6 +30,13 @@ OutputBaseFilename=Kiosko-Setup-{#Version}-x64
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Kiosko's icon (packages/web/public/icon.svg) on the installer, the shortcut and in
+; Apps; Kioskito waving on the welcome page and top right of the others
+; (brand/mascot/kioskito-hello-happy.svg), at 100 % and 200 % for the screen's scale.
+SetupIconFile=kiosko.ico
+UninstallDisplayIcon={app}\kiosko.ico
+WizardImageFile=wizard-100.bmp,wizard-200.bmp
+WizardSmallImageFile=wizard-small-100.bmp,wizard-small-200.bmp
 LicenseFile={#Stage}\LICENSE
 ChangesEnvironment=yes
 UninstallDisplayName=Kiosko
@@ -118,9 +125,10 @@ Name: "path"; Description: "{cm:TaskPath}"; GroupDescription: "{cm:TaskGroup}"
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "kiosko.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Kiosko"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\start-kiosko.vbs"""; WorkingDir: "{app}"; Comment: "{cm:IconComment}"
+Name: "{autoprograms}\Kiosko"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\start-kiosko.vbs"""; WorkingDir: "{app}"; Comment: "{cm:IconComment}"; IconFilename: "{app}\kiosko.ico"
 
 [Run]
 Filename: "{app}\kiosko.cmd"; Parameters: "service install"; Flags: runhidden waituntilterminated; Tasks: service; StatusMsg: "{cm:StatusStarting}"

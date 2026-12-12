@@ -44,7 +44,7 @@ export function pageHead(o) {
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}" />
-  <meta name="theme-color" content="#05060a" />
+  <meta name="theme-color" content="#0b0806" />
   <link rel="canonical" href="${url(l)}" />
 ${langs.flatMap((x) => x.hreflang.map((h) => `  <link rel="alternate" hreflang="${h}" href="${url(x)}" />`)).join('\n')}
   <meta property="og:title" content="${esc(title)}" />
