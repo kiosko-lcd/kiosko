@@ -14,10 +14,10 @@
   --text-3: #838da0;
   /* A switch's track when off: 3:1 or more against what it sits on (WCAG 1.4.11), the knob white on it. */
   --control-off: #6b7588;
-  --accent: #8b5cf6;
+  --accent: #ff7a1a;
   --accent-2: #22d3ee;
-  --accent-soft: rgba(139, 92, 246, 0.16);
-  --grad: linear-gradient(135deg, #8b5cf6 0%, #6366f1 45%, #22d3ee 100%);
+  --accent-soft: rgba(255, 122, 26, 0.16);
+  --grad: linear-gradient(135deg, #ff8a2a 0%, #ff6a3d 50%, #ff4f6d 100%);
   --ok: #34d399;
   --warn: #fbbf24;
   --bad: #f87171;
@@ -40,7 +40,9 @@
   --text-2: #475569;
   --text-3: #616a7c;
   --control-off: #7a8395;
-  --accent-soft: rgba(139, 92, 246, 0.12);
+  /* Kioskito's orange is 2.4:1 on white: what is drawn in the accent takes a deeper one (4.6:1). */
+  --accent: #c2410c;
+  --accent-soft: rgba(255, 122, 26, 0.12);
   /* The cyan of the dark theme is 1.8:1 on white: links and icons take a deeper one (5:1). */
   --accent-2: #0e7490;
   --shadow: 0 10px 30px -14px rgba(15, 23, 42, 0.25), 0 2px 6px -2px rgba(15, 23, 42, 0.08);
@@ -108,7 +110,7 @@ a { color: var(--accent-2); }
 .btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; font-weight: 600; text-decoration: none; color: var(--text); transition: transform 0.08s, background 0.15s, border-color 0.15s; white-space: nowrap; }
 .btn:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2)); }
 .btn:active { transform: translateY(1px); }
-.btn.primary { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 6px 18px -8px rgba(139, 92, 246, 0.8); }
+.btn.primary { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 6px 18px -8px rgba(255, 122, 26, 0.8); }
 .btn.ghost { background: transparent; }
 .btn.small { padding: 5px 10px; font-size: 12.5px; border-radius: 8px; }
 .btn.active { background: var(--accent-soft); border-color: transparent; }
@@ -195,12 +197,12 @@ select.input { cursor: pointer; }
 .panel-loading { position: absolute; inset: 0; background: linear-gradient(90deg, #07090d, #10141c, #07090d); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .gridlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.gridlines rect { fill: rgba(139, 92, 246, 0.035); stroke: rgba(160, 140, 255, 0.22); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.gridlines rect { fill: rgba(255, 122, 26, 0.035); stroke: rgba(255, 170, 110, 0.22); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .tile { position: absolute; border-radius: 6px; cursor: grab; outline: none; transition: left 0.14s ease, top 0.14s ease, width 0.14s ease, height 0.14s ease, box-shadow 0.12s; }
 .tile:hover { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
 .tile:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-2); }
-.tile.selected { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px rgba(139, 92, 246, 0.25); z-index: 2; }
-.tile.dragging { transition: none; z-index: 3; background: rgba(139, 92, 246, 0.12); cursor: grabbing; }
+.tile.selected { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px rgba(255, 122, 26, 0.25); z-index: 2; }
+.tile.dragging { transition: none; z-index: 3; background: rgba(255, 122, 26, 0.12); cursor: grabbing; }
 .tile.invalid { box-shadow: inset 0 0 0 2px var(--bad) !important; background: rgba(248, 113, 113, 0.15); }
 .tile.stack-target { box-shadow: inset 0 0 0 2px var(--accent-2), 0 0 0 5px rgba(34, 211, 238, 0.3); background: rgba(34, 211, 238, 0.1); }
 .tile.locked { cursor: default; }
@@ -419,7 +421,7 @@ span.day { display: inline-grid; place-items: center; cursor: default; flex: non
 .log-scope { color: var(--accent-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty-state { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 20px; }
 .empty-state h2 { margin: 6px 0 0; }
-.empty-art { width: 84px; height: 84px; border-radius: 26px; display: grid; place-items: center; background: var(--grad); color: #fff; box-shadow: 0 18px 40px -16px rgba(139, 92, 246, 0.8); }
+.empty-art { width: 84px; height: 84px; border-radius: 26px; display: grid; place-items: center; background: var(--grad); color: #fff; box-shadow: 0 18px 40px -16px rgba(255, 122, 26, 0.8); }
 
 /* ---------- Toasts ---------- */
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--elev); border: 1px solid var(--line-2); padding: 10px 16px; border-radius: 12px; box-shadow: var(--shadow); display: flex; gap: 8px; align-items: center; z-index: 50; animation: rise 0.2s ease-out; max-width: min(92vw, 560px); }
@@ -817,6 +819,10 @@ ul.plain .pill { margin-left: 6px; }
 .wiz-body { padding: 22px clamp(18px, 3vw, 34px) 10px; overflow: auto; flex: 1; min-height: 0; }
 .wiz-h { font-size: clamp(22px, 2.6vw, 30px); margin: 0 0 8px; letter-spacing: -0.01em; outline: none; }
 .wiz-lead { color: var(--text-2); font-size: 15px; max-width: 70ch; margin: 0 0 16px; line-height: 1.5; }
+/* Kioskito beside the welcome's words, waving. */
+.wiz-hello { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.wiz-kioskito { flex: none; width: 92px; height: auto; margin: -78px 12px 10px 0; filter: drop-shadow(0 10px 18px rgba(255, 122, 26, 0.25)); }
+@media (max-width: 560px) { .wiz-kioskito { display: none; } }
 .wiz-points { list-style: none; padding: 0; margin: 0 0 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
 .wiz-points li { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); font-weight: 600; font-size: 13.5px; }
 .wiz-points .icon { color: var(--accent-2); flex: none; }

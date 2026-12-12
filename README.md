@@ -1,3 +1,5 @@
+<img src="brand/mascot/renders/hello.png" align="right" width="150" alt="Kioskito, Kiosko's mascot: a little orange panel with legs, waving" />
+
 # Kiosko
 
 **A widget mosaic for small always-on screens**: USB LCD panels (1920×462
@@ -50,6 +52,19 @@ keep every screen up to date.
 |---|---|
 | ![AI agent sessions dashboard](docs/img/editor-dashboard.jpg) | ![News page, light editor theme](docs/img/editor-news-light.jpg) |
 | ![A 480×480 square panel](docs/img/editor-square.jpg) | ![Plugins page](docs/img/plugins.jpg) |
+
+## Meet Kioskito
+
+Kioskito is Kiosko's mascot: a little panel that walks. Every time Kiosko
+starts, it switches each panel on. It walks in still asleep, plugs the panel in,
+and wakes up as the logo lights. Then it waves.
+
+![Kioskito walks onto a 1920×462 panel, plugs it in, the Kiosko logo lights up and it waves](docs/img/kioskito-boot.webp)
+
+It also greets you in the editor and in the setup wizard. Kioskito comes as
+stickers and as a figure you can 3D-print. [brand/mascot](brand/mascot/README.md)
+has the character sheet, the files and the rules for using it. Set
+`bootAnimation: false` if your panels should go straight to their pages.
 
 ## Try it in your browser
 

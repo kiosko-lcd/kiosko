@@ -75,7 +75,7 @@ export const CATEGORY: Record<string, [string, string]> = {
   scene: ['sparkles', '#fb923c'],
   fun: ['party-popper', '#e879f9'],
 };
-export const tint = (p: StorePlugin): string => CATEGORY[p.categories[0] ?? '']?.[1] ?? '#8b7bff';
+export const tint = (p: StorePlugin): string => CATEGORY[p.categories[0] ?? '']?.[1] ?? '#ff8a3d';
 
 export const esc = (s: unknown): string => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 

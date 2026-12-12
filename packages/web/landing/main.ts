@@ -26,7 +26,7 @@ import { crowdChannels, withCrowd } from './crowd.ts';
 /** Where the visitor's choice of language is kept (pages.mjs: the English page reads it). */
 const LANG_KEY = 'kiosko.lang';
 
-type StepId = 'hero' | 'focus' | 'editor' | 'plugins' | 'always' | 'many' | 'cable' | 'yours' | 'doom';
+type StepId = 'hero' | 'focus' | 'editor' | 'plugins' | 'always' | 'many' | 'cable' | 'kioskito' | 'yours' | 'doom';
 
 /** Where the scene is while each section is in the middle of the window. */
 const POSES: Record<StepId, Direction> = {
@@ -41,9 +41,11 @@ const POSES: Record<StepId, Direction> = {
   many: { azimuth: -20, elevation: 9, zoom: 0.94, shiftX: 0.2, shiftY: 0, stack: 1, crowd: 0 },
   // From behind: the magnet and the cables.
   cable: { azimuth: 152, elevation: 15, zoom: 0.94, shiftX: -0.2, shiftY: 0, stack: 1, crowd: 0 },
+  // Plugged in: one panel, from the front, switching on (a recording of its boot: see recording() below).
+  kioskito: { azimuth: -16, elevation: 6, zoom: 0.9, shiftX: 0.2, shiftY: 0.02, stack: 0, crowd: 0 },
   // Back to the front, for the visitor's own config: as many panels as it has screens (poseOf).
   yours: { azimuth: -17, elevation: 9, zoom: 0.78, shiftX: 0.22, shiftY: 0.02, stack: 0, crowd: 0 },
-  // One panel, close, playing Doom (a recording: see doom() below).
+  // One panel, close, playing Doom (a recording: see recording() below).
   doom: { azimuth: 22, elevation: 6, zoom: 0.88, shiftX: -0.2, shiftY: 0.02, stack: 0, crowd: 0 },
 };
 
@@ -205,7 +207,8 @@ function channels(): StageChannel[] {
     case 'always':
       return [on('p0', [PAGE.dashboard]), ...above];
     case 'doom':
-      // The recording plays on the panel instead.
+    case 'kioskito':
+      // A recording plays on the panel instead.
       return [];
     case 'yours':
       // A panel for each of the visitor's screens, the first on top, its pages taking turns. Until
@@ -263,7 +266,7 @@ function enter(): void {
 
   if (active === 'editor' && tour) void mirror();
   else void show();
-  doom();
+  recording();
 }
 
 let mirrored = 0;
@@ -292,65 +295,89 @@ onRendererEvent((e) => {
     if (!scene?.crowd?.show(e.data.channel.slice(2), e.data.bitmap)) e.data.bitmap.close();
     return;
   }
-  const panel = active === 'doom' ? null : scene?.panels[Number(e.data.channel.slice(1))];
+  const panel = recorded(active) ? null : scene?.panels[Number(e.data.channel.slice(1))];
   if (panel) panel.show(e.data, performance.now());
   else e.data.bitmap.close();
 });
 
-// ---------- Doom: an optional plugin (kiosko-plugin-doom), shown as a recording of what it paints ----------
+// ---------- Recordings: what a section shows on the panel is a video of what Kiosko paints ----------
+// Doom (an optional plugin, kiosko-plugin-doom): its interlude. Kioskito: the panels' boot animation.
 
-const doomVideo = document.querySelector<HTMLVideoElement>('video.doom');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let doomOn = false;
-let doomSeq = 0;
-/** Each time it starts: a loop of an earlier start ends rather than run beside this one. */
-let doomRun = 0;
-let doomCanvas: HTMLCanvasElement | null = null;
 
-/** The video's picture on the first panel as the plugin paints it: 4:3, sharp pixels, black around (Panel.draw). */
-async function doomFrame(): Promise<void> {
-  const v = doomVideo!;
+interface Recording {
+  step: StepId;
+  video: HTMLVideoElement | null;
+  /** The picture handed to the panel: the size it is drawn at, and whether sharp (Doom's pixels) or smooth. */
+  width: number;
+  height: number;
+  sharp: boolean;
+  page: string;
+  what: string;
+  on: boolean;
+  seq: number;
+  /** Each time it starts: a loop of an earlier start ends rather than run beside this one. */
+  run: number;
+  canvas: HTMLCanvasElement | null;
+}
+const recordings: Recording[] = [
+  // The game at 4:3, black around it (Panel.draw), as the plugin paints the panel.
+  { step: 'doom', video: document.querySelector<HTMLVideoElement>('video.doom'), width: 616, height: 462, sharp: true, page: 'Doom', what: 'doom/attract', on: false, seq: 0, run: 0, canvas: null },
+  { step: 'kioskito', video: document.querySelector<HTMLVideoElement>('video.kioskito'), width: 1920, height: 462, sharp: false, page: 'Kioskito', what: 'kiosko/boot', on: false, seq: 0, run: 0, canvas: null },
+];
+const recorded = (step: StepId) => recordings.some((r) => r.step === step);
+
+/** The video's picture on the first panel. */
+async function recordingFrame(r: Recording): Promise<void> {
+  const v = r.video!;
   const panel = scene?.panels[0];
-  if (!panel || !doomOn || v.readyState < 2) return;
-  doomCanvas ??= Object.assign(document.createElement('canvas'), { width: 616, height: 462 });
-  const g = doomCanvas.getContext('2d')!;
-  g.imageSmoothingEnabled = false;
-  g.drawImage(v, 0, 0, doomCanvas.width, doomCanvas.height);
-  const bitmap = await createImageBitmap(doomCanvas);
-  if (!doomOn) return bitmap.close();
-  panel.show({ channel: 'p0', seq: ++doomSeq, bitmap, page: 'Doom', kind: 'interlude', what: 'doom/attract' }, performance.now());
+  if (!panel || !r.on || v.readyState < 2) return;
+  r.canvas ??= Object.assign(document.createElement('canvas'), { width: r.width, height: r.height });
+  const g = r.canvas.getContext('2d')!;
+  g.imageSmoothingEnabled = !r.sharp;
+  g.drawImage(v, 0, 0, r.canvas.width, r.canvas.height);
+  const bitmap = await createImageBitmap(r.canvas);
+  if (!r.on) return bitmap.close();
+  panel.show({ channel: 'p0', seq: ++r.seq, bitmap, page: r.page, kind: 'interlude', what: r.what }, performance.now());
 }
 
 /**
- * Plays while its section is the one on screen and someone can see it. Loaded the first time.
+ * Each plays while its section is the one on screen and someone can see it. Loaded the first time.
  * With reduced motion, only its first picture.
  */
-function doom(): void {
-  const v = doomVideo;
-  const on = active === 'doom' && watching && !document.hidden;
-  if (!v || on === doomOn) return;
-  doomOn = on;
-  if (!on) return v.pause();
-  if (!v.getAttribute('src') && v.dataset.mp4) {
-    // VP9 where it plays (browsers built without H.264), H.264 elsewhere (older Safari).
-    v.src = (v.dataset.webm && v.canPlayType('video/webm; codecs="vp9"') ? v.dataset.webm : v.dataset.mp4)!;
-    v.addEventListener('loadeddata', () => void doomFrame());
-    v.load();
-  }
-  if (!reducedMotion.matches) v.play().catch(() => undefined);
-  if (!scene) return;
-  const run = ++doomRun;
-  const going = () => doomOn && run === doomRun;
-  void doomFrame();
-  if ('requestVideoFrameCallback' in v) {
-    const next = () => {
-      if (!going()) return;
-      void doomFrame();
+function recording(): void {
+  for (const r of recordings) {
+    const v = r.video;
+    const on = active === r.step && watching && !document.hidden;
+    if (!v || on === r.on) continue;
+    r.on = on;
+    if (!on) {
+      v.pause();
+      continue;
+    }
+    if (!v.getAttribute('src') && v.dataset.mp4) {
+      // VP9 where it plays (browsers built without H.264), H.264 elsewhere (older Safari).
+      v.src = (v.dataset.webm && v.canPlayType('video/webm; codecs="vp9"') ? v.dataset.webm : v.dataset.mp4)!;
+      v.addEventListener('loadeddata', () => void recordingFrame(r));
+      v.load();
+    }
+    // From its start each time its section comes (the boot is a story).
+    if (r.step === 'kioskito') v.currentTime = 0;
+    if (!reducedMotion.matches) v.play().catch(() => undefined);
+    if (!scene) continue;
+    const run = ++r.run;
+    const going = () => r.on && run === r.run;
+    void recordingFrame(r);
+    if ('requestVideoFrameCallback' in v) {
+      const next = () => {
+        if (!going()) return;
+        void recordingFrame(r);
+        v.requestVideoFrameCallback(next);
+      };
       v.requestVideoFrameCallback(next);
-    };
-    v.requestVideoFrameCallback(next);
-  } else {
-    const timer = setInterval(() => (going() ? void doomFrame() : clearInterval(timer)), 1000 / 24);
+    } else {
+      const timer = setInterval(() => (going() ? void recordingFrame(r) : clearInterval(timer)), 1000 / 24);
+    }
   }
 }
 
@@ -565,11 +592,11 @@ if (scene) {
     if (watching) live.start();
     else live.stop();
     void feed();
-    doom();
+    recording();
   }).observe(story);
   document.addEventListener('visibilitychange', () => {
     void feed();
-    doom();
+    recording();
   });
 
   // The runtime after the page itself: it is the heavy part.

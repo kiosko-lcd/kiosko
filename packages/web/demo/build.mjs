@@ -146,6 +146,7 @@ export async function buildDemo({ out, editorOptions }) {
 
   // The page: the editor's, with paths relative to wherever the demo lives.
   cpSync(join(web, 'public/icon.svg'), join(out, 'icon.svg'));
+  cpSync(join(web, 'public/kioskito.svg'), join(out, 'kioskito.svg'));
   const html = readFileSync(join(web, 'public/index.html'), 'utf8')
     .replace('<title>Kiosko</title>', '<title>Kiosko · editor demo</title>\n  <meta name="description" content="Try the Kiosko editor in your browser: a widget mosaic for small always-on USB LCD panels. Sample data, nothing to install." />')
     .replace(/\s*<link rel="manifest"[^>]*>/, '')

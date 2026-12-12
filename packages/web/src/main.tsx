@@ -32,13 +32,13 @@ function Logo() {
     <svg class="logo" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
       <defs>
         <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#8B5CF6" />
-          <stop offset="1" stop-color="#22D3EE" />
+          <stop offset="0" stop-color="#FF7A1A" />
+          <stop offset="1" stop-color="#FF4F6D" />
         </linearGradient>
       </defs>
       <rect x="6" y="6" width="30" height="22" rx="5" fill="url(#lg)" />
-      <rect x="40" y="6" width="18" height="22" rx="5" fill="#22D3EE" opacity=".55" />
-      <rect x="6" y="32" width="18" height="26" rx="5" fill="#8B5CF6" opacity=".55" />
+      <rect x="40" y="6" width="18" height="22" rx="5" fill="#FF4F6D" opacity=".55" />
+      <rect x="6" y="32" width="18" height="26" rx="5" fill="#FF7A1A" opacity=".55" />
       <rect x="28" y="32" width="30" height="26" rx="5" fill="url(#lg)" opacity=".85" />
     </svg>
   );

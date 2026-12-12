@@ -13,7 +13,7 @@
   --ks-faint: #737c91;
   --ks-line: rgba(255, 255, 255, 0.1);
   --ks-line-2: rgba(255, 255, 255, 0.2);
-  --ks-accent: #8b7bff;
+  --ks-accent: #ff8a3d;
   --ks-accent-2: #22d3ee;
   --ks-ok: #34d399;
   --ks-ok-ink: #6ee7b7;
@@ -21,7 +21,7 @@
   --ks-warn-ink: #fcd34d;
   --ks-bad: #f87171;
   --ks-hover: rgba(40, 46, 62, 0.85);
-  --ks-grad: linear-gradient(135deg, #8b5cf6 0%, #6366f1 45%, #22d3ee 100%);
+  --ks-grad: linear-gradient(135deg, #ff8a2a 0%, #ff6a3d 50%, #ff4f6d 100%);
   --ks-shadow: 0 16px 44px rgba(0, 0, 0, 0.45);
   /* The page's own (they follow its language: the Chinese ones for Chinese). */
   --ks-font: var(--font, ui-sans-serif, system-ui, sans-serif);
@@ -41,8 +41,8 @@ svg.ks-ic { flex: none; vertical-align: -0.15em; }
 
 .ks-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 20px; border-radius: 999px; border: 1px solid var(--ks-line); background: var(--ks-panel-2); color: var(--ks-ink); font: 620 15px var(--ks-font); cursor: pointer; text-decoration: none; transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ks-ease), box-shadow 0.2s ease; }
 .ks-button:hover { text-decoration: none; background: var(--ks-hover); border-color: var(--ks-line-2); }
-.ks-button.primary { border-color: transparent; background: linear-gradient(120deg, #7c5cf6, #19b8d6); color: #fff; box-shadow: 0 8px 30px rgba(124, 92, 246, 0.28); }
-.ks-button.primary:hover { transform: translateY(-1px); background: linear-gradient(120deg, #8a6cff, #22c7e6); box-shadow: 0 12px 36px rgba(124, 92, 246, 0.4); }
+.ks-button.primary { border-color: transparent; background: linear-gradient(120deg, #f06414, #e5484d); color: #fff; box-shadow: 0 8px 30px rgba(255, 122, 26, 0.28); }
+.ks-button.primary:hover { transform: translateY(-1px); background: linear-gradient(120deg, #ff7424, #f05a5e); box-shadow: 0 12px 36px rgba(255, 122, 26, 0.4); }
 .ks-button.small { padding: 6px 12px; font-size: 13px; gap: 6px; }
 .ks-button.big { padding: 13px 22px; font-size: 16px; }
 .ks-button:disabled { opacity: 0.5; cursor: default; transform: none; box-shadow: none; }
@@ -178,7 +178,7 @@ html.js .ks-copy { display: inline-flex; }
 .ks-shots-head label { font-size: 13px; color: var(--ks-dim); display: flex; gap: 8px; align-items: center; }
 .ks-shots-head select { font: 14px var(--ks-font); color: var(--ks-ink); background: var(--ks-panel-2); border: 1px solid var(--ks-line); border-radius: 9px; padding: 7px 9px; }
 /* A panel like the front page's: a light bezel, a black glass, the real pictures in it. */
-.ks-slab { position: relative; padding: 1.2% 1.2% 2.6%; border-radius: 10px; background: linear-gradient(180deg, #f1f2f5, #d9dce2); box-shadow: 0 40px 110px rgba(124, 92, 246, 0.26), 0 12px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 #fff; }
+.ks-slab { position: relative; padding: 1.2% 1.2% 2.6%; border-radius: 10px; background: linear-gradient(180deg, #f1f2f5, #d9dce2); box-shadow: 0 40px 110px rgba(255, 122, 26, 0.26), 0 12px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 #fff; }
 .ks-glass { position: relative; border: 3px solid #050506; border-radius: 3px; background: #000; overflow: hidden; }
 .ks-glass img { display: block; width: 100%; height: auto; }
 .ks-glass video { display: block; width: 100%; height: auto; aspect-ratio: 1920 / 462; object-fit: cover; background: #000; }

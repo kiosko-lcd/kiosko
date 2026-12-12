@@ -80,7 +80,7 @@ body[data-state='offline'] .message {
   white-space: nowrap;
   color: #fff;
   margin: 1vh 0;
-  background: linear-gradient(135deg, #a78bfa, #22d3ee);
+  background: linear-gradient(135deg, #ff8a2a, #ff4f6d);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;

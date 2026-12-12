@@ -118,7 +118,7 @@ figure .shot{background:#000;display:grid;place-items:center;padding:8px}figure 
 figcaption code{color:#22d3ee;font-size:12px}figcaption span{flex-basis:100%;color:var(--dim);font-size:13px}
 a{color:#22d3ee}
 p.os{margin-top:14px}p.os b{color:var(--text)}
-a.try{display:inline-block;margin-top:10px;padding:8px 14px;border-radius:10px;background:linear-gradient(135deg,#8b5cf6,#22d3ee);color:#fff;font-weight:600;text-decoration:none}
+a.try{display:inline-block;margin-top:10px;padding:8px 14px;border-radius:10px;background:linear-gradient(135deg,#f06414,#e5484d);color:#fff;font-weight:600;text-decoration:none}
 </style></head><body><header><p><a href="${home}">← Kiosko</a></p><h1>${esc(L(T.title))}</h1><p>${esc(L(T.lede).replace('{n}', String(listedHere.reduce((n, p) => n + p.def.widgets!.length, 0))))} <a href="https://github.com/kiosko-lcd/kiosko">${esc(L(T.github))}</a></p><p><a class="try" href="${HOME_URL}demo/?lang=${lang.locale}">${esc(L(T.editor))}</a> &nbsp; <a class="try" href="${HOME_URL}demo/3d/?lang=${lang.locale}">${esc(L(T.in3d))}</a></p><p class="os">${L(T.os).replace('{releases}', RELEASES_URL).replace('{usb}', usb)}</p></header><main>${sections.join('')}</main></body></html>`,
     );
   }
