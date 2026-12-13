@@ -8,7 +8,7 @@
  * `error`: breaks something Kiosko or the editor relies on. `warn`: against
  * a convention, or something a person installing it would want to know.
  */
-import { DEVICES_CAPABILITY, DEVICE_FORMATS, capabilitiesIn, capabilitiesOf, defaultsOf, hasCapability, isCapabilityName, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
+import { DEVICES_CAPABILITY, DEVICE_FORMATS, capabilitiesIn, capabilitiesOf, defaultsOf, hasCapability, isCapabilityName, risksOf, type Field, type InterludeDefinition, type JobDefinition, type Localized, type ObjectField, type PluginDefinition, type SourceDefinition, type WidgetDefinition } from '@kiosko/sdk';
 import { mayReadSource } from './data.ts';
 import { MIN_JOB_EVERY_MS, jobProblem } from './jobs.ts';
 import { isRegion, parseLicense } from './licenses.ts';
@@ -37,12 +37,64 @@ function* fieldsOf(f: Field | undefined, prefix = ''): Generator<[string, Field]
 
 const last = (path: string) => path.split(/[.[\]]+/).filter(Boolean).pop() ?? path;
 
+/** The objects among the options (the options themselves, nested objects, list items), with their paths. */
+function* objectsOf(f: Field | undefined, prefix = ''): Generator<[string, ObjectField]> {
+  if (!f || f.kind !== 'object') return;
+  yield [prefix, f as ObjectField];
+  for (const [k, sub] of Object.entries((f as ObjectField).props as Record<string, Field>)) {
+    const path = prefix ? `${prefix}.${k}` : k;
+    if (sub.kind === 'object') yield* objectsOf(sub, path);
+    if (sub.kind === 'list' && sub.item.kind === 'object') yield* objectsOf(sub.item, `${path}[]`);
+  }
+}
+
+const marksNetwork = (f: Field) => risksOf(f).includes('network');
+const isSecret = (f: Field) => {
+  const s = f.kind === 'list' ? f.item : f;
+  return s.kind === 'string' && !!s.secret;
+};
+
+/**
+ * Names of a server: whole, or as the last word of a longer name (`apiUrl`,
+ * `mqtt_broker`, `API_HOST`). `address` only whole: as a last word it is as
+ * often an e-mail's or a MAC's (`emailAddress`, `macAddress`) as a server's.
+ */
+const SERVER_NAME = /^(host(name)?|ur[il]|server|endpoint|broker|base_?url)$/i;
+function serverName(name: string): boolean {
+  const words = name.replace(/([a-z\d])([A-Z])/g, '$1_$2').split(/[_-]+/);
+  return /^address$/i.test(name) || SERVER_NAME.test(name) || SERVER_NAME.test(words.at(-1) ?? '') || SERVER_NAME.test(words.slice(-2).join(''));
+}
+
+/**
+ * Text options that say where the secrets next to them go (named like a
+ * server, or a URL) but aren't marked `risk: 'network'`, with those secrets.
+ * `kiosko config import` keeps a secret a file leaves empty only while the
+ * fields next to it that say where it goes stay the same, and lists the
+ * values marked network before applying (config/review.ts): an unmarked
+ * server isn't on that list, and one it doesn't know by its name (`broker`)
+ * would take the secret along. A secret with no server next to it (a key for
+ * one fixed service) has nothing to follow.
+ */
+function unmarkedServers(f: Field | undefined): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [prefix, o] of objectsOf(f)) {
+    const props = Object.entries(o.props as Record<string, Field>);
+    for (const [k, x] of props) {
+      if (x.kind !== 'string' || marksNetwork(x) || !(x.format === 'url' || serverName(k))) continue;
+      const secrets = props.filter(([j, y]) => j !== k && isSecret(y)).map(([j]) => j);
+      if (secrets.length) out.set(prefix ? `${prefix}.${k}` : k, secrets);
+    }
+  }
+  return out;
+}
+
 /** Options against the naming and unit conventions. */
 export function lintOptions(where: string, f: Field | undefined, kind: 'widget' | 'source' | 'interlude'): LintIssue[] {
   const out: LintIssue[] = [];
   const warn = (path: string, message: string) => out.push({ level: 'warn', where: `${where} options.${path}`, message });
   const err = (path: string, message: string) => out.push({ level: 'error', where: `${where} options.${path}`, message });
   const names = new Set([...fieldsOf(f)].map(([p]) => p));
+  const servers = unmarkedServers(f);
   for (const [path, x] of fieldsOf(f)) {
     const name = last(path);
     if (x.kind === 'number' && x.unit === 'ms' && !/Ms$/.test(name)) warn(path, 'a duration: name it …Ms (rotateMs, maxAgeMs)');
@@ -64,10 +116,11 @@ export function lintOptions(where: string, f: Field | undefined, kind: 'widget' 
     if ((name === 'latitude' || name === 'longitude') && !(x.kind === 'number' && x.advanced)) warn(path, 'use ctx.location, with locationOptions() as an advanced override');
     if (x.kind === 'string') {
       const looks = x.format === 'url' || x.format === 'path' || /^(url|host|endpoint|command|cmd|bin|path|dir|file|ssh)$/i.test(name) || /(Url|Host|Path|Dir|Command)$/.test(name);
-      if (looks && !x.risk && !x.secret) warn(path, 'its value contacts a host, runs a program or reads a path: mark it with `risk`');
+      if (looks && !x.risk && !x.secret && !servers.has(path)) warn(path, 'its value contacts a host, runs a program or reads a path: mark it with `risk`');
     }
     if (kind === 'widget' && x.kind === 'list' && x.item.kind === 'string' && !x.filter && /^(repos|projects|calendars|servers|people|outlets|entities|gpus|branches|users)$/.test(name)) warn(path, 'a list of names to show is a filter: t.filter() with matchFilter');
   }
+  for (const [path, secrets] of servers) warn(path, `says where the secret ${secrets.join(', ')} next to it goes: mark it with \`risk: 'network'\`, so a config import lists it and doesn't send the secret to a changed server`);
   return out;
 }
 
