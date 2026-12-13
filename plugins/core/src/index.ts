@@ -8,6 +8,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { jsonList, jsonText, jsonValue } from './json.ts';
 import { push, pushSource } from './push.ts';
+import { kioskito } from './kioskito.ts';
 import { createFormatters, definePlugin, hanScript, expandPath, defineWidget, drawEmpty, drawMore, listLayout, listOptions, t, type Graphics, type RenderContext } from '@kiosko/sdk';
 
 /** The largest size at which `text` fits `w×h` (one line). */
@@ -497,9 +498,9 @@ export default definePlugin({
   author: 'Kiosko',
   license: 'MIT',
   icon: 'box',
-  widgets: [clock, date, text, list, image, jsonValue, jsonList, jsonText, push],
+  widgets: [clock, date, text, list, image, jsonValue, jsonList, jsonText, push, kioskito],
   sources: [pushSource],
 });
 
-export { jsonList, jsonText, jsonValue, push, pushSource };
+export { jsonList, jsonText, jsonValue, push, pushSource, kioskito };
 export { pushes, PushStore, PUSH_LIMITS, PUSH_NAME, type PushData, type PushEntry } from './push-store.ts';
