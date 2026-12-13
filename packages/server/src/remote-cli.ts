@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { createInterface } from 'node:readline/promises';
-import { Pairing, REMOTE_PORT, REMOTE_PROTO, REMOTE_PROTO_V1_END, loadConfig, normalize, otaUpdate, probe, remoteBrowser, saveConfig, screenLogs, unpairScreen, type Config, type Registry, type Screen } from '@kiosko/core';
+import { Pairing, REMOTE_PORT, REMOTE_PROTO, REMOTE_PROTO_V1_END, commitConfig, loadConfig, normalize, otaUpdate, probe, remoteBrowser, screenLogs, unpairScreen, type Config, type Registry, type Screen } from '@kiosko/core';
 import { remoteScreen } from './remote-api.ts';
 
 const say = (s: string) => console.log(s);
@@ -77,7 +77,7 @@ export async function remoteCommand(args: string[], o: { configPath: string; por
       const target = (opt('--screen') && next.screens.find((s) => s.id === opt('--screen'))) || next.screens.find((s) => s.device.driver === 'remote' && s.device.uid === info.uid);
       if (target) target.device = { driver: 'remote', uid: info.uid, id: info.id, key, ...(pq ? { pq } : {}), ...(isUid ? {} : { host: at.host }) };
       else next.screens.push(remoteScreen(await o.registry(), info, key, 'en', isUid ? undefined : at.host, pq));
-      saveConfig(normalize(next), o.configPath);
+      commitConfig(normalize(next), { path: o.configPath, by: { kind: 'cli', command: 'remote pair' } });
       say(`paired; saved in ${o.configPath}${target ? ` (screen "${target.name}")` : ' as a new screen'}. A Kiosko running here picks it up when it restarts.`);
       return 0;
     }
@@ -109,7 +109,7 @@ export async function remoteCommand(args: string[], o: { configPath: string; por
         const next = structuredClone(cfg);
         const t = next.screens.find((x) => x.id === s.id)!;
         if (t.device.driver === 'remote') delete t.device.key;
-        saveConfig(normalize(next), o.configPath);
+        commitConfig(normalize(next), { path: o.configPath, by: { kind: 'cli', command: 'remote unpair' } });
         say('unpaired');
       }
       return 0;

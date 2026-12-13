@@ -18,7 +18,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { CONFIG_SCHEMA_ID, configSchema, loadConfig, planImport, restrictToOwner, saveConfig, summarizeDiff, validateConfig, type Config, type ImportPlan, type JsonIssue, type Registry, type RiskItem } from '@kiosko/core';
+import { CONFIG_SCHEMA_ID, commitConfig, configSchema, loadConfig, planImport, restrictToOwner, summarizeDiff, validateConfig, type Config, type ImportPlan, type JsonIssue, type Registry, type RiskItem } from '@kiosko/core';
 import type { Risk } from '@kiosko/sdk';
 import { renderPreviews } from './preview.ts';
 
@@ -294,7 +294,7 @@ async function importCommand(ctx: ConfigCliContext, file: string | undefined, fl
     }
     console.log(`\n${green('Applied')} through the running Kiosko at ${running.base}: the editor and the panels update now${saved}.`);
   } else {
-    saveConfig(c, path);
+    commitConfig(c, { path, by: { kind: 'cli', command: 'config import' } });
     console.log(`\n${green('Written')} ${path}${saved}.`);
     if (running) console.log(dim(`The Kiosko at ${running.base} uses another config (${running.servedPath}); it was not touched.`));
     else console.log(dim('No running Kiosko answered for this config: it will use the new one when it starts.'));

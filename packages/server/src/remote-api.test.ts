@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { Registry, Runtime, SCREEN_FIRMWARE } from '@kiosko/core';
+import { Registry, Runtime, SCREEN_FIRMWARE, onConfigCommit, type ConfigCommitter } from '@kiosko/core';
 import core from '@kiosko/plugin-core';
 import { FakeScreen } from '../../core/src/remote/fake-screen.test-helper.ts';
 import { remoteScreen } from './remote-api.ts';
@@ -42,6 +42,8 @@ test('remote screens: pair from the editor, the key goes to the config, the scre
     const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
   };
+  const commits: ConfigCommitter[] = [];
+  const off = onConfigCommit((c) => c.path === configPath && commits.push(c.by));
   try {
     const bad = await call('POST', '/api/remote/pair', { uid: fake.uid, host: '127.0.0.1', port: fport });
     assert.equal(bad.status, 200);
@@ -82,7 +84,15 @@ test('remote screens: pair from the editor, the key goes to the config, the scre
     assert.deepEqual(un.body, { ok: true, told: true });
     assert.equal(fake.key, null);
     assert.equal(JSON.parse(readFileSync(configPath, 'utf8')).screens.find((x: any) => x.id === s.id).device.key, undefined);
+    // Each change was a commit, saying who made it (the wrong code, none).
+    assert.deepEqual(commits, [
+      { kind: 'pairing', driver: 'remote', change: 'pair', screen: s.id },
+      { kind: 'editor', tab: null },
+      { kind: 'editor', tab: null },
+      { kind: 'pairing', driver: 'remote', change: 'unpair', screen: s.id },
+    ]);
   } finally {
+    off();
     srv.close();
     rt.stop();
     await fake.close();
