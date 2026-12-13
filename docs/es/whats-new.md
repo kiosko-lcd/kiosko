@@ -12,6 +12,19 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.31: Windows sin falsos avisos de troyano
+
+- **Microsoft Defender ya no toma Kiosko por un troyano.** En Windows,
+  Defender había empezado a marcar como `Trojan:Win32/Commando.C!ml` la
+  forma en que Kiosko arranca con tu sesión, y Kiosko no volvía a arrancar
+  tras reiniciar. Ahora arranca con `kioskow.exe`, una copia de su propio
+  Node.js que no abre ventana, sin ningún script de por medio. Actualiza con
+  el instalador de la página de versiones, que pasa tu instalación al
+  sistema nuevo. Si instalaste con npm en Windows, después vuelve a ejecutar
+  `kiosko service install`.
+- **kitchen 0.1.1**: el camarero ya no atraviesa la pared. Actualízalo desde
+  **Plugins**.
+
 ## 0.2.30: Kioskito enciende tus paneles
 
 - **Te presentamos a Kioskito, la mascota de Kiosko**: un panel LCD
