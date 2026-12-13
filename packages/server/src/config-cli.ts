@@ -19,6 +19,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { CONFIG_SCHEMA_ID, commitConfig, configSchema, loadConfig, planImport, restrictToOwner, summarizeDiff, validateConfig, type Config, type ImportPlan, type JsonIssue, type Registry, type RiskItem } from '@kiosko/core';
+import { baseAt, localTargets, provesRunning } from './running-proof.ts';
 import type { Risk } from '@kiosko/sdk';
 import { renderPreviews } from './preview.ts';
 
@@ -97,23 +98,40 @@ interface Running {
   rev: number;
   config: Config;
   servedPath: string;
-  /** It serves the config we are about to replace. */
+  /** It serves the config we are about to replace, and proved it (running-proof.ts). */
   same: boolean;
+  /** It says it serves this config but could not prove it: something else on the port, or a Kiosko too old to answer. */
+  unproved: boolean;
 }
 
-/** The Kiosko listening where `cfg.server` (or --host/--port) says, if any, and which config it serves. */
-async function findRunning(cfg: Config, configPath: string, o: { host?: string; port?: string }): Promise<Running | null> {
-  const host0 = o.host || cfg.server.host || '127.0.0.1';
-  const host = host0 === '0.0.0.0' || host0 === '::' ? '127.0.0.1' : host0;
+/**
+ * The Kiosko listening where `cfg.server` (or --host/--port) says, if any, and
+ * which config it serves. A name is resolved here and only addresses of this
+ * machine are tried (running-proof.ts `localTargets`), each by its address:
+ * `base` is the one that proved it uses this config, or else the first that
+ * answered, and what is sent next goes there and nowhere else.
+ */
+export async function findRunning(cfg: Config, configPath: string, o: { host?: string; port?: string; resolve?: (name: string) => Promise<string[]> }): Promise<Running | null> {
   const port = Number(o.port || cfg.server.port);
-  const base = `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
+  let first: Running | null = null;
+  for (const address of await localTargets(o.host || cfg.server.host || '127.0.0.1', o.resolve ? { resolve: o.resolve } : {})) {
+    const found = await runningAt(baseAt(address, port), configPath);
+    if (found?.same) return found;
+    first ??= found;
+  }
+  return first;
+}
+
+async function runningAt(base: string, configPath: string): Promise<Running | null> {
   try {
     const r = await fetch(`${base}/api/state`, { signal: AbortSignal.timeout(1500) });
     if (!r.ok) return null;
     const s = (await r.json()) as { rev?: unknown; config?: Config; paths?: { config?: string } };
     if (typeof s.rev !== 'number' || !s.config) return null;
     const servedPath = s.paths?.config ?? '';
-    return { base, rev: s.rev, config: s.config, servedPath, same: !!servedPath && resolve(servedPath) === resolve(configPath) };
+    const claims = !!servedPath && resolve(servedPath) === resolve(configPath);
+    const proved = claims && (await provesRunning(base, configPath));
+    return { base, rev: s.rev, config: s.config, servedPath, same: proved, unproved: claims && !proved };
   } catch {
     return null;
   }
@@ -268,6 +286,16 @@ async function importCommand(ctx: ConfigCliContext, file: string | undefined, fl
 
   printRisks(plan.risks);
   printSecrets(plan.secrets);
+
+  if (running?.unproved) {
+    // It may be a Kiosko after all, too old to prove it: never sent the config (secrets in it), nor the file written under its feet.
+    const why = `something at ${running.base} says it uses this config but could not prove it is the Kiosko running with it (another program on its port, or an older Kiosko still running)`;
+    if (apply) {
+      console.log(red(`\nNot applied: ${why}. Stop it, or restart Kiosko, and run the import again.`));
+      return 1;
+    }
+    console.log(yellow(`\n${why}: --apply would refuse until it is stopped or Kiosko is restarted.`));
+  }
 
   if (!apply) {
     console.log(`\n${dim('Dry run: nothing was written.')} Run again with --apply to back up the current config and use this one.`);
