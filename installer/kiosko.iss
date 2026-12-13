@@ -127,12 +127,16 @@ Name: "path"; Description: "{cm:TaskPath}"; GroupDescription: "{cm:TaskGroup}"
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "kiosko.ico"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+; Kiosko 0.2.30 and earlier started through a VBScript, which Microsoft Defender now flags.
+Type: files; Name: "{app}\start-kiosko.vbs"
+
 [Icons]
-Name: "{autoprograms}\Kiosko"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\start-kiosko.vbs"""; WorkingDir: "{app}"; Comment: "{cm:IconComment}"; IconFilename: "{app}\kiosko.ico"
+Name: "{autoprograms}\Kiosko"; Filename: "{app}\kioskow.exe"; Parameters: """{app}\app\cli.js"" launch --open"; WorkingDir: "{app}"; Comment: "{cm:IconComment}"; IconFilename: "{app}\kiosko.ico"
 
 [Run]
 Filename: "{app}\kiosko.cmd"; Parameters: "service install"; Flags: runhidden waituntilterminated; Tasks: service; StatusMsg: "{cm:StatusStarting}"
-Filename: "{sys}\wscript.exe"; Parameters: """{app}\start-kiosko.vbs"""; Flags: postinstall nowait skipifsilent; Description: "{cm:RunEditor}"
+Filename: "{app}\kioskow.exe"; Parameters: """{app}\app\cli.js"" launch --open"; Flags: postinstall nowait skipifsilent; Description: "{cm:RunEditor}"
 
 [UninstallRun]
 Filename: "{app}\kiosko.cmd"; Parameters: "service uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "KioskoServiceUninstall"

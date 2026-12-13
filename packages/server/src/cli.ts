@@ -19,7 +19,7 @@ import { boot } from './sandbox-boot.ts';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { Registry, Runtime, cjkFontStatus, createIsolator, discoverRemote, installSdkResolver, presenceNow, scriptFontStatus, systemLocale, listUsb, loadConfig, paths, resolveLocale, saveConfig, type Config } from '@kiosko/core';
+import { Registry, Runtime, cjkFontStatus, kioskoHome, createIsolator, discoverRemote, installSdkResolver, presenceNow, scriptFontStatus, systemLocale, listUsb, loadConfig, paths, resolveLocale, saveConfig, type Config } from '@kiosko/core';
 import { hanScript } from '@kiosko/sdk';
 import { BUILTIN_PLUGINS, OFFICIAL_PLUGINS } from './builtin.ts';
 import { configCommand } from './config-cli.ts';
@@ -30,6 +30,7 @@ import { writePreview } from './preview.ts';
 import { buildGallery } from './gallery.ts';
 import { importAimonitor } from './import-aimonitor.ts';
 import { runService, serviceOptions, servicePlan } from './service.ts';
+import { LAUNCHER_EXE, startHidden } from './win-launcher.ts';
 import { realDiscover, startServer } from './server.ts';
 import { agentTraces, starterConfig, starterPanels } from './starter.ts';
 import { SandboxRefusal, sandboxBanner, sandboxCommand, sandboxConfig, sandboxListen, sandboxTtl } from './sandbox-cli.ts';
@@ -55,6 +56,8 @@ const USAGE = `Kiosko ${VERSION}: a widget mosaic for USB LCD panels
   kiosko gallery [--out gallery] [--locale en | --all-languages] [--theme midnight] [--pages config.json]
   kiosko plugins [list|add <id>…|link <folder>…|remove <id>…]
   kiosko service install|uninstall|print   (start with your session)
+  kiosko launch [--open] [--node node.exe]   start Kiosko in the background unless it runs, logging to kiosko.log
+                                             (Windows: what the logon task and the Start menu run, through kioskow.exe)
   kiosko self-check [--json]                 load the plugins as start would and say what loads (the updater's dry run)
   kiosko version
 
@@ -147,7 +150,7 @@ async function config(reg: Registry, path: string): Promise<Config> {
 function openBrowser(url: string): void {
   const [bin, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
   try {
-    spawn(bin, args as string[], { stdio: 'ignore', detached: true }).unref();
+    spawn(bin, args as string[], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
   } catch {
     /* no browser: the URL is printed anyway */
   }
@@ -393,6 +396,29 @@ async function main(): Promise<void> {
     case 'remote': {
       process.env.KIOSKO_QUIET ??= '1';
       process.exitCode = await remoteCommand(argv.slice(1), { configPath: path, port: Number(opt('--port')) || 7420, registry });
+      return;
+    }
+    case 'launch': {
+      // Run by kioskow.exe (a windowed node.exe) on Windows: it has no console, so it starts the
+      // console node.exe hidden and leaves. Anywhere else it is a plain background start.
+      if (sandbox) refuse('kiosko launch: not in a sandbox (use kiosko start --sandbox)');
+      const port = Number(opt('--port')) || 7420;
+      const url = `http://127.0.0.1:${port}/`;
+      const up = async () => {
+        try {
+          return (await fetch(url, { signal: AbortSignal.timeout(800) })).ok;
+        } catch {
+          return false;
+        }
+      };
+      if (!(await up())) {
+        const beside = join(dirname(process.execPath), 'node.exe');
+        const node = opt('--node') ?? (basename(process.execPath).toLowerCase() === LAUNCHER_EXE && existsSync(beside) ? beside : process.execPath);
+        const args = (['--port', '--host', '--config'] as const).flatMap((f) => (opt(f) ? [f, opt(f)!] : []));
+        startHidden({ node, execArgv: process.execArgv, cli: process.argv[1]!, args, log: join(kioskoHome(), 'kiosko.log') });
+        if (flag('--open')) for (let i = 0; i < 40 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
+      }
+      if (flag('--open')) openBrowser(url);
       return;
     }
     case 'service': {

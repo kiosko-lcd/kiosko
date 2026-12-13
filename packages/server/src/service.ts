@@ -4,8 +4,9 @@
  *
  *   Linux    systemd user unit  ~/.config/systemd/user/kiosko.service
  *   macOS    LaunchAgent        ~/Library/LaunchAgents/dev.kiosko.plist
- *   Windows  Scheduled task "Kiosko" at logon (schtasks) running a hidden
- *            launcher, %APPDATA%\Kiosko\kiosko-start.vbs; log in kiosko.log
+ *   Windows  Scheduled task "Kiosko" at logon (schtasks /XML) running
+ *            kioskow.exe, a windowed copy of node.exe (win-launcher.ts) that
+ *            starts Kiosko hidden; log in %APPDATA%\Kiosko\kiosko.log
  *
  * The command line is built from the running Node and CLI paths, so it keeps
  * working with nvm, Homebrew or a portable Node.
@@ -16,6 +17,7 @@ import { homedir, platform, userInfo } from 'node:os';
 import { dirname, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inSandbox, kioskoHome } from '@kiosko/core';
+import { LAUNCHER_EXE, ensureLauncher } from './win-launcher.ts';
 
 export interface ServicePlan {
   kind: 'systemd' | 'launchd' | 'schtasks';
@@ -23,6 +25,10 @@ export interface ServicePlan {
   content: string;
   /** Write `file` as UTF-16 with a BOM (what Windows Script Host reads without guessing the code page). */
   utf16?: boolean;
+  /** Windows: the windowed launcher to make from node.exe before `enable` (and remove on uninstall). */
+  launcher?: { from: string; to: string };
+  /** Files an older Kiosko wrote that this one no longer uses: removed on install and uninstall. */
+  stale?: string[];
   /** Run before `enable`, failures ignored: clears what an earlier install left loaded. */
   before?: string[][];
   enable: string[][];
@@ -49,6 +55,12 @@ export function servicePlan(
     configHome?: string;
     /** The user id for launchctl's `gui/<uid>` domain (default this process's). */
     uid?: number;
+    /** Windows: the account the logon task is for (default `DOMAIN\user` of this process). */
+    user?: string;
+    /** Windows: `%LOCALAPPDATA%`, where a launcher made from node.exe goes. */
+    localAppData?: string;
+    /** Windows: whether a file exists (tests). */
+    exists?: (path: string) => boolean;
   } = {},
 ): ServicePlan {
   const userHome = o.userHome ?? homedir();
@@ -103,25 +115,47 @@ ${Object.entries(env).map(([k, v]) => `    <key>${xml(k)}</key><string>${xml(v)}
     };
   }
   if (os === 'win32') {
-    // A task that runs `node.exe` shows a console window for as long as Kiosko
-    // lives. A tiny VBScript starts it hidden instead (window style 0) and
-    // appends its output to a log, which also stands in for the journal.
+    // A task that runs `node.exe` shows a console window for as long as Kiosko lives. The task
+    // runs kioskow.exe instead, a windowed copy of node.exe (see win-launcher.ts), which starts
+    // `node.exe cli.js start` hidden, logging to kiosko.log, and exits. The task is given as XML:
+    // no script host, and no command line for a scanner to match.
     const home = o.home ?? kioskoHome();
-    const file = win32.join(home, 'kiosko-start.vbs');
-    const log = win32.join(home, 'kiosko.log');
+    const file = win32.join(home, 'kiosko-task.xml');
+    const exists = o.exists ?? existsSync;
+    // The installer ships kioskow.exe next to its node.exe; any other Node gets one made from it.
+    const beside = win32.join(dirname(node), LAUNCHER_EXE);
+    const made = win32.join(o.localAppData ?? process.env.LOCALAPPDATA ?? win32.join(userHome, 'AppData', 'Local'), 'Kiosko', LAUNCHER_EXE);
+    const launcher = exists(beside) ? beside : made;
     const q = (a: string) => `"${a}"`;
-    const inner = `${[node, ...args].map(q).join(' ')} >> ${q(log)} 2>&1`;
-    const vbs = (s: string) => `"${s.replace(/"/g, '""')}"`;
-    const content = `' Starts Kiosko without a console window. Written by \`kiosko service install\`.\r\nCreateObject("WScript.Shell").Run ${vbs(`cmd.exe /d /s /c "${inner}"`)}, 0, False\r\n`;
-    const tr = `wscript.exe //B //Nologo "${file}"`;
+    const launchArgs = [...nodeArgs, cli, 'launch', '--node', node, ...(o.args ?? [])].map(q).join(' ');
+    const user = o.user ?? (process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${userInfo().username}` : userInfo().username);
+    const content = `<?xml version="1.0" encoding="UTF-16"?>
+<!-- Starts Kiosko with your session. Written by \`kiosko service install\`. -->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Kiosko: widgets for USB LCD panels</Description><URI>\\Kiosko</URI></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>${xml(launcher)}</Command><Arguments>${xml(launchArgs)}</Arguments></Exec></Actions>
+</Task>
+`.replace(/\n/g, '\r\n');
     return {
       kind: 'schtasks',
       file,
       content,
       utf16: true,
-      enable: [['schtasks', '/Create', '/F', '/SC', 'ONLOGON', '/RL', 'LIMITED', '/TN', 'Kiosko', '/TR', tr], ['schtasks', '/Run', '/TN', 'Kiosko']],
-      // `schtasks /End` stops the launcher but leaves node.exe (and the cmd.exe
-      // that holds the log open) running: end them by their command line.
+      ...(launcher === made ? { launcher: { from: node, to: made } } : {}),
+      // What Kiosko 0.2.30 and earlier left: the VBScript the task ran.
+      stale: [win32.join(home, 'kiosko-start.vbs')],
+      enable: [['schtasks', '/Create', '/F', '/TN', 'Kiosko', '/XML', file], ['schtasks', '/Run', '/TN', 'Kiosko']],
+      // `schtasks /End` ends only what the task started (the launcher, gone already): end
+      // node.exe by its command line.
       disable: [['schtasks', '/End', '/TN', 'Kiosko'], stopProcesses(cli), ['schtasks', '/Delete', '/F', '/TN', 'Kiosko']],
     };
   }
@@ -208,7 +242,7 @@ export function restartHint(o: { os?: NodeJS.Platform; uid?: number; sandbox?: {
  */
 function stopProcesses(cli: string): string[] {
   const like = cli.replace(/'/g, "''").replace(/[[\]`*?]/g, '`$&');
-  const script = `Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'node.exe' -or $_.Name -eq 'cmd.exe') -and $_.CommandLine -like '*${like}*' -and $_.ProcessId -ne $PID -and $_.ProcessId -ne ${process.pid} } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
+  const script = `Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'node.exe' -or $_.Name -eq '${LAUNCHER_EXE}' -or $_.Name -eq 'cmd.exe') -and $_.CommandLine -like '*${like}*' -and $_.ProcessId -ne $PID -and $_.ProcessId -ne ${process.pid} } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`;
   return ['powershell', '-NoProfile', '-NonInteractive', '-Command', script];
 }
 
@@ -216,6 +250,7 @@ export function runService(action: string, plan: ServicePlan): void {
   if (action === 'print') {
     if (plan.file) console.log(`# ${plan.file}`);
     console.log(plan.content);
+    if (plan.launcher) console.log(`# ${plan.launcher.to}: made from ${plan.launcher.from} (a windowed copy)`);
     for (const c of plan.before ?? []) console.log(`$ ${c.join(' ')}    # may fail: nothing loaded yet`);
     for (const c of plan.enable) console.log(`$ ${c.join(' ')}`);
     return;
@@ -228,6 +263,8 @@ export function runService(action: string, plan: ServicePlan): void {
       writeFileSync(plan.file, plan.utf16 ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(plan.content, 'utf16le')]) : plan.content);
       console.log(`written ${plan.file}`);
     }
+    if (plan.launcher && ensureLauncher(plan.launcher.from, plan.launcher.to)) console.log(`written ${plan.launcher.to}`);
+    for (const f of plan.stale ?? []) rmSync(f, { force: true });
     for (const c of plan.before ?? []) {
       try {
         execFileSync(c[0]!, c.slice(1), { stdio: 'ignore' });
@@ -247,7 +284,7 @@ export function runService(action: string, plan: ServicePlan): void {
         /* already gone */
       }
     }
-    if (plan.file && existsSync(plan.file)) rmSync(plan.file);
+    for (const f of [plan.file, plan.launcher?.to, ...(plan.stale ?? [])]) if (f) rmSync(f, { force: true });
     console.log('removed');
     return;
   }

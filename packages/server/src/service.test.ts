@@ -2,22 +2,48 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { restartHint, serviceOptions, servicePlan } from './service.ts';
 
-const win = () => servicePlan({ os: 'win32', node: 'C:\\Program Files\\nodejs\\node.exe', cli: 'C:\\Users\\Ana Gómez\\AppData\\Roaming\\npm\\node_modules\\kiosko\\cli.js', home: 'C:\\Users\\Ana Gómez\\AppData\\Roaming\\Kiosko' });
+const NODE = 'C:\\Program Files\\nodejs\\node.exe';
+const CLI = 'C:\\Users\\Ana Gómez\\AppData\\Roaming\\npm\\node_modules\\kiosko\\cli.js';
+const win = (o: Parameters<typeof servicePlan>[0] = {}) =>
+  servicePlan({ os: 'win32', node: NODE, cli: CLI, home: 'C:\\Users\\Ana Gómez\\AppData\\Roaming\\Kiosko', localAppData: 'C:\\Users\\Ana Gómez\\AppData\\Local', user: 'PC\\Ana Gómez', exists: () => false, ...o });
 
-test('windows: the task runs a hidden launcher, not node.exe (no console window)', () => {
+test('windows: the logon task is given as XML and runs kioskow.exe, not wscript, a script or node.exe', () => {
   const p = win();
   assert.equal(p.kind, 'schtasks');
-  assert.match(p.file!, /kiosko-start\.vbs$/);
-  const create = p.enable[0]!;
-  assert.equal(create[0], 'schtasks');
-  assert.equal(create[create.indexOf('/TR') + 1], `wscript.exe //B //Nologo "${p.file}"`);
-  assert.match(p.content, /Run .*, 0, False/, 'window style 0 = hidden');
+  assert.match(p.file!, /kiosko-task\.xml$/);
+  assert.deepEqual(p.enable, [['schtasks', '/Create', '/F', '/TN', 'Kiosko', '/XML', p.file], ['schtasks', '/Run', '/TN', 'Kiosko']]);
+  // What Microsoft Defender takes for a trojan (Trojan:Win32/Commando.C!ml): never again.
+  assert.ok(!/wscript|cscript|\.vbs|WindowStyle/i.test(JSON.stringify(p.enable) + p.content));
+  assert.ok(!p.enable.flat().includes('/TR'), 'no command line for the task: the XML has it');
+  assert.match(p.content, /<Command>C:\\Users\\Ana Gómez\\AppData\\Local\\Kiosko\\kioskow\.exe<\/Command>/);
+  assert.match(p.content, /<Arguments>"C:\\Users\\Ana Gómez\\.*cli\.js" "launch" "--node" "C:\\Program Files\\nodejs\\node\.exe"<\/Arguments>/);
+  assert.equal(p.utf16, true, 'non-ASCII user names: the XML says UTF-16 and is written so');
 });
 
-test('windows: the launcher quotes every path, doubles quotes for VBScript and logs to kiosko.log', () => {
+test('windows: the task is for this user only, at their logon, without elevation, and never stopped', () => {
   const c = win().content;
-  assert.match(c, /cmd\.exe \/d \/s \/c """"C:\\Program Files\\nodejs\\node\.exe"" ""C:\\Users\\Ana Gómez\\.*cli\.js"" ""start"" >> ""C:\\Users\\Ana Gómez\\AppData\\Roaming\\Kiosko\\kiosko\.log"" 2>&1"""/);
-  assert.equal(win().utf16, true, 'non-ASCII user names need UTF-16');
+  assert.match(c, /<LogonTrigger><Enabled>true<\/Enabled><UserId>PC\\Ana Gómez<\/UserId><\/LogonTrigger>/);
+  assert.match(c, /<LogonType>InteractiveToken<\/LogonType><RunLevel>LeastPrivilege<\/RunLevel>/);
+  assert.match(c, /<ExecutionTimeLimit>PT0S<\/ExecutionTimeLimit>/, 'Task Scheduler stops tasks after 72 h by default');
+  assert.match(c, /<DisallowStartIfOnBatteries>false<\/DisallowStartIfOnBatteries>/);
+  assert.ok(c.includes('\r\n'), 'Windows line ends');
+});
+
+test('windows: the launcher is the installer\'s next to node.exe, or one made from node.exe in LOCALAPPDATA', () => {
+  const made = win();
+  assert.deepEqual(made.launcher, { from: NODE, to: 'C:\\Users\\Ana Gómez\\AppData\\Local\\Kiosko\\kioskow.exe' });
+  const installed = win({ node: 'C:\\Users\\ana\\AppData\\Local\\Programs\\Kiosko\\node.exe', exists: (f) => f === 'C:\\Users\\ana\\AppData\\Local\\Programs\\Kiosko\\kioskow.exe' });
+  assert.equal(installed.launcher, undefined, 'the installer owns its copy: nothing to make, nothing to delete');
+  assert.match(installed.content, /<Command>C:\\Users\\ana\\AppData\\Local\\Programs\\Kiosko\\kioskow\.exe<\/Command>/);
+});
+
+test('windows: install and uninstall clear the VBScript of Kiosko 0.2.30 and earlier', () => {
+  assert.deepEqual(win().stale, ['C:\\Users\\Ana Gómez\\AppData\\Roaming\\Kiosko\\kiosko-start.vbs']);
+});
+
+test('windows: a source checkout keeps the source condition, and --port goes to the launch', () => {
+  const c = win({ cli: 'C:\\k\\packages\\server\\src\\cli.ts', args: ['--port', '7430'] }).content;
+  assert.match(c, /<Arguments>"--conditions=source" "C:\\k\\packages\\server\\src\\cli\.ts" "launch" "--node" "C:\\Program Files\\nodejs\\node\.exe" "--port" "7430"<\/Arguments>/);
 });
 
 test('windows: uninstall ends the task, stops the processes left behind, and deletes the task', () => {
@@ -25,7 +51,7 @@ test('windows: uninstall ends the task, stops the processes left behind, and del
   assert.deepEqual(d.map((c) => c.slice(0, 2).join(' ')), ['schtasks /End', 'powershell -NoProfile', 'schtasks /Delete']);
   const script = d[1]!.at(-1)!;
   assert.match(script, /Win32_Process/);
-  assert.ok(script.includes('node.exe') && script.includes('cmd.exe'));
+  assert.ok(script.includes('node.exe') && script.includes('kioskow.exe') && script.includes('cmd.exe'));
   assert.ok(script.includes('cli.js'), 'matches this installation only, by its CLI path');
   assert.ok(script.includes(`-ne ${process.pid}`), 'never kills the process running uninstall');
 });
