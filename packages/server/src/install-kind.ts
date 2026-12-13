@@ -2,7 +2,7 @@
  * How this Kiosko was installed, and so how it is updated:
  *
  *   windows-installer  Kiosko-Setup-X.Y.Z-x64.exe (installer/kiosko.iss): a folder
- *                      with node.exe, kiosko.cmd, start-kiosko.vbs, unins000.exe
+ *                      with node.exe, kioskow.exe, kiosko.cmd, unins000.exe
  *                      and app\cli.js; per user in %LOCALAPPDATA%\Programs\Kiosko
  *   npm-global         `npm install -g kiosko`: <prefix>/lib/node_modules/kiosko/cli.js
  *                      (<prefix>\node_modules\kiosko\cli.js on Windows)

@@ -17,6 +17,19 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Windows: Microsoft Defender no longer flags Kiosko as a trojan.** Defender
+  now takes the way Kiosko started with your session (a logon task running
+  `wscript.exe` on a VBScript in AppData) for `Trojan:Win32/Commando.C!ml`. It
+  stopped the task from being created, so Kiosko did not start after a reboot,
+  and the user saw a trojan warning. Every version since 0.2.0 was affected.
+  Now the task is given as XML and runs `kioskow.exe`, a copy of Kiosko's own
+  `node.exe` that opens no console window, as `pythonw.exe` does for Python.
+  No script is involved, and the Start menu shortcut works the same way. The
+  installer moves an existing install over on its next update. With Kiosko
+  installed from npm on Windows, run `kiosko service install` once more.
+
 ## [0.2.30] - 2026-12-12
 
 ### Added

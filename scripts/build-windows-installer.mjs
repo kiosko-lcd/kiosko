@@ -6,7 +6,8 @@
 //
 //   node.exe          the Node.js that runs this script (x64)
 //   kiosko.cmd        `kiosko` on the command line
-//   start-kiosko.vbs  starts Kiosko without a console window and opens the editor
+//   kioskow.exe       node.exe as a windowed program (no console): the Start menu and
+//                     the logon task run `kioskow.exe app\cli.js launch` (win-launcher.ts)
 //   app/              the npm package of `kiosko` (dist/kiosko) with its production
 //                     dependencies installed: the Windows binaries of
 //                     @napi-rs/canvas and libusb (`usb`), and the fonts
@@ -23,6 +24,7 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLED_PLUGIN_IDS } from '../packages/server/src/official.ts';
+import { LAUNCHER_EXE, guiExecutable } from '../packages/server/src/win-launcher.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -78,9 +80,11 @@ if (existsSync(pluginsDir)) {
 console.log(`official plugins from ${pluginsDir}: ${bundled.length ? bundled.map((d) => d.replace('kiosko-plugin-', '')).join(', ') : 'none (npm\'s copies, if any)'}`);
 
 // 4. The launchers and texts.
-if (process.platform === 'win32') cpSync(process.execPath, join(stage, 'node.exe'));
+if (process.platform === 'win32') {
+  cpSync(process.execPath, join(stage, 'node.exe'));
+  writeFileSync(join(stage, LAUNCHER_EXE), guiExecutable(readFileSync(process.execPath)));
+}
 writeFileSync(join(stage, 'kiosko.cmd'), '@"%~dp0node.exe" "%~dp0app\\cli.js" %*\r\n');
-cpSync(join(root, 'installer', 'start-kiosko.vbs'), join(stage, 'start-kiosko.vbs'));
 cpSync(join(root, 'installer', 'notes.txt'), join(stage, 'notes.txt'));
 cpSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
 console.log(`staged ${stage}`);
