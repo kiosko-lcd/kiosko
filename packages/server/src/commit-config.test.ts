@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { Registry, Runtime, commitConfig, normalize, onConfigCommit, type ConfigCommitter } from '@kiosko/core';
 import { defineJob, definePlugin } from '@kiosko/sdk';
@@ -178,5 +178,5 @@ test('nothing but commitConfig writes the config', () => {
       return /\.tsx?$/.test(e.name) && !/\.test\.tsx?$|test-helper/.test(e.name) ? [p] : [];
     });
   const writers = ['core/src', 'server/src'].flatMap((d) => sources(join(root, d))).filter((f) => /(?<![.\w])saveConfig\(/.test(readFileSync(f, 'utf8').replace(/export function saveConfig\(/, '')));
-  assert.deepEqual(writers.map((f) => f.slice(root.length + 1)), ['core/src/config/store.ts'], 'only commitConfig, in store.ts, calls saveConfig');
+  assert.deepEqual(writers.map((f) => relative(root, f).split(sep).join('/')), ['core/src/config/store.ts'], 'only commitConfig, in store.ts, calls saveConfig');
 });
