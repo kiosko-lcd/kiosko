@@ -18,6 +18,10 @@ tail, as in the character sheet ([../README.md](../README.md)).
 | --- | --- | --- |
 | ![front](renders/kioskito-desk-front.png) | ![back](renders/kioskito-desk-back.png) | ![parts](renders/kioskito-desk-exploded.png) |
 
+Its faces, as the widget paints them on the 320×172 screen:
+
+![Smile, pleased, wink, surprised, in love, asleep](renders/kioskito-faces.png)
+
 **Status: a design, not printed yet.** The board's outline comes from the
 maker's figures. Where its LCD sits on it and how tall the parts on its back are
 are estimates. Print `head_front` and `glass` first, try the board, and adjust
