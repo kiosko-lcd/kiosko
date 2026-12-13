@@ -17,6 +17,16 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+### Added
+
+- **The Kioskito widget** (Essentials): Kioskito's face, surprised while an AI
+  agent waits for you, pleased for ten minutes after one finishes, asleep
+  outside your work hours, and otherwise smiling. Now and then it blinks or
+  winks.
+- **Kioskito on your desk**: a 3D-printable figure whose head holds the 1.47"
+  Wi-Fi screen, with the widget as its face and its USB-C cable as its tail
+  (brand/mascot/desk). It is a design, not printed yet.
+
 ## [0.2.30] - 2026-12-12
 
 ### Added
