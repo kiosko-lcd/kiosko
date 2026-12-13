@@ -52,6 +52,8 @@ const plugin: PluginDefinition = {
 
 const gc = exposeGc();
 warmKiosko();
+// As measureHere does: the measuring once first, so what it leaves (compiled code, V8's spaces) isn't put down to the first widget measured.
+await measurePaint(plugin, ['lean'], { seconds: 10, gc });
 
 test('measurePaint: what a widget keeps once settled, and nothing for one that keeps nothing', async () => {
   const lean = await measurePaint(plugin, ['lean'], { seconds: 10, gc });
