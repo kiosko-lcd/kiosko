@@ -10,6 +10,24 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.32: safer config and plugins
+
+- **A plugin's icon can no longer run code in the editor.** A plugin could
+  give its widget an icon written as SVG with a script inside, and the
+  editor ran it with full access to Kiosko. No official plugin did. Such
+  icons are now drawn as pictures, and the editor blocks scripts in the page
+  anyway.
+- **`kiosko config import --apply` sends your config only to your own
+  Kiosko.** Before, whatever program answered on Kiosko's port got it, with
+  its passwords. Now the running Kiosko has to prove it uses that file.
+- **Importing a config with another MQTT broker no longer sends your
+  password to it.** The password is emptied, and the import asks you to fill
+  it in again.
+- **Going back to an older Kiosko no longer loses settings** that a newer
+  one wrote.
+- **The store's pictures show at once**, also offline, instead of 52
+  broken ones until the catalogue was downloaded.
+
 ## 0.2.31: Windows without a false trojan warning
 
 - **Microsoft Defender no longer takes Kiosko for a trojan.** On Windows,

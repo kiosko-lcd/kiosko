@@ -12,6 +12,25 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.32: configuración y plugins más seguros
+
+- **El icono de un plugin ya no puede ejecutar código en el editor.** Un
+  plugin podía dar a su widget un icono en SVG con un script dentro, y el
+  editor lo ejecutaba con acceso total a Kiosko. Ningún plugin oficial lo
+  hacía. Ahora esos iconos se dibujan como imágenes, y el editor bloquea los
+  scripts en la página de todos modos.
+- **`kiosko config import --apply` manda tu configuración solo a tu propio
+  Kiosko.** Antes la recibía, con sus contraseñas, cualquier programa que
+  contestara en el puerto de Kiosko. Ahora el Kiosko en marcha tiene que
+  demostrar que usa ese archivo.
+- **Importar una configuración con otro broker MQTT ya no le manda tu
+  contraseña.** La contraseña se vacía y la importación te pide que la
+  vuelvas a escribir.
+- **Volver a una versión anterior de Kiosko ya no pierde ajustes** que
+  escribió una más nueva.
+- **Las imágenes de la tienda salen desde el principio**, también sin
+  conexión, en vez de 52 rotas hasta que se descargaba el catálogo.
+
 ## 0.2.31: Windows sin falsos avisos de troyano
 
 - **Microsoft Defender ya no toma Kiosko por un troyano.** En Windows,

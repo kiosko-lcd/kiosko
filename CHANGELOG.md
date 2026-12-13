@@ -17,6 +17,46 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+## [0.2.32] - 2026-12-13
+
+### Security
+
+- **A plugin's icon can no longer run code in the editor.** A widget's icon
+  may be an inline SVG, and the editor used to put it in the page as HTML: an
+  icon such as `<svg><image href=x onerror=…>` ran script there, with the
+  editor's full access to Kiosko (install plugins, change the config). No
+  official plugin uses an inline SVG icon. Such icons are now drawn as
+  pictures, which run nothing (`currentColor` shows black in them), and the
+  editor's server sends a Content-Security-Policy that blocks inline script
+  anyway. A plugin's source link only opens `http(s)` addresses, and
+  `kiosko plugins check` warns of icons with scripts, handlers or links. (#165)
+- **`kiosko config import --apply` sends your config, secrets included, only
+  to the Kiosko that proves it is the one using that file.** Each start of
+  Kiosko writes a fresh key next to its config, readable only by you; the
+  terminal asks for a proof made with it and bound to the address it
+  connected to. Before, whatever answered on Kiosko's port, such as another
+  user's program while Kiosko was stopped, got the config. (#172)
+- **Importing a config with another MQTT broker no longer sends your current
+  password to it.** An empty password in the imported file kept the current
+  one even though the broker changed; now it is emptied and listed to fill
+  in again. `kiosko plugins check` warns a plugin with a secret next to an
+  unmarked server field. (#167)
+
+### Fixed
+
+- **Going back to an older Kiosko no longer loses settings.** An older
+  version that loaded a config written by a newer one dropped the fields it
+  didn't know, and lowered the config's version, on its next save. They are
+  kept now. (#168)
+- **The store's pictures show from the first second.** The catalogue that
+  comes with Kiosko pointed at 52 pictures the site never had, so the editor
+  showed them broken offline, in a sandbox or until it downloaded a fresh
+  catalogue. It is now taken from the site, which keeps the pictures of
+  earlier versions too. (#169)
+- A config key named like a JavaScript built-in (`__proto__`, `constructor`)
+  is now checked as unknown, and the import review no longer misses a secret
+  kept under one. (#170)
+
 ## [0.2.31] - 2026-12-13
 
 ### Fixed
@@ -1020,6 +1060,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.32]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.31...v0.2.32
 [0.2.31]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.30...v0.2.31
 [0.2.30]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.29...v0.2.30
 [0.2.29]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.28...v0.2.29

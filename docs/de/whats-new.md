@@ -13,6 +13,25 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.32: sicherere Konfiguration und Plugins
+
+- **Das Symbol eines Plugins kann im Editor keinen Code mehr ausführen.**
+  Ein Plugin konnte seinem Widget ein SVG-Symbol mit einem Skript darin
+  geben, und der Editor führte es mit vollem Zugriff auf Kiosko aus. Kein
+  offizielles Plugin tat das. Solche Symbole werden jetzt als Bilder
+  gezeichnet, und der Editor blockiert Skripte in der Seite ohnehin.
+- **`kiosko config import --apply` schickt deine Konfiguration nur an dein
+  eigenes Kiosko.** Bisher bekam sie, samt Passwörtern, jedes Programm, das
+  auf dem Port von Kiosko antwortete. Jetzt muss das laufende Kiosko
+  beweisen, dass es diese Datei verwendet.
+- **Eine Konfiguration mit einem anderen MQTT-Broker zu importieren,
+  schickt ihm nicht mehr dein Passwort.** Das Passwort wird geleert, und der
+  Import bittet dich, es neu einzugeben.
+- **Die Rückkehr zu einer älteren Kiosko-Version verliert keine
+  Einstellungen mehr**, die eine neuere geschrieben hat.
+- **Die Bilder im Store erscheinen sofort**, auch offline, statt 52
+  kaputter, bis der Katalog geladen war.
+
 ## 0.2.31: Windows ohne falsche Trojaner-Warnung
 
 - **Microsoft Defender hält Kiosko nicht mehr für einen Trojaner.** Unter
