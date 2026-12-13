@@ -18,7 +18,7 @@
 import { minutesOf } from '@kiosko/sdk/workday';
 import { pickPage } from './layout/stack.ts';
 import { resolveSourceKey, type ProfileAware } from './config/profiles.ts';
-import { CONTEXT_TIMING, whenMatches, type CompareOp, type Config, type Page, type Screen, type ShowWhenRule } from './config/model.ts';
+import { CONTEXT_TIMING, pageHasRules, ruleHasConditions, whenMatches, type CompareOp, type Config, type Page, type Screen, type ShowWhenRule } from './config/model.ts';
 
 /** Why a context page is on screen: what the rule that holds saw. */
 export interface ContextReason {
@@ -166,11 +166,6 @@ export function inTimeWindow(w: NonNullable<ShowWhenRule['time']>, now: number):
 
 // ---------------------------------------------------------------- rules
 
-/** Whether a rule has anything to check. */
-export function ruleHasConditions(r: ShowWhenRule): boolean {
-  return !!(r.app?.trim() || r.source || r.time || r.urgent);
-}
-
 /** The rule's reason when every condition of it holds; null otherwise. */
 export function evalRule(rule: ShowWhenRule, page: Page, env: ContextEnv): ContextReason | null {
   if (!ruleHasConditions(rule)) return null;
@@ -213,9 +208,9 @@ export interface PageMatch {
 export function matchingPages(screen: Screen, env: ContextEnv, working: boolean): PageMatch[] {
   const out: PageMatch[] = [];
   for (const page of screen.pages) {
-    if (page.enabled === false || !page.showWhen?.length || !whenMatches(page.when, working)) continue;
+    if (page.enabled === false || !pageHasRules(page) || !whenMatches(page.when, working)) continue;
     let best: PageMatch | null = null;
-    for (const rule of page.showWhen) {
+    for (const rule of page.showWhen ?? []) {
       const priority = rule.priority ?? 0;
       if (best && priority <= best.priority) continue;
       const reason = evalRule(rule, page, env);
@@ -226,9 +221,9 @@ export function matchingPages(screen: Screen, env: ContextEnv, working: boolean)
   return out;
 }
 
-/** Whether a page takes its turn in the normal rotation. */
+/** Whether a page takes its turn in the normal rotation: without rules (`pageHasRules`), or with `inRotation`. */
 export function inRotation(p: Pick<Page, 'showWhen' | 'inRotation'>): boolean {
-  return !p.showWhen?.length || p.inRotation === true;
+  return !pageHasRules(p) || p.inRotation === true;
 }
 
 /**

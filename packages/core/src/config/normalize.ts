@@ -11,9 +11,46 @@ import { isProfileId, normalizeProfiles } from './profiles.ts';
 import { ALERT_CLOSE_MAX_MS, ALERT_CLOSE_MS, ALERT_THRESHOLDS, CONFIG_VERSION, PUSH_NAME_PATTERN, DEFAULT_CONFIG, DEFAULT_NETWORK_SCREENS, DEFAULT_MAX_BYTES, TEXT_SCALE, SETUP_STATES, THREADS_MODES, TLS_MODES, TOUCH_MODES, type Config, type NetworkScreens, type NetworkScreensTls, type Screen, type ScreenAlerts, type ScreenSound, type ScreenTouch, COMPARE_OPS, type ContextTiming, type ShowWhenRule, type ThemePoint } from './model.ts';
 
 /**
+ * The keys Kiosko knows in each object of the config it rebuilds, the
+ * properties `configSchema` (schema.ts) gives them. Anything else in one of
+ * them (written by a newer Kiosko, or by hand) is kept as it is: a config
+ * loaded and saved here never loses what this version doesn't know.
+ */
+export const KNOWN_KEYS = {
+  screen: ['id', 'name', 'enabled', 'width', 'height', 'rotate', 'device', 'pages', 'pinnedPage', 'context', 'interludes', 'pixelShift', 'sleepWhenIdle', 'jpegQuality', 'maxBytes', 'maxFps', 'theme', 'themeSchedule', 'dither', 'readingDistance', 'textScale', 'diagonalIn', 'thread', 'touch', 'sound', 'alerts'],
+  page: ['id', 'name', 'enabled', 'durationMs', 'when', 'showWhen', 'inRotation', 'grid', 'gravity', 'background', 'tiles'],
+  tile: ['id', 'x', 'y', 'w', 'h', 'locked', 'widgets', 'rotateMs', 'chrome'],
+  interlude: ['type', 'id', 'enabled', 'everyMs', 'maxSeconds', 'options'],
+  showWhenRule: ['label', 'priority', 'app', 'source', 'profile', 'path', 'op', 'value', 'time', 'urgent'],
+  ruleTime: ['start', 'end', 'days'],
+  themePoint: ['at', 'theme'],
+  context: ['minMs', 'holdMs'],
+  alerts: ['minLevel', 'quiet', 'closeAfterMs', 'criticalCloseAfterMs'],
+  quiet: ['start', 'end'],
+  touch: ['mode', 'holdMs', 'wakeMs', 'settleMs', 'alerts', 'feedback'],
+  sound: ['on', 'volume'],
+  plugins: ['disabled', 'jobs', 'isolate'],
+  homeassistant: ['enabled', 'broker', 'username', 'password', 'discoveryPrefix', 'nodeId'],
+  networkScreens: ['enabled', 'host', 'port', 'tls', 'pushes'],
+  tls: ['mode', 'cert', 'key', 'passphrase', 'names', 'redirect'],
+  push: ['hooks'],
+  pushHook: ['name', 'token'],
+} as const satisfies Record<string, readonly string[]>;
+
+/** The keys of `o` that are not in `known`, as written. */
+function unknownKeys(o: unknown, known: readonly string[]): Record<string, unknown> {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+  return Object.fromEntries(Object.entries(o).filter(([k]) => !known.includes(k)));
+}
+
+const hasKeys = (o: object) => Object.keys(o).length > 0;
+
+/**
  * Fills gaps of a config written by hand or by an older version. Never throws.
  * The top-level shape it accepts is described, for other tools, by
- * `configSchema` (schema.ts): change both together.
+ * `configSchema` (schema.ts): change both together. Keys it doesn't know are
+ * kept, at every level (see `KNOWN_KEYS`), and so is the version of a config
+ * written by a newer Kiosko.
  */
 export function normalize(raw: unknown): Config {
   const { $schema, threads, setup, bootAnimation, sourceProfiles, themeSchedule, ...c } = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Partial<Config>;
@@ -23,7 +60,8 @@ export function normalize(raw: unknown): Config {
     ...(typeof $schema === 'string' && $schema ? { $schema } : {}),
     ...DEFAULT_CONFIG,
     ...c,
-    version: CONFIG_VERSION,
+    // A newer Kiosko's config keeps its version: saving it here doesn't make it look older than it is.
+    version: Number.isInteger(c.version) && c.version! > CONFIG_VERSION ? c.version! : CONFIG_VERSION,
     timeFormat: TIME_FORMATS.includes(c.timeFormat as never) ? c.timeFormat! : DEFAULT_CONFIG.timeFormat,
     risesIn: RISES_IN.includes(c.risesIn as never) ? c.risesIn! : DEFAULT_CONFIG.risesIn,
     // A copy of the defaults: the editor edits the result in place.
@@ -31,7 +69,7 @@ export function normalize(raw: unknown): Config {
     sources: c.sources ?? {},
     // Only when there are any: a config without profiles stays as it was.
     ...(profiles ? { sourceProfiles: profiles } : {}),
-    plugins: { disabled: c.plugins?.disabled ?? [], ...jobSwitches(c.plugins?.jobs), ...(isolateOf(c.plugins?.isolate) ? { isolate: isolateOf(c.plugins?.isolate)! } : {}) },
+    plugins: { ...unknownKeys(c.plugins, KNOWN_KEYS.plugins), disabled: c.plugins?.disabled ?? [], ...jobSwitches(c.plugins?.jobs), ...(isolateOf(c.plugins?.isolate) ? { isolate: isolateOf(c.plugins?.isolate)! } : {}) },
     server: { ...DEFAULT_CONFIG.server, ...(c.server ?? {}) },
     ...(c.homeassistant && typeof c.homeassistant === 'object' ? { homeassistant: normalizeHa(c.homeassistant) } : {}),
     ...(c.networkScreens && typeof c.networkScreens === 'object' ? { networkScreens: normalizeNet(c.networkScreens) } : {}),
@@ -49,6 +87,7 @@ function normalizeNet(n: Partial<NetworkScreens>): NetworkScreens {
   const port = Math.round(Number(n.port));
   const tls = n.tls && typeof n.tls === 'object' ? normalizeTls(n.tls) : null;
   return {
+    ...unknownKeys(n, KNOWN_KEYS.networkScreens),
     enabled: n.enabled === true,
     host: (typeof n.host === 'string' && n.host.trim()) || DEFAULT_NETWORK_SCREENS.host,
     port: port >= 1 && port <= 65535 ? port : DEFAULT_NETWORK_SCREENS.port,
@@ -59,9 +98,11 @@ function normalizeNet(n: Partial<NetworkScreens>): NetworkScreens {
 
 /** HTTPS settings as written; null when there is nothing in them (an unknown mode counts as off). */
 function normalizeTls(t: Partial<NetworkScreensTls>): NetworkScreensTls | null {
+  const more = unknownKeys(t, KNOWN_KEYS.tls);
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   const names = Array.isArray(t.names) ? [...new Set(t.names.map((x) => text(x).toLowerCase()).filter(Boolean))].slice(0, 32) : [];
   const out: NetworkScreensTls = {
+    ...more,
     mode: TLS_MODES.includes(t.mode as never) ? t.mode! : 'off',
     ...(text(t.cert) ? { cert: text(t.cert) } : {}),
     ...(text(t.key) ? { key: text(t.key) } : {}),
@@ -75,6 +116,7 @@ function normalizeTls(t: Partial<NetworkScreensTls>): NetworkScreensTls | null {
 function normalizeHa(h: Partial<NonNullable<Config['homeassistant']>>): NonNullable<Config['homeassistant']> {
   const id = String(h.nodeId ?? '').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
   return {
+    ...unknownKeys(h, KNOWN_KEYS.homeassistant),
     enabled: h.enabled ?? false,
     broker: typeof h.broker === 'string' ? h.broker.trim() : '',
     ...(h.username ? { username: String(h.username) } : {}),
@@ -93,15 +135,16 @@ function normalizePush(p: Partial<NonNullable<Config['push']>>): NonNullable<Con
     const n = String(h.name ?? '').trim().toLowerCase();
     if (!name.test(n) || seen.has(n)) return [];
     seen.add(n);
-    return [{ name: n, token: typeof h.token === 'string' ? h.token.trim() : '' }];
+    return [{ ...unknownKeys(h, KNOWN_KEYS.pushHook), name: n, token: typeof h.token === 'string' ? h.token.trim() : '' }];
   });
-  return { hooks };
+  return { ...unknownKeys(p, KNOWN_KEYS.push), hooks };
 }
 
 function normalizeScreen(s: Partial<Screen>, i: number): Screen {
   const width = s.width ?? 1920;
   const height = s.height ?? 462;
   return {
+    ...unknownKeys(s, KNOWN_KEYS.screen),
     id: s.id ?? `screen-${i + 1}`,
     name: s.name ?? `Screen ${i + 1}`,
     enabled: s.enabled ?? true,
@@ -110,6 +153,7 @@ function normalizeScreen(s: Partial<Screen>, i: number): Screen {
     rotate: s.rotate ?? 0,
     device: s.device ?? { driver: 'virtual' },
     pages: (s.pages ?? []).map((p, j) => ({
+      ...unknownKeys(p, KNOWN_KEYS.page),
       id: p.id ?? `page-${j + 1}`,
       name: p.name ?? `Page ${j + 1}`,
       enabled: p.enabled ?? true,
@@ -119,11 +163,11 @@ function normalizeScreen(s: Partial<Screen>, i: number): Screen {
       grid: p.grid ?? suggestGrid(width, height),
       gravity: p.gravity ?? 'none',
       background: p.background ?? {},
-      tiles: (p.tiles ?? []).map((t, k) => ({ id: t.id ?? `tile-${k + 1}`, x: t.x ?? 0, y: t.y ?? 0, w: t.w ?? 1, h: t.h ?? 1, ...(t.locked ? { locked: true } : {}), widgets: (t.widgets ?? []).map((w, n) => ({ ...w, id: w.id ?? `w-${i + 1}-${j + 1}-${k + 1}-${n + 1}`, options: w.options ?? {} })), rotateMs: t.rotateMs ?? 30_000, chrome: t.chrome ?? 'auto' })),
+      tiles: (p.tiles ?? []).map((t, k) => ({ ...unknownKeys(t, KNOWN_KEYS.tile), id: t.id ?? `tile-${k + 1}`, x: t.x ?? 0, y: t.y ?? 0, w: t.w ?? 1, h: t.h ?? 1, ...(t.locked ? { locked: true } : {}), widgets: (t.widgets ?? []).map((w, n) => ({ ...w, id: w.id ?? `w-${i + 1}-${j + 1}-${k + 1}-${n + 1}`, options: w.options ?? {} })), rotateMs: t.rotateMs ?? 30_000, chrome: t.chrome ?? 'auto' })),
     })),
     ...(s.pinnedPage ? { pinnedPage: s.pinnedPage } : {}),
     ...normalizeContextTiming(s.context),
-    interludes: (s.interludes ?? []).map((x, k) => ({ id: x.id ?? `interlude-${k + 1}`, type: x.type, enabled: x.enabled ?? true, everyMs: x.everyMs ?? 15 * 60_000, maxSeconds: x.maxSeconds ?? 30, options: x.options ?? {} })),
+    interludes: (s.interludes ?? []).map((x, k) => ({ ...unknownKeys(x, KNOWN_KEYS.interlude), id: x.id ?? `interlude-${k + 1}`, type: x.type, enabled: x.enabled ?? true, everyMs: x.everyMs ?? 15 * 60_000, maxSeconds: x.maxSeconds ?? 30, options: x.options ?? {} })),
     pixelShift: { enabled: true, amplitude: 2, periodMs: 8 * 60_000, ...(s.pixelShift ?? {}) },
     sleepWhenIdle: s.sleepWhenIdle ?? false,
     jpegQuality: s.jpegQuality ?? 90,
@@ -153,21 +197,25 @@ const HHMM = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
  */
 export function normalizeThemeSchedule(raw: unknown): { themeSchedule?: ThemePoint[] } {
   if (!Array.isArray(raw)) return {};
-  const list = raw.flatMap((p) => (p && typeof p === 'object' && typeof p.at === 'string' && typeof p.theme === 'string' ? [{ at: p.at.trim(), theme: p.theme.trim() }] : []));
+  const list = raw.flatMap((p) => (p && typeof p === 'object' && typeof p.at === 'string' && typeof p.theme === 'string' ? [{ ...unknownKeys(p, KNOWN_KEYS.themePoint), at: p.at.trim(), theme: p.theme.trim() }] : []));
   return list.length ? { themeSchedule: list } : {};
 }
 
 /**
  * A page's context rules (see context.ts): rules with nothing to check, and
  * fields of the wrong kind, are left out; no rules left, no `showWhen` (the
- * page rotates as it always did). `inRotation` is kept only with rules.
+ * page rotates as it always did). `inRotation` is kept only with rules. A
+ * rule with keys this version doesn't know (a newer Kiosko's condition) is
+ * kept even with nothing here to check, and counts as no rule: it never
+ * holds, and the page rotates as without it (`pageHasRules`).
  */
 export function normalizeShowWhen(raw: unknown, inRotation: unknown): { showWhen?: ShowWhenRule[]; inRotation?: boolean } {
   if (!Array.isArray(raw)) return {};
   const rules: ShowWhenRule[] = [];
   for (const r of raw as Partial<ShowWhenRule>[]) {
     if (!r || typeof r !== 'object') continue;
-    const out: ShowWhenRule = {};
+    const more = unknownKeys(r, KNOWN_KEYS.showWhenRule);
+    const out: ShowWhenRule = { ...more };
     if (typeof r.label === 'string' && r.label.trim()) out.label = r.label.trim();
     if (typeof r.priority === 'number' && Number.isFinite(r.priority) && r.priority !== 0) out.priority = Math.round(r.priority);
     if (typeof r.app === 'string' && r.app.trim()) out.app = r.app.trim();
@@ -181,10 +229,10 @@ export function normalizeShowWhen(raw: unknown, inRotation: unknown): { showWhen
     const t = r.time;
     if (t && typeof t === 'object' && HHMM.test(String(t.start)) && HHMM.test(String(t.end)) && t.start !== t.end) {
       const days = Array.isArray(t.days) ? [...new Set(t.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [];
-      out.time = { start: t.start, end: t.end, ...(days.length && days.length < 7 ? { days } : {}) };
+      out.time = { ...unknownKeys(t, KNOWN_KEYS.ruleTime), start: t.start, end: t.end, ...(days.length && days.length < 7 ? { days } : {}) };
     }
     if (r.urgent === true) out.urgent = true;
-    if (out.app || out.source || out.time || out.urgent) rules.push(out);
+    if (out.app || out.source || out.time || out.urgent || hasKeys(more)) rules.push(out);
   }
   if (!rules.length) return {};
   return { showWhen: rules, ...(inRotation === true ? { inRotation: true } : {}) };
@@ -196,8 +244,9 @@ export function normalizeContextTiming(raw: unknown): { context?: ContextTiming 
   const c = raw as ContextTiming;
   const ms = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(3_600_000, Math.round(v)) : undefined);
   const minMs = ms(c.minMs), holdMs = ms(c.holdMs);
-  if (minMs === undefined && holdMs === undefined) return {};
-  return { context: { ...(minMs !== undefined ? { minMs } : {}), ...(holdMs !== undefined ? { holdMs } : {}) } };
+  const more = unknownKeys(c, KNOWN_KEYS.context);
+  if (minMs === undefined && holdMs === undefined && !hasKeys(more)) return {};
+  return { context: { ...more, ...(minMs !== undefined ? { minMs } : {}), ...(holdMs !== undefined ? { holdMs } : {}) } };
 }
 
 /** How long an alert may stay on a panel: 0 (never closes) or from a minute to a day; anything else, the default. */
@@ -213,10 +262,12 @@ export function normalizeAlerts(raw: unknown): { alerts?: ScreenAlerts } {
   const a = raw as Partial<ScreenAlerts>;
   const minLevel = ALERT_THRESHOLDS.includes(a.minLevel as never) ? a.minLevel! : 'info';
   const q = a.quiet;
-  const quiet = q && typeof q === 'object' && HHMM.test(String(q.start)) && HHMM.test(String(q.end)) && q.start !== q.end ? { start: q.start, end: q.end } : undefined;
+  const quiet = q && typeof q === 'object' && HHMM.test(String(q.start)) && HHMM.test(String(q.end)) && q.start !== q.end ? { ...unknownKeys(q, KNOWN_KEYS.quiet), start: q.start, end: q.end } : undefined;
   const closeAfterMs = closeMs(a.closeAfterMs, ALERT_CLOSE_MS);
   const criticalCloseAfterMs = closeMs(a.criticalCloseAfterMs, 0);
+  const more = unknownKeys(a, KNOWN_KEYS.alerts);
   const out: ScreenAlerts = {
+    ...more,
     minLevel,
     ...(quiet ? { quiet } : {}),
     ...(closeAfterMs !== ALERT_CLOSE_MS ? { closeAfterMs } : {}),
@@ -229,11 +280,11 @@ export function normalizeAlerts(raw: unknown): { alerts?: ScreenAlerts } {
 /** Bounds of a screen's touch times, ms (see `ScreenTouch`). */
 export const TOUCH_LIMITS = { holdMs: [1_000, 3_600_000], wakeMs: [1_000, 3_600_000], settleMs: [0, 3_000] } as const;
 
-/** A screen's touch settings: only the fields that are right, each kept as written; none left, no `touch`. */
+/** A screen's touch settings: only the fields that are right, each kept as written (and keys it doesn't know); none left, no `touch`. */
 export function normalizeTouch(raw: unknown): { touch?: ScreenTouch } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const t = raw as Record<string, unknown>;
-  const out: ScreenTouch = {};
+  const out: ScreenTouch = { ...unknownKeys(t, KNOWN_KEYS.touch) };
   if (TOUCH_MODES.includes(t.mode as never)) out.mode = t.mode as ScreenTouch['mode'];
   for (const k of ['holdMs', 'wakeMs', 'settleMs'] as const) {
     const v = t[k];
@@ -249,7 +300,7 @@ export function normalizeSound(raw: unknown): { sound?: ScreenSound } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const s = raw as Record<string, unknown>;
   const v = typeof s.volume === 'number' && Number.isFinite(s.volume) ? Math.min(100, Math.max(0, Math.round(s.volume))) : 70;
-  return { sound: { on: s.on === true, volume: v } };
+  return { sound: { ...unknownKeys(s, KNOWN_KEYS.sound), on: s.on === true, volume: v } };
 }
 
 /** The jobs turned on (`plugins.jobs`): only `true` is kept, and only when there is one. */
