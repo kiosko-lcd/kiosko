@@ -2,7 +2,7 @@
  * The npm ranges the `kiosko` package asks for its bundled plugins (its
  * optionalDependencies, written by scripts/build-dist.mjs), read from the
  * store catalogue that comes with Kiosko (assets/store-index.json, refreshed
- * with scripts/store/build-index.ts --snapshot in each release commit).
+ * from the site with scripts/store/snapshot.ts in each release commit).
  *
  * Each plugin gets a caret on its newest release that fits this Kiosko's
  * SDK: `^0.3.1` takes 0.3.2 when it comes out, and leaves 0.4.0, which this
@@ -48,7 +48,7 @@ export function bundledPluginRanges(ids: readonly string[], plugins: readonly Ca
     else missing.push(id);
   }
   if (missing.length) {
-    throw new Error(`no release for Kiosko ${sdkVersion} in packages/server/assets/store-index.json: ${missing.join(', ')}. Refresh it with scripts/store/build-index.ts --snapshot.`);
+    throw new Error(`no release for Kiosko ${sdkVersion} in packages/server/assets/store-index.json: ${missing.join(', ')}. Refresh it from the site with scripts/store/snapshot.ts (after the site has picked up the new releases).`);
   }
   return out;
 }

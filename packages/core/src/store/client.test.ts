@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildIndex, entryFrom } from './build.ts';
-import { featuredOrder, installableRelease, marketFor, matches, regionOf, releaseProblem, textIn } from './client.ts';
+import { featuredOrder, installableRelease, marketFor, matches, picturePaths, regionOf, releaseProblem, textIn } from './client.ts';
 import { manifest, packument } from './fixtures/npm.ts';
 
 const plugin = (id: string, versions: string[], o: Parameters<typeof packument>[2] = {}, official = false) => entryFrom({ packument: packument(`kiosko-plugin-${id}`, versions, o), manifest: manifest(id, versions.at(-1)!), official: official ? { bundled: true } : null })!.plugin;
@@ -63,4 +63,17 @@ test('matches and featuredOrder', () => {
   assert.ok(!matches(other, 'weather'));
   const idx = buildIndex([other, official], { generatedAt: '2026-11-21T03:17:00Z' });
   assert.deepEqual([...idx.plugins].sort(featuredOrder).map((p) => p.id), ['weather', 'acuario']);
+});
+
+test('picturePaths: shots in every language, posters, clips and the cover, once each', () => {
+  const widget = (shots?: Record<string, string>) => ({ type: 'w', name: { en: 'W' }, shots }) as never;
+  assert.deepEqual(
+    picturePaths({
+      widgets: [widget({ en: 'gallery/img/a.png', es: 'gallery/img/es/a.png' }), widget(), widget({ en: 'gallery/img/a.png' })],
+      interludes: [{ type: 'i', name: { en: 'I' }, poster: 'store/v1/img/x/1.0.0/i.jpg', video: 'store/v1/img/x/1.0.0/i.webm' }, { type: 'j', name: { en: 'J' } }],
+      cover: 'store/v1/img/x/1.0.0/cover.png',
+    }),
+    ['gallery/img/a.png', 'gallery/img/es/a.png', 'store/v1/img/x/1.0.0/cover.png', 'store/v1/img/x/1.0.0/i.jpg', 'store/v1/img/x/1.0.0/i.webm'],
+  );
+  assert.deepEqual(picturePaths({ widgets: [], interludes: [] }), []);
 });
