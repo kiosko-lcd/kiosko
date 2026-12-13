@@ -10,6 +10,18 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.31: Windows without a false trojan warning
+
+- **Microsoft Defender no longer takes Kiosko for a trojan.** On Windows,
+  Defender had started flagging the way Kiosko starts with your session as
+  `Trojan:Win32/Commando.C!ml`. Kiosko then did not start after a reboot.
+  Kiosko now starts through `kioskow.exe`, a copy of its own Node.js that
+  opens no window, with no script involved. Update with the installer from
+  the releases page, which moves your install over. If you installed with
+  npm on Windows, run `kiosko service install` again afterwards.
+- **kitchen 0.1.1**: the waiter no longer walks through the wall. Update it
+  from **Plugins**.
+
 ## 0.2.30: Kioskito switches your panels on
 
 - **Meet Kioskito, Kiosko's mascot**: a little LCD panel that walks. When

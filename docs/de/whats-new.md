@@ -13,6 +13,19 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.31: Windows ohne falsche Trojaner-Warnung
+
+- **Microsoft Defender hält Kiosko nicht mehr für einen Trojaner.** Unter
+  Windows hatte Defender begonnen, die Art, wie Kiosko mit deiner Sitzung
+  startet, als `Trojan:Win32/Commando.C!ml` zu melden; nach einem Neustart
+  startete Kiosko dann nicht. Jetzt startet Kiosko über `kioskow.exe`, eine
+  Kopie seines eigenen Node.js, die kein Fenster öffnet, ganz ohne Skript.
+  Aktualisiere mit dem Installer von der Release-Seite, der deine
+  Installation umstellt. Wenn du Kiosko unter Windows mit npm installiert
+  hast, führe danach `kiosko service install` erneut aus.
+- **kitchen 0.1.1**: Der Kellner läuft nicht mehr durch die Wand.
+  Aktualisiere ihn unter **Plugins**.
+
 ## 0.2.30: Kioskito schaltet deine Panels ein
 
 - **Das ist Kioskito, Kioskos Maskottchen**: ein kleines LCD-Panel, das

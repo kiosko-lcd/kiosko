@@ -4,6 +4,16 @@
 
 下面的数字来自每项改动所做的测量。“在作者的电脑上”指的是一套实际在用的 Linux 环境：三块 USB 副屏、一个 ESP32 屏幕和大约 30 个插件；你的数字会不一样。
 
+## 0.2.31：Windows 不再误报木马
+
+- **Microsoft Defender 不再把 Kiosko 当成木马。** 在 Windows 上，Defender
+  开始把 Kiosko 随登录启动的方式报为 `Trojan:Win32/Commando.C!ml`，导致重启后
+  Kiosko 无法启动。现在 Kiosko 通过 `kioskow.exe` 启动：这是它自带 Node.js
+  的一个不开窗口的副本，不再使用任何脚本。请用版本页面上的安装程序更新，它会
+  自动迁移你的安装。如果你在 Windows 上用 npm 安装，更新后请再运行一次
+  `kiosko service install`。
+- **kitchen 0.1.1**：服务员不再穿墙了。在**插件**中更新。
+
 ## 0.2.30：Kioskito 为你点亮面板
 
 - **认识一下 Kioskito，Kiosko 的吉祥物**：一块会走路的小 LCD 面板。

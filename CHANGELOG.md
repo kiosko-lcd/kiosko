@@ -17,6 +17,8 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+## [0.2.31] - 2026-12-13
+
 ### Fixed
 
 - **Windows: Microsoft Defender no longer flags Kiosko as a trojan.** Defender
@@ -29,6 +31,11 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   No script is involved, and the Start menu shortcut works the same way. The
   installer moves an existing install over on its next update. With Kiosko
   installed from npm on Windows, run `kiosko service install` once more.
+
+### Plugins
+
+- **kitchen 0.1.1**: the waiter walks behind whoever is in front of it and no
+  longer goes through the wall, the pillar or the pass.
 
 ## [0.2.30] - 2026-12-12
 
@@ -1013,6 +1020,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.31]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.30...v0.2.31
 [0.2.30]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.29...v0.2.30
 [0.2.29]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.28...v0.2.29
 [0.2.28]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.27...v0.2.28
