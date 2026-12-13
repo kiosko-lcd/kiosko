@@ -33,6 +33,7 @@ import { ALERT_LEVELS, type AlertLevel } from '@kiosko/sdk';
 import { currentSandbox, isLoopback, type Sandbox } from '@kiosko/core';
 import { AlertError, DEFAULT_SNOOZE_MS, PANEL_PRESETS, checkUpdates, commitConfig, discoverRemote, discoverTrcc, discoverUsb, hexId, listUsbDevices, normalize, npmRegistry, onConfigCommit, paths, resolveLocale, resolveSourceKey, type Config, type ConfigCommitter, type FrameInfo, type Runtime, type Screen, type UpdateCheck, dataPaths } from '@kiosko/core';
 import { PROOF_NONCE_RE, dropRunningKey, runningProof, writeRunningKey } from './running-proof.ts';
+import { dropRunningInfo, writeRunningInfo } from './running-address.ts';
 import { currentInstall, updateBlocker, updateInstructions, type InstallInfo } from './install-kind.ts';
 import { KioskoUpdater, UpdateError, readMarker, realRun, restartHow, writeMarker, type Handover, type UpdaterDeps } from './self-update.ts';
 
@@ -1053,6 +1054,7 @@ export function startServer(o: ServerOptions) {
 
   // This start's key (running-proof.ts), written once the port is ours: a start that can't take it leaves the running one's key alone.
   let runningKey: string | null = null;
+  let wroteInfo = false;
   let closed = false;
   server.on('listening', () => {
     const a = server.address();
@@ -1062,6 +1064,13 @@ export function startServer(o: ServerOptions) {
       runningKey = writeRunningKey(o.configPath);
     } catch (err) {
       runtime.log('server', `the terminal can't tell this Kiosko apart from anything else on its port (${err instanceof Error ? err.message : String(err)})`);
+    }
+    // Where it listens, for the terminal and the tray (running-address.ts): the port may not be the config's.
+    try {
+      writeRunningInfo(o.configPath, { pid: process.pid, host: o.host, port, version: o.version, since: Date.now() });
+      wroteInfo = true;
+    } catch (err) {
+      runtime.log('server', `the terminal and the tray will look for this Kiosko on the config's port only (${err instanceof Error ? err.message : String(err)})`);
     }
   });
   server.listen(o.port, o.host);
@@ -1074,6 +1083,14 @@ export function startServer(o: ServerOptions) {
         /* it goes with the next start */
       }
       runningKey = null;
+    }
+    if (wroteInfo) {
+      try {
+        dropRunningInfo(o.configPath);
+      } catch {
+        /* a dead process's file is ignored by readers anyway */
+      }
+      wroteInfo = false;
     }
     clearInterval(statusTimer);
     clearInterval(tlsTimer);

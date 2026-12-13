@@ -21,6 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { MALLOC_ENV } from './malloc-boot.ts';
+import { runningPort } from './running-address.ts';
 import { auditPlugin, auditTarball, compareDeclared, cpuOf, stillGrowing, declaredLanguages, formatAudit, incompatibility, installSdkResolver, lintPlugin, loadConfig, MEASURE_SECONDS, measureHere, packageMeta, paths, pluginManifest, suggestMb, type AuditReport, type PaintCost, type Registry } from '@kiosko/core';
 import { SDK_VERSION, capabilitiesIn, localize, type PluginDefinition } from '@kiosko/sdk';
 import { currentSandbox, listSandboxes } from '@kiosko/core/sandbox';
@@ -225,7 +226,7 @@ async function dev(dir: string, argv: string[]): Promise<void> {
   const root = resolve(dir);
   const { def, entry } = await loadPluginDir(root);
   await pluginsCommand(['link', root], async () => { throw new Error('unused'); });
-  const port = Number(optOf(argv, '--port') ?? loadConfig().config.server.port ?? 7420);
+  const port = Number(optOf(argv, '--port') ?? runningPort(paths.config) ?? loadConfig().config.server.port ?? 7420);
   const reload = async () => {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/api/plugins/${encodeURIComponent(def.id)}/reload`, { method: 'POST', headers: { 'x-kiosko': '1' } });

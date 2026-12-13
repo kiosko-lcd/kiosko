@@ -203,7 +203,8 @@ Secrets
 
 With `--apply` the current file is first copied to
 `config.json.bak-<date>-<time>`. If a running Kiosko serves that config (it
-is looked for at the `server` address of the config, or `--host`/`--port`),
+is looked for at the port it wrote in `config.json.running.json`, else at the
+`server` address of the config, or `--host`/`--port`),
 the new one goes through its API, so the editor and the panels update at
 once; otherwise the file is written and Kiosko picks it up when it starts.
 The config (secrets in it) goes only to a Kiosko that proves it is the one

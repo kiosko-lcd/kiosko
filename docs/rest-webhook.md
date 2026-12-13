@@ -170,7 +170,12 @@ config file, so a restart doesn't blank a tile that changes once a day.
 ### From another computer
 
 Kiosko's editor and API listen on `127.0.0.1:7420`, this computer only, and
-pushes come in the same way. To push from somewhere else:
+pushes come in the same way. If another program already holds 7420 when
+Kiosko starts, Kiosko takes the next free port (7421, 7422…) and says so in
+its log; `kiosko editor` and the other commands find it there, but your
+scripts still push to 7420. Free the port, or set another one for good
+(`server.port` in the config, or `kiosko start --port N`, which never moves:
+it is that port or Kiosko doesn't start). To push from somewhere else:
 
 - **Pushes from the network**: in **Screens → Network screens (browsers)**,
   turn on **Pushes from the network**. The network-screens server (port

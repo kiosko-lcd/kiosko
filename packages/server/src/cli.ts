@@ -32,6 +32,7 @@ import { importAimonitor } from './import-aimonitor.ts';
 import { runService, serviceOptions, servicePlan } from './service.ts';
 import { LAUNCHER_EXE, startHidden } from './win-launcher.ts';
 import { realDiscover, startServer } from './server.ts';
+import { PORT_TRIES, pickPort, runningPort, servesConfig } from './running-address.ts';
 import { agentTraces, starterConfig, starterPanels } from './starter.ts';
 import { SandboxRefusal, sandboxBanner, sandboxCommand, sandboxConfig, sandboxListen, sandboxTtl } from './sandbox-cli.ts';
 import { listSandboxes, registerSandbox, sandboxLifetime, sandboxRegistryDir, unregisterSandbox } from '@kiosko/core/sandbox';
@@ -207,7 +208,17 @@ async function main(): Promise<void> {
       const reg = await registry({ isolator: iso });
       const cfg = await config(reg, path);
       const host = sbStart?.host ?? opt('--host') ?? cfg.server.host;
-      const port = sbStart?.port ?? Number(opt('--port') ?? cfg.server.port);
+      const wantedPort = sbStart?.port ?? Number(opt('--port') ?? cfg.server.port);
+      // The config's port may be held by another program: then the next free one (running-address.ts), which the
+      // terminal and the tray find. A port asked for with --port (or a sandbox's) is that one or none.
+      let port = wantedPort;
+      let portNote: string | null = null;
+      if (!sbStart && !opt('--port')) {
+        const picked = await pickPort(host, wantedPort);
+        if (!picked) refuse(`kiosko start: ports ${wantedPort}–${wantedPort + PORT_TRIES - 1} are all taken on ${host}: free one, or set another (kiosko start --port N, or server.port in the config)`);
+        port = picked.port;
+        if (picked.moved) portNote = `port ${wantedPort} is taken by another program: the editor is on ${port} instead (kiosko editor finds it)`;
+      }
       // The address it really listens on (--host/--port win over the config), for the first run's card on the panels.
       const shown = host === '0.0.0.0' || host === '::' || !host ? '127.0.0.1' : host;
       const editorAt = `http://${shown.includes(':') ? `[${shown}]` : shown}:${port}`;
@@ -220,6 +231,19 @@ async function main(): Promise<void> {
       const url = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}/`;
       console.log(`Kiosko ${VERSION} — editor at ${url}`);
       console.log(`config: ${path}`);
+      if (portNote) {
+        console.warn(portNote);
+        rt.log('server', portNote);
+      }
+      if (!sandbox) {
+        // Taken between the check and the listen, or not ours to take: say so, rather than an unhandled error.
+        srv.server.once('error', (err: NodeJS.ErrnoException) => {
+          const why = err.code === 'EADDRINUSE' ? 'another program is using it' : err.code === 'EACCES' ? 'this user may not use it' : err.message;
+          console.error(`kiosko start: can't listen on ${host}:${port}: ${why}`);
+          rt.stop();
+          process.exit(1);
+        });
+      }
       let endSandbox = () => {};
       if (sandbox && sbStart) {
         const temporary = sandbox.created && !flag('--sandbox-keep');
@@ -277,7 +301,7 @@ async function main(): Promise<void> {
     case 'editor': {
       // Only reads the config: no starter is written for a Kiosko that was never started.
       const { config: cfg } = loadConfig(path);
-      process.exitCode = await editorCommand({ server: cfg.server, flags: { host: opt('--host'), port: opt('--port'), print: flag('--print') }, open: openBrowser, log: (l) => console.log(l) });
+      process.exitCode = await editorCommand({ server: { ...cfg.server, port: runningPort(path) ?? cfg.server.port }, flags: { host: opt('--host'), port: opt('--port'), print: flag('--print') }, open: openBrowser, log: (l) => console.log(l) });
       return;
     }
     case 'render': {
@@ -395,22 +419,17 @@ async function main(): Promise<void> {
     }
     case 'remote': {
       process.env.KIOSKO_QUIET ??= '1';
-      process.exitCode = await remoteCommand(argv.slice(1), { configPath: path, port: Number(opt('--port')) || 7420, registry });
+      process.exitCode = await remoteCommand(argv.slice(1), { configPath: path, port: Number(opt('--port')) || runningPort(path) || loadConfig(path).config.server.port, registry });
       return;
     }
     case 'launch': {
       // Run by kioskow.exe (a windowed node.exe) on Windows: it has no console, so it starts the
       // console node.exe hidden and leaves. Anywhere else it is a plain background start.
       if (sandbox) refuse('kiosko launch: not in a sandbox (use kiosko start --sandbox)');
-      const port = Number(opt('--port')) || 7420;
-      const url = `http://127.0.0.1:${port}/`;
-      const up = async () => {
-        try {
-          return (await fetch(url, { signal: AbortSignal.timeout(800) })).ok;
-        } catch {
-          return false;
-        }
-      };
+      // Where this config's Kiosko is: the port it wrote (running-address.ts), else the config's. Only a Kiosko that
+      // serves this config counts as up: another program answering on the port must not stop this one starting.
+      const urlNow = () => `http://127.0.0.1:${Number(opt('--port')) || runningPort(path) || loadConfig(path).config.server.port}/`;
+      const up = () => servesConfig(urlNow(), path);
       if (!(await up())) {
         const beside = join(dirname(process.execPath), 'node.exe');
         const node = opt('--node') ?? (basename(process.execPath).toLowerCase() === LAUNCHER_EXE && existsSync(beside) ? beside : process.execPath);
@@ -418,7 +437,7 @@ async function main(): Promise<void> {
         startHidden({ node, execArgv: process.execArgv, cli: process.argv[1]!, args, log: join(kioskoHome(), 'kiosko.log') });
         if (flag('--open')) for (let i = 0; i < 40 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
       }
-      if (flag('--open')) openBrowser(url);
+      if (flag('--open')) openBrowser(urlNow());
       return;
     }
     case 'service': {

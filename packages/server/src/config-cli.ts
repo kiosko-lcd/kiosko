@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { CONFIG_SCHEMA_ID, commitConfig, configSchema, loadConfig, planImport, restrictToOwner, summarizeDiff, validateConfig, type Config, type ImportPlan, type JsonIssue, type Registry, type RiskItem } from '@kiosko/core';
 import { baseAt, localTargets, provesRunning } from './running-proof.ts';
+import { runningPort } from './running-address.ts';
 import type { Risk } from '@kiosko/sdk';
 import { renderPreviews } from './preview.ts';
 
@@ -112,7 +113,7 @@ interface Running {
  * answered, and what is sent next goes there and nowhere else.
  */
 export async function findRunning(cfg: Config, configPath: string, o: { host?: string; port?: string; resolve?: (name: string) => Promise<string[]> }): Promise<Running | null> {
-  const port = Number(o.port || cfg.server.port);
+  const port = Number(o.port || runningPort(configPath) || cfg.server.port);
   let first: Running | null = null;
   for (const address of await localTargets(o.host || cfg.server.host || '127.0.0.1', o.resolve ? { resolve: o.resolve } : {})) {
     const found = await runningAt(baseAt(address, port), configPath);
