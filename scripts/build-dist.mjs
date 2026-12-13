@@ -30,7 +30,9 @@ execFileSync(process.execPath, [join(root, 'packages/web/build.mjs')], { stdio: 
 cpSync(join(root, 'packages/web/dist'), join(out, 'web'), { recursive: true });
 
 // Native or data packages stay outside the bundle.
-const external = ['@napi-rs/canvas', 'dejavu-fonts-ttf', 'usb'];
+// `x11`: the D-Bus library's way to find a session bus from an X window, required only inside that function and
+// never used by the tray (it takes DBUS_SESSION_BUS_ADDRESS, or the bus in XDG_RUNTIME_DIR), so it isn't shipped.
+const external = ['@napi-rs/canvas', 'dejavu-fonts-ttf', 'usb', 'x11'];
 const common = {
   bundle: true,
   platform: 'node',

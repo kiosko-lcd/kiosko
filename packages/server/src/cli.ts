@@ -42,6 +42,7 @@ const USAGE = `Kiosko ${VERSION}: a widget mosaic for USB LCD panels
 
   kiosko start [--port 7420] [--host 127.0.0.1] [--config file] [--open] [--demo]
   kiosko editor [--print]                    open the editor of the Kiosko running here
+  kiosko tray [install|uninstall]            Kioskito in the desktop's tray: opens the editor, tells the alerts (Linux)
   kiosko render [--screen id|name] [--page id|name] [--out frame.png] [--live]
   kiosko import-aimonitor [--from ~/.aimonitor/config.json] [--with-secrets] [--write]
   kiosko config schema [--out file]          JSON Schema of config.json, with your plugins
@@ -296,6 +297,12 @@ async function main(): Promise<void> {
       }
       process.on('SIGINT', stop);
       process.on('SIGTERM', stop);
+      return;
+    }
+    case 'tray': {
+      if (sandbox) refuse('kiosko tray: not in a sandbox (the tray follows the real Kiosko)');
+      const { trayCommand } = await import('./tray/tray-cli.ts');
+      process.exitCode = await trayCommand(argv.slice(1), { configPath: path, explicitConfig: !!opt('--config') });
       return;
     }
     case 'editor': {
