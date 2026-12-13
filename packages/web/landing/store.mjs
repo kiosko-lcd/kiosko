@@ -54,7 +54,7 @@ ${langs.flatMap((x) => x.hreflang.map((h) => `  <link rel="alternate" hreflang="
   <meta property="og:url" content="${url(l)}" />
   <meta property="og:locale" content="${l.ogLocale}" />
   <meta property="og:image" content="${SITE}card.jpg" />
-  <link rel="icon" href="${root}demo/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="${root}demo/icon.svg?v=437cf5b6" type="image/svg+xml" />
   <link rel="stylesheet" href="${root}${css}" />
   <script>document.documentElement.classList.add('js')</script>
 </head>
