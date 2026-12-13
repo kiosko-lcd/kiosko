@@ -305,7 +305,7 @@ function check(run: Run, schema: JsonSchema, value: unknown, path: PathSeg[], co
         push(run, [...path, k], `is not a valid name here: must be ${typeof names['x-pattern-hint'] === 'string' ? names['x-pattern-hint'] : `text matching /${names.pattern}/`}`, context);
         continue;
       }
-      if (props[k] !== undefined) check(run, props[k] as JsonSchema, v, [...path, k], context);
+      if (Object.hasOwn(props, k) && props[k] !== undefined) check(run, props[k] as JsonSchema, v, [...path, k], context);
       else if (s.additionalProperties === false) {
         const known = Object.keys(props);
         push(run, [...path, k], `is not a known property here${didYouMean(k, known)}. Allowed: ${known.join(', ') || 'none'}`, context);
@@ -365,7 +365,7 @@ export function walkWithSchema(root: JsonSchema, value: unknown, visit: (v: Sche
     if (isObj(v)) {
       const props = isObj(s.properties) ? s.properties : {};
       for (const [k, x] of Object.entries(v)) {
-        const sub = props[k] ?? (isObj(s.additionalProperties) ? s.additionalProperties : undefined);
+        const sub = (Object.hasOwn(props, k) ? props[k] : undefined) ?? (isObj(s.additionalProperties) ? s.additionalProperties : undefined);
         if (sub !== undefined) go(sub as JsonSchema, x, [...path, k], { value: v, schema: s, path }, context);
       }
     }
