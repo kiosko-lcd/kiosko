@@ -12,6 +12,7 @@ import { StoreSheet, StoreView } from './Store.tsx';
 import { route } from '../store.ts';
 import { KioskoCard, kioskoCount } from './KioskoUpdate.tsx';
 import { Resources } from '../resources.tsx';
+import { safeUrl } from '../../store-kit/render.ts';
 import { ReportButton } from './Report.tsx';
 import type { Mood } from '../kioskito.tsx';
 
@@ -251,6 +252,9 @@ function Updates() {
   );
 }
 
+/** Where a plugin's code lives, as a link: a web address only, since it is the plugin's own text (no `javascript:`). */
+const sourceUrl = (p: PluginInfo): string | null => safeUrl((p.repository ?? p.homepage)?.replace(/^git\+/, '').replace(/\.git$/, ''));
+
 /**
  * The Plugins page: what is installed, the store (the same catalogue as
  * kioskolcd.dev/store/), and updates. `#/plugins/store/<id>` opens a
@@ -382,8 +386,8 @@ export default definePlugin({
               {p.author && <span><Icon name="user" size={12} /> {p.author}</span>}
               {p.license && <span><Icon name="scale" size={12} /> {p.license}</span>}
               {p.sdk && <span title={tr('plugins.sdkHelp')}><Icon name="plug" size={12} /> API {p.sdk}</span>}
-              {(p.repository ?? p.homepage) && (
-                <a href={(p.repository ?? p.homepage)!.replace(/^git\+/, '').replace(/\.git$/, '')} target="_blank" rel="noopener noreferrer">
+              {sourceUrl(p) && (
+                <a href={sourceUrl(p)!} target="_blank" rel="noopener noreferrer">
                   <Icon name="external-link" size={12} /> {tr('plugins.source')}
                 </a>
               )}

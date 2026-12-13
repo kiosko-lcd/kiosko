@@ -16,7 +16,7 @@ import { DemoBanner, demoBootError } from './demo/ui.tsx';
 import { KioskoNotice, kioskoCount, watchKioskoUpdates } from './views/KioskoUpdate.tsx';
 import { Wizard, offerWizard, wizardOpen } from './wizard/Wizard.tsx';
 import { playSplash, wantSplash } from './mascot/splash.ts';
-import { Kioskito, kioskitoHtml } from './kioskito.tsx';
+import { Kioskito } from './kioskito.tsx';
 
 const NAV: { id: View; icon: string }[] = [
   { id: 'editor', icon: 'layout-dashboard' },
@@ -179,5 +179,8 @@ booting
     watchKioskoUpdates();
   })
   .catch((err) => {
-    document.getElementById('app')!.innerHTML = KIOSKO_DEMO ? demoBootError(err) : `<div class="boot-error">${kioskitoHtml('wow', 120)}<h1>Kiosko</h1><p>${t('bootError', { error: String(err) })}</p></div>`;
+    const root = document.getElementById('app')!;
+    if (KIOSKO_DEMO) root.innerHTML = demoBootError(err);
+    // The error is the server's words, which may quote a plugin or the config: text, never markup.
+    else render(<div class="boot-error"><Kioskito mood="wow" size={120} /><h1>Kiosko</h1><p>{t('bootError', { error: String(err) })}</p></div>, root);
   });
