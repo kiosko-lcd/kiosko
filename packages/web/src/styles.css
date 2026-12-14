@@ -83,9 +83,10 @@ a { color: var(--accent-2); }
 @keyframes breathe { 50% { transform: scale(0.92); opacity: 0.7; } }
 
 /* The start-up animation (src/mascot/splash.ts): Kioskito, over the page, while it loads, in its own orange. */
-.splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; background: radial-gradient(circle at 50% 44%, color-mix(in srgb, #ff7a1a 16%, var(--bg)) 0%, var(--bg) 62%); opacity: 0; transition: opacity 0.2s ease; cursor: pointer; }
-.splash.on { opacity: 1; }
-.splash canvas { width: min(340px, 64vmin); height: min(340px, 64vmin); transition: transform 0.35s cubic-bezier(0.5, 0, 0.75, 0); }
+.splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; background: radial-gradient(circle at 50% 44%, color-mix(in srgb, #ff7a1a 16%, var(--bg)) 0%, var(--bg) 62%); transition: opacity 0.2s ease; cursor: pointer; }
+/* Opaque from the first frame, so the editor drawn underneath never shows before Kioskito; Kioskito comes in when it is ready. */
+.splash canvas { width: min(340px, 64vmin); height: min(340px, 64vmin); opacity: 0; transition: transform 0.35s cubic-bezier(0.5, 0, 0.75, 0), opacity 0.2s ease; }
+.splash.on canvas { opacity: 1; }
 .splash-word { margin-top: -6px; font-size: 30px; font-weight: 750; letter-spacing: -0.02em; background: linear-gradient(135deg, #ff7a1a, #ff4f6d); -webkit-background-clip: text; background-clip: text; color: transparent; opacity: 0; transform: translateY(8px); transition: opacity 0.4s ease 0.9s, transform 0.4s ease 0.9s; }
 .splash.on .splash-word { opacity: 1; transform: none; }
 .splash.out { opacity: 0; transition-duration: 0.35s; }
