@@ -8,7 +8,8 @@ import { test } from 'node:test';
 // stays as it was (Kiosko's blue one did, after the orange). So every icon link carries `?v=` and the start of
 // the icon's SHA-256, and this test says when a new drawing needs a new one.
 const web = join(import.meta.dirname, '..');
-const version = createHash('sha256').update(readFileSync(join(web, 'public/icon.svg'))).digest('hex').slice(0, 8);
+// Line ends as committed (LF): a Windows checkout may turn them into CRLF.
+const version = createHash('sha256').update(readFileSync(join(web, 'public/icon.svg'), 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
 
 const files = (d: string): string[] =>
   readdirSync(d, { withFileTypes: true }).flatMap((e) => {
