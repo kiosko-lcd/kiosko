@@ -82,7 +82,12 @@ export async function trayCommand(argv: string[], o: { configPath: string; expli
   const locale = systemLocale();
   const texts = trayTexts(locale);
   const { linuxTray } = await import('./tray-linux.ts');
-  const tray = await linuxTray({ open: openUrl, act: (u, a, w) => void act(u, a, w), texts, cacheDir: join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'kiosko-tray'), log: say });
+  let quit = () => {};
+  const ended = new Promise<void>((done) => {
+    quit = done;
+    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => done());
+  });
+  const tray = await linuxTray({ open: openUrl, act: (u, a, w) => void act(u, a, w), texts, quit: () => quit(), cacheDir: join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'kiosko-tray'), log: say });
   const follow = followKiosko({
     configPath: o.configPath,
     locale,
@@ -90,9 +95,7 @@ export async function trayCommand(argv: string[], o: { configPath: string; expli
     onView: (v) => void tray.show(v),
     onAlert: (a, url) => void tray.notify(a, url),
   });
-  await new Promise<void>((done) => {
-    for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => done());
-  });
+  await ended;
   follow.stop();
   tray.close();
   return 0;

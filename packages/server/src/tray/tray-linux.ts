@@ -14,9 +14,11 @@ import { join } from 'node:path';
 import type { ActiveAlert } from '@kiosko/core';
 import { trayPixmaps, trayPng, type Pixmap, type TrayFace } from './tray-icon.ts';
 import type { TrayView } from './tray-core.ts';
+import { TrayMenu, type MenuEntry } from './tray-menu.ts';
 
 const { Interface, ACCESS_READ } = dbus.interface;
 const ITEM_PATH = '/StatusNotifierItem';
+const MENU_PATH = '/MenuBar';
 const WATCHER = 'org.kde.StatusNotifierWatcher';
 const NOTIFY = 'org.freedesktop.Notifications';
 
@@ -60,7 +62,7 @@ class Item extends Interface {
     return false;
   }
   get Menu() {
-    return '/NO_DBUSMENU';
+    return MENU_PATH;
   }
   Activate(_x: number, _y: number) {
     this.onActivate();
@@ -115,7 +117,9 @@ export interface LinuxTrayOptions {
   open: (url: string) => void;
   /** Ask the running Kiosko to snooze or mark an alert seen. */
   act: (url: string, alert: ActiveAlert, action: 'snooze' | 'ack') => void;
-  texts: { open: string; snooze: string; seen: string };
+  texts: { open: string; snooze: string; seen: string; quit: string; none: string; off: string; offHow: string };
+  /** «Remove from the top bar»: the tray ends. */
+  quit: () => void;
   /** Where the notifications' pictures are written. */
   cacheDir: string;
   log?: (line: string) => void;
@@ -128,12 +132,16 @@ export async function linuxTray(o: LinuxTrayOptions) {
   const bus = o.bus ?? dbus.sessionBus();
   const item = new Item(`org.kde.StatusNotifierItem`);
   let url: string | null = null;
+  const menu = new TrayMenu();
+  // A double click on GNOME, a click elsewhere: the editor, or why there is none.
   item.onActivate = () => {
     if (url) o.open(url);
+    else void notifyOff();
   };
   const name = `org.kde.StatusNotifierItem-${process.pid}-1`;
   await bus.requestName(name, 0);
   bus.export(ITEM_PATH, item);
+  bus.export(MENU_PATH, menu);
 
   const register = async () => {
     try {
@@ -179,10 +187,27 @@ export async function linuxTray(o: LinuxTrayOptions) {
     return p;
   };
 
+  const notifyOff = async () => {
+    try {
+      await notifier?.Notify!('Kiosko', 0, await picture({ kind: 'off' }), o.texts.off, o.texts.offHow, [], {}, 5000);
+    } catch {
+      /* no notifications: the menu says it too */
+    }
+  };
+  const mark: Record<string, string> = { critical: '⛔', warn: '⚠', info: 'ℹ' };
+  const entriesFor = (v: TrayView): MenuEntry[] => {
+    const quit: MenuEntry[] = [{ separator: true }, { label: o.texts.quit, run: o.quit }];
+    if (!v.url) return [{ label: o.texts.off, enabled: false }, { label: o.texts.offHow, enabled: false }, ...quit];
+    const at = v.url;
+    const alerts: MenuEntry[] = v.alerts.length ? v.alerts.slice(0, 8).map((a) => ({ label: `${mark[a.level]} ${a.title}`, run: () => o.open(at) })) : [{ label: o.texts.none, enabled: false }];
+    return [{ label: o.texts.open, run: () => o.open(at) }, { separator: true }, ...alerts, ...quit];
+  };
+
   return {
-    /** Show a view: face, tooltip, and where a click goes. */
+    /** Show a view: face, tooltip, menu, and where a click goes. */
     async show(v: TrayView) {
       url = v.url;
+      menu.set(entriesFor(v));
       const px = asArg(await trayPixmaps(v.face));
       item.pixmaps = px;
       item.tip = ['', px, v.title, v.text];
