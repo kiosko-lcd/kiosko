@@ -69,7 +69,7 @@ export function playSplash(loading: Promise<unknown>): Promise<void> {
       el.remove();
       finished();
     };
-    if (!el.classList.contains('on')) return gone();
+    // The cover is opaque from the start: it always fades, even when Kioskito never came (no WebGL, too slow).
     el.classList.add('out');
     el.addEventListener('transitionend', gone, { once: true });
     setTimeout(gone, 600); // in case the transition never ends
@@ -113,8 +113,6 @@ export function playSplash(loading: Promise<unknown>): Promise<void> {
     .catch(() => {
       // No WebGL, or the chunk did not come: the editor shows as it always did.
       clearTimeout(late);
-      ended = false;
-      el.classList.remove('on');
       end();
     });
   return over;
