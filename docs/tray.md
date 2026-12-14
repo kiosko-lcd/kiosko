@@ -33,7 +33,32 @@ AppIndicator extension, which Ubuntu ships turned on; elsewhere install
 *AppIndicator and KStatusNotifierItem Support*. Without a tray the
 notifications still come, and the icon appears when a tray does.
 
-## Windows and macOS
+## Windows
 
-Not yet: on those `kiosko tray` says so. On Windows the Start menu's
-**Kiosko** opens the editor; on any system, `kiosko editor` does.
+The installer has a box for it, ticked: *Show Kioskito in the notification
+area*. With Kiosko from npm, or to change your mind later:
+
+```bat
+kiosko tray install     :: start it at every sign-in, and now
+kiosko tray uninstall   :: stop it, and stop starting it
+kiosko tray             :: run it from this terminal
+```
+
+A click on Kioskito opens the editor; the right button shows the menu (open
+the editor, the alerts, remove it from the taskbar). An alert comes as a
+Windows notification; a click on it opens the editor. Snoozing an alert or
+marking it seen is done in the editor: Windows' plain notifications have no
+buttons.
+
+`install` registers a scheduled task, *Kiosko Tray*, that runs at sign-in
+with your rights through `kioskow.exe`, the windowed Node that starts Kiosko
+(no console window). The icon is drawn by `kiosko-tray.exe`, a small program
+of Kiosko's own on .NET Framework 4, which every Windows since 8 has: its
+source is `packages/server/native/windows-tray/KioskoTray.cs`, and
+`node scripts/build-tray-helper.mjs` builds it. Windows hides new icons
+behind the arrow by the clock at first; drag Kioskito next to the clock to
+keep it in sight.
+
+## macOS
+
+Not yet: there `kiosko tray` says so, and `kiosko editor` opens the editor.

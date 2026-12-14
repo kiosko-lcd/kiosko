@@ -7,16 +7,11 @@
  * tray to ask for it again.
  */
 import dbus from '@particle/dbus-next';
+import type { MenuEntry } from './tray-core.ts';
+
+export type { MenuEntry };
 
 const { Interface, ACCESS_READ } = dbus.interface;
-
-export interface MenuEntry {
-  label?: string;
-  enabled?: boolean;
-  separator?: boolean;
-  /** Run when it is clicked. */
-  run?: () => void;
-}
 
 type Props = Record<string, dbus.Variant>;
 type Layout = [number, Props, dbus.Variant[]];

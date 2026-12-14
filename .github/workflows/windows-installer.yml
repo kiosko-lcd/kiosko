@@ -12,6 +12,8 @@ on:
       - 'installer/**'
       - 'scripts/build-windows-installer.mjs'
       - 'scripts/build-dist.mjs'
+      - 'scripts/build-tray-helper.mjs'
+      - 'packages/server/native/**'
       - '.github/workflows/windows-installer.yml'
 
 permissions:
@@ -51,6 +53,7 @@ jobs:
           $dir = Join-Path $env:RUNNER_TEMP 'kiosko-installed'
           Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$dir", '/TASKS=path' -Wait
           & "$dir\kiosko.cmd" version
+          if (-not (Test-Path "$dir\app\tray\kiosko-tray.exe")) { throw 'no tray helper' }
           & "$dir\kiosko.cmd" doctor --config examples\showcase.json
           & "$dir\kiosko.cmd" render --config examples\showcase.json --page Cats --out cats.png
           if (-not (Test-Path cats.png)) { throw 'render produced nothing' }

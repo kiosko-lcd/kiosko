@@ -5,6 +5,7 @@
 //   plugin-process.js an isolated plugin's process (see core/isolation/)
 //   sdk.js, kit.js…   what third-party plugins import (see core/sdk-resolver.ts)
 //   web/              the editor
+//   tray/             kiosko-tray.exe, Kioskito in Windows' notification area (scripts/build-tray-helper.mjs)
 //   assets/           the plugin store's catalogue at release time (refresh it first, from the site:
 //                     node --conditions=source scripts/store/snapshot.ts)
 //   package.json      `kiosko` binary; only native/data packages stay as dependencies
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { BUNDLED_PLUGIN_IDS } from '../packages/server/src/official.ts';
 import { bundledPluginRanges } from '../packages/server/src/bundled-ranges.ts';
 import { execFileSync } from 'node:child_process';
+import { buildTrayHelper } from './build-tray-helper.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist', 'kiosko');
@@ -77,7 +79,7 @@ const pkg = {
   license: 'MIT',
   bin: { kiosko: './cli.js' },
   exports: { './sdk': './sdk.js' },
-  files: ['*.js', '*.LEGAL.txt', 'web', 'assets', 'README.md', 'LICENSE', 'examples'],
+  files: ['*.js', '*.LEGAL.txt', 'web', 'tray', 'assets', 'README.md', 'LICENSE', 'examples'],
   engines: { node: '>=22.18' },
   keywords: ['lcd', 'thermalright', 'trofeo-vision', 'dashboard', 'widgets', 'claude-code', 'aio', 'usb-display'],
   repository: { type: 'git', url: 'git+https://github.com/kiosko-lcd/kiosko.git' },
@@ -98,4 +100,8 @@ cpSync(join(root, 'packages/core/schema/store-index.json'), join(out, 'assets/st
 // Kioskito's boot animation for the panels (core's welcome.ts reads it from assets/, next to the bundle).
 for (const f of ['kioskito-boot.webp', 'kioskito-boot.json', 'kioskito-card.webp', 'kioskito-card.json']) cpSync(join(root, 'packages/core/assets', f), join(out, 'assets', f));
 cpSync(join(root, 'examples'), join(out, 'examples'), { recursive: true });
+// Windows' tray helper, built here whatever the system (Mono builds it elsewhere). CI runners other than
+// Windows skip it: the Windows ones build it, and the package is published from a full build.
+if (process.env.CI && process.platform !== 'win32') console.log('tray/kiosko-tray.exe: skipped on this CI runner');
+else console.log(`tray/kiosko-tray.exe: ${buildTrayHelper(join(out, 'tray', 'kiosko-tray.exe'))}`);
 console.log(`built ${out} (kiosko ${version})`);
