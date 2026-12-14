@@ -110,6 +110,7 @@ you may already run (see [Sandbox mode](docs/sandbox.md)).
 npm install -g kiosko     # Node.js 22.18 or newer
 kiosko start --open           # editor at http://127.0.0.1:7420
 kiosko service install        # optional: start it with your session
+kiosko tray install           # optional, Linux: Kioskito in the tray (docs/tray.md)
 ```
 
 ### Windows
