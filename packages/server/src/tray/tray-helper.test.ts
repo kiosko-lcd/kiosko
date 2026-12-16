@@ -78,7 +78,8 @@ test('the helper is found from KIOSKO_TRAY_HELPER, or nowhere', () => {
   assert.equal(locateHelper({ KIOSKO_TRAY_HELPER: 'C:\\k\\kiosko-tray.exe' }, (p) => p === 'C:\\k\\kiosko-tray.exe', 'win32'), 'C:\\k\\kiosko-tray.exe');
   assert.equal(locateHelper({}, () => false, 'win32'), null);
   // On macOS the program inside the app.
-  assert.match(locateHelper({}, (p) => p.endsWith('/kiosko-tray.app/Contents/MacOS/kiosko-tray'), 'darwin') ?? '', /tray\/kiosko-tray\.app\/Contents\/MacOS\/kiosko-tray$/);
+  const slashes = (p: string) => p.replace(/\\/g, '/');
+  assert.match(slashes(locateHelper({}, (p) => slashes(p).endsWith('/kiosko-tray.app/Contents/MacOS/kiosko-tray'), 'darwin') ?? ''), /tray\/kiosko-tray\.app\/Contents\/MacOS\/kiosko-tray$/);
   assert.equal(locateHelper({}, () => true, 'linux'), null);
 });
 

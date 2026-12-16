@@ -12,7 +12,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve, win32 } from 'node:path';
+import { join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kioskoHome, systemLocale, type ActiveAlert } from '@kiosko/core';
 import { utf16File, windowsLogonTask } from '../service.ts';
@@ -100,7 +100,7 @@ export function trayAgent(o: { node?: string; cli?: string; configPath?: string;
   const cli = o.cli ?? resolve(process.argv[1] ?? fileURLToPath(import.meta.url));
   const args = [node, ...(cli.endsWith('.ts') ? ['--conditions=source'] : []), cli, 'tray', ...(o.configPath ? ['--config', o.configPath] : [])];
   const home = o.userHome ?? homedir();
-  const log = join(home, 'Library', 'Logs', 'kiosko-tray.log');
+  const log = posix.join(home, 'Library', 'Logs', 'kiosko-tray.log');
   const content = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -119,7 +119,7 @@ ${args.map((a) => `    <string>${xml(a)}</string>`).join('\n')}
 </dict>
 </plist>
 `;
-  return { file: join(home, 'Library', 'LaunchAgents', `${TRAY_AGENT}.plist`), content };
+  return { file: posix.join(home, 'Library', 'LaunchAgents', `${TRAY_AGENT}.plist`), content };
 }
 
 function macInstall(o: { configPath: string; explicitConfig: boolean }, sub: 'install' | 'uninstall'): number {
