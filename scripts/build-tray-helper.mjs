@@ -117,14 +117,20 @@ export async function buildMacTrayHelper(out = MAC_HELPER_DEFAULT) {
     }
     execFileSync('lipo', ['-create', '-output', join(macos, 'kiosko-tray'), ...bins]);
     writeFileSync(join(app, 'Contents', 'Info.plist'), PLIST('1.0.0'));
-    // Kiosko's icon, for the notifications: the SVG drawn at 1024 px, then an .icns.
+    // Kiosko's icon, for the notifications: the SVG drawn at each size of an .iconset, then iconutil.
     const { createCanvas, loadImage } = await import('@napi-rs/canvas');
     const img = await loadImage(readFileSync(join(root, 'packages/web/public/icon.svg')));
-    const c = createCanvas(1024, 1024);
-    c.getContext('2d').drawImage(img, 0, 0, 1024, 1024);
-    const png = join(work, 'icon.png');
-    writeFileSync(png, c.encodeSync('png'));
-    execFileSync('sips', ['-s', 'format', 'icns', png, '--out', join(res, 'AppIcon.icns')], { stdio: 'ignore' });
+    const set = join(work, 'AppIcon.iconset');
+    mkdirSync(set);
+    for (const pt of [16, 32, 128, 256, 512]) {
+      for (const scale of [1, 2]) {
+        const px = pt * scale;
+        const c = createCanvas(px, px);
+        c.getContext('2d').drawImage(img, 0, 0, px, px);
+        writeFileSync(join(set, `icon_${pt}x${pt}${scale === 2 ? '@2x' : ''}.png`), c.encodeSync('png'));
+      }
+    }
+    execFileSync('iconutil', ['-c', 'icns', set, '-o', join(res, 'AppIcon.icns')], { stdio: 'inherit' });
     execFileSync('codesign', ['--force', '--sign', '-', '--timestamp=none', app], { stdio: 'inherit' });
     rmSync(out, { recursive: true, force: true });
     mkdirSync(dirname(out), { recursive: true });
