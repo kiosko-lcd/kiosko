@@ -40,6 +40,54 @@ export const LAUNCHD_LABEL = 'dev.kiosko';
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+/**
+ * Windows: a scheduled task that runs at logon, in the user's session, as
+ * them, with no more rights than they have, never timed out: the task's XML
+ * (registered with `schtasks /XML`) and the windowed launcher it runs
+ * (kioskow.exe next to node.exe, as the installer ships it, else one made
+ * from node.exe in `%LOCALAPPDATA%\Kiosko`).
+ */
+export function windowsLogonTask(o: {
+  name: string;
+  description: string;
+  /** Where the XML is written. */
+  file: string;
+  /** The launcher's arguments (node's: the CLI and its command). */
+  args: string[];
+  node: string;
+  userHome: string;
+  user?: string;
+  localAppData?: string;
+  exists?: (path: string) => boolean;
+}): { file: string; content: string; launcher: string; made: string } {
+  const exists = o.exists ?? existsSync;
+  const beside = win32.join(win32.dirname(o.node), LAUNCHER_EXE);
+  const made = win32.join(o.localAppData ?? process.env.LOCALAPPDATA ?? win32.join(o.userHome, 'AppData', 'Local'), 'Kiosko', LAUNCHER_EXE);
+  const launcher = exists(beside) ? beside : made;
+  const q = (a: string) => `"${a}"`;
+  const user = o.user ?? (process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${userInfo().username}` : userInfo().username);
+  const content = `<?xml version="1.0" encoding="UTF-16"?>
+<!-- Starts ${xml(o.name)} with your session. Written by Kiosko. -->
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>${xml(o.description)}</Description><URI>\\${xml(o.name)}</URI></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>${xml(launcher)}</Command><Arguments>${xml(o.args.map(q).join(' '))}</Arguments></Exec></Actions>
+</Task>
+`.replace(/\n/g, '\r\n');
+  return { file: o.file, content, launcher, made };
+}
+
+/** The bytes of a task's XML as Task Scheduler reads them: UTF-16 with a BOM. */
+export const utf16File = (content: string): Buffer => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(content, 'utf16le')]);
+
 export function servicePlan(
   o: {
     node?: string;
@@ -120,31 +168,8 @@ ${Object.entries(env).map(([k, v]) => `    <key>${xml(k)}</key><string>${xml(v)}
     // `node.exe cli.js start` hidden, logging to kiosko.log, and exits. The task is given as XML:
     // no script host, and no command line for a scanner to match.
     const home = o.home ?? kioskoHome();
-    const file = win32.join(home, 'kiosko-task.xml');
-    const exists = o.exists ?? existsSync;
-    // The installer ships kioskow.exe next to its node.exe; any other Node gets one made from it.
-    const beside = win32.join(dirname(node), LAUNCHER_EXE);
-    const made = win32.join(o.localAppData ?? process.env.LOCALAPPDATA ?? win32.join(userHome, 'AppData', 'Local'), 'Kiosko', LAUNCHER_EXE);
-    const launcher = exists(beside) ? beside : made;
-    const q = (a: string) => `"${a}"`;
-    const launchArgs = [...nodeArgs, cli, 'launch', '--node', node, ...(o.args ?? [])].map(q).join(' ');
-    const user = o.user ?? (process.env.USERDOMAIN ? `${process.env.USERDOMAIN}\\${userInfo().username}` : userInfo().username);
-    const content = `<?xml version="1.0" encoding="UTF-16"?>
-<!-- Starts Kiosko with your session. Written by \`kiosko service install\`. -->
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Kiosko: widgets for USB LCD panels</Description><URI>\\Kiosko</URI></RegistrationInfo>
-  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>${xml(user)}</UserId></LogonTrigger></Triggers>
-  <Principals><Principal id="Author"><UserId>${xml(user)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Enabled>true</Enabled>
-  </Settings>
-  <Actions Context="Author"><Exec><Command>${xml(launcher)}</Command><Arguments>${xml(launchArgs)}</Arguments></Exec></Actions>
-</Task>
-`.replace(/\n/g, '\r\n');
+    const task = windowsLogonTask({ ...o, node, userHome, name: 'Kiosko', description: 'Kiosko: widgets for USB LCD panels', file: win32.join(home, 'kiosko-task.xml'), args: [...nodeArgs, cli, 'launch', '--node', node, ...(o.args ?? [])] });
+    const { file, content, launcher, made } = task;
     return {
       kind: 'schtasks',
       file,
@@ -260,7 +285,7 @@ export function runService(action: string, plan: ServicePlan): void {
   if (action === 'install') {
     if (plan.file) {
       mkdirSync(dirname(plan.file), { recursive: true });
-      writeFileSync(plan.file, plan.utf16 ? Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(plan.content, 'utf16le')]) : plan.content);
+      writeFileSync(plan.file, plan.utf16 ? utf16File(plan.content) : plan.content);
       console.log(`written ${plan.file}`);
     }
     if (plan.launcher && ensureLauncher(plan.launcher.from, plan.launcher.to)) console.log(`written ${plan.launcher.to}`);

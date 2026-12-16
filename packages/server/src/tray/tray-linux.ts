@@ -13,8 +13,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ActiveAlert } from '@kiosko/core';
 import { trayPixmaps, trayPng, type Pixmap, type TrayFace } from './tray-icon.ts';
-import type { TrayView } from './tray-core.ts';
-import { TrayMenu, type MenuEntry } from './tray-menu.ts';
+import { trayEntries, type TrayView } from './tray-core.ts';
+import { TrayMenu } from './tray-menu.ts';
 
 const { Interface, ACCESS_READ } = dbus.interface;
 const ITEM_PATH = '/StatusNotifierItem';
@@ -194,20 +194,11 @@ export async function linuxTray(o: LinuxTrayOptions) {
       /* no notifications: the menu says it too */
     }
   };
-  const mark: Record<string, string> = { critical: '⛔', warn: '⚠', info: 'ℹ' };
-  const entriesFor = (v: TrayView): MenuEntry[] => {
-    const quit: MenuEntry[] = [{ separator: true }, { label: o.texts.quit, run: o.quit }];
-    if (!v.url) return [{ label: o.texts.off, enabled: false }, { label: o.texts.offHow, enabled: false }, ...quit];
-    const at = v.url;
-    const alerts: MenuEntry[] = v.alerts.length ? v.alerts.slice(0, 8).map((a) => ({ label: `${mark[a.level]} ${a.title}`, run: () => o.open(at) })) : [{ label: o.texts.none, enabled: false }];
-    return [{ label: o.texts.open, run: () => o.open(at) }, { separator: true }, ...alerts, ...quit];
-  };
-
   return {
     /** Show a view: face, tooltip, menu, and where a click goes. */
     async show(v: TrayView) {
       url = v.url;
-      menu.set(entriesFor(v));
+      menu.set(trayEntries(v, o.texts, o));
       const px = asArg(await trayPixmaps(v.face));
       item.pixmaps = px;
       item.tip = ['', px, v.title, v.text];

@@ -49,12 +49,12 @@ export class AlertMemory {
 }
 
 type Lang = 'en' | 'es' | 'de' | 'zh-Hans' | 'zh-Hant';
-const TEXTS: Record<Lang, { running: string; noAlerts: string; alerts: (n: number) => string; off: string; offHow: string; open: string; snooze: string; seen: string; quit: string; none: string }> = {
-  en: { running: 'Kiosko', noAlerts: 'No alerts. Click to open the editor.', alerts: (n) => (n === 1 ? '1 alert. Click to open the editor.' : `${n} alerts. Click to open the editor.`), off: 'Kiosko is not running', offHow: 'Start it with: kiosko start', open: 'Open the editor', snooze: 'Snooze', seen: 'Seen', quit: 'Remove from the top bar', none: 'No alerts' },
-  es: { running: 'Kiosko', noAlerts: 'Sin avisos. Pulsa para abrir el editor.', alerts: (n) => (n === 1 ? '1 aviso. Pulsa para abrir el editor.' : `${n} avisos. Pulsa para abrir el editor.`), off: 'Kiosko no está en marcha', offHow: 'Arráncalo con: kiosko start', open: 'Abrir el editor', snooze: 'Posponer', seen: 'Visto', quit: 'Quitar de la barra', none: 'Sin avisos' },
-  de: { running: 'Kiosko', noAlerts: 'Keine Warnungen. Klicken, um den Editor zu öffnen.', alerts: (n) => (n === 1 ? '1 Warnung. Klicken, um den Editor zu öffnen.' : `${n} Warnungen. Klicken, um den Editor zu öffnen.`), off: 'Kiosko läuft nicht', offHow: 'Starte es mit: kiosko start', open: 'Editor öffnen', snooze: 'Später', seen: 'Gesehen', quit: 'Aus der Leiste entfernen', none: 'Keine Warnungen' },
-  'zh-Hans': { running: 'Kiosko', noAlerts: '没有警报。点击打开编辑器。', alerts: (n) => `${n} 条警报。点击打开编辑器。`, off: 'Kiosko 没有运行', offHow: '用以下命令启动：kiosko start', open: '打开编辑器', snooze: '稍后提醒', seen: '已读', quit: '从顶栏移除', none: '没有警报' },
-  'zh-Hant': { running: 'Kiosko', noAlerts: '沒有警報。點一下開啟編輯器。', alerts: (n) => `${n} 則警報。點一下開啟編輯器。`, off: 'Kiosko 沒有在執行', offHow: '用以下指令啟動：kiosko start', open: '開啟編輯器', snooze: '稍後提醒', seen: '已讀', quit: '從頂列移除', none: '沒有警報' },
+const TEXTS: Record<Lang, { running: string; noAlerts: string; alerts: (n: number) => string; off: string; offHow: string; open: string; snooze: string; seen: string; quit: string; quitTaskbar: string; none: string }> = {
+  en: { running: 'Kiosko', noAlerts: 'No alerts. Click to open the editor.', alerts: (n) => (n === 1 ? '1 alert. Click to open the editor.' : `${n} alerts. Click to open the editor.`), off: 'Kiosko is not running', offHow: 'Start it with: kiosko start', open: 'Open the editor', snooze: 'Snooze', seen: 'Seen', quit: 'Remove from the top bar', quitTaskbar: 'Remove from the taskbar', none: 'No alerts' },
+  es: { running: 'Kiosko', noAlerts: 'Sin avisos. Pulsa para abrir el editor.', alerts: (n) => (n === 1 ? '1 aviso. Pulsa para abrir el editor.' : `${n} avisos. Pulsa para abrir el editor.`), off: 'Kiosko no está en marcha', offHow: 'Arráncalo con: kiosko start', open: 'Abrir el editor', snooze: 'Posponer', seen: 'Visto', quit: 'Quitar de la barra', quitTaskbar: 'Quitar de la barra de tareas', none: 'Sin avisos' },
+  de: { running: 'Kiosko', noAlerts: 'Keine Warnungen. Klicken, um den Editor zu öffnen.', alerts: (n) => (n === 1 ? '1 Warnung. Klicken, um den Editor zu öffnen.' : `${n} Warnungen. Klicken, um den Editor zu öffnen.`), off: 'Kiosko läuft nicht', offHow: 'Starte es mit: kiosko start', open: 'Editor öffnen', snooze: 'Später', seen: 'Gesehen', quit: 'Aus der Leiste entfernen', quitTaskbar: 'Aus der Taskleiste entfernen', none: 'Keine Warnungen' },
+  'zh-Hans': { running: 'Kiosko', noAlerts: '没有警报。点击打开编辑器。', alerts: (n) => `${n} 条警报。点击打开编辑器。`, off: 'Kiosko 没有运行', offHow: '用以下命令启动：kiosko start', open: '打开编辑器', snooze: '稍后提醒', seen: '已读', quit: '从顶栏移除', quitTaskbar: '从任务栏移除', none: '没有警报' },
+  'zh-Hant': { running: 'Kiosko', noAlerts: '沒有警報。點一下開啟編輯器。', alerts: (n) => `${n} 則警報。點一下開啟編輯器。`, off: 'Kiosko 沒有在執行', offHow: '用以下指令啟動：kiosko start', open: '開啟編輯器', snooze: '稍後提醒', seen: '已讀', quit: '從頂列移除', quitTaskbar: '從工作列移除', none: '沒有警報' },
 };
 
 /** The tray's words in the language closest to `locale` (English if none). */
@@ -68,6 +68,30 @@ export function viewFor(url: string | null, alerts: readonly ActiveAlert[] | nul
   if (!url || !alerts) return { face: { kind: 'off' }, title: t.off, text: t.offHow, url: null, alerts: [] };
   const on = showing(alerts, now).sort((a, b) => RANK[b.level] - RANK[a.level] || a.since - b.since);
   return { face: faceFor(alerts, now), title: t.running, text: on.length ? t.alerts(on.length) : t.noAlerts, url, alerts: on.map((a) => ({ id: a.id, level: a.level, title: a.title })) };
+}
+
+/** One line of the tray's menu. */
+export interface MenuEntry {
+  label?: string;
+  enabled?: boolean;
+  separator?: boolean;
+  /** Run when it is clicked. */
+  run?: () => void;
+}
+
+const MARK: Record<AlertLevel, string> = { critical: '⛔', warn: '⚠', info: 'ℹ' };
+
+/**
+ * The menu for a view, the same on every desktop: open the editor, the alerts
+ * showing (each opens the editor), and remove the icon. While no Kiosko
+ * answers: that it is off, and how to start it.
+ */
+export function trayEntries(v: TrayView, t: { open: string; none: string; off: string; offHow: string; quit: string }, act: { open: (url: string) => void; quit: () => void }): MenuEntry[] {
+  const quit: MenuEntry[] = [{ separator: true }, { label: t.quit, run: act.quit }];
+  if (!v.url) return [{ label: t.off, enabled: false }, { label: t.offHow, enabled: false }, ...quit];
+  const at = v.url;
+  const alerts: MenuEntry[] = v.alerts.length ? v.alerts.slice(0, 8).map((a) => ({ label: `${MARK[a.level]} ${a.title}`, run: () => act.open(at) })) : [{ label: t.none, enabled: false }];
+  return [{ label: t.open, run: () => act.open(at) }, { separator: true }, ...alerts, ...quit];
 }
 
 /** Reads a server-sent event stream: each event's name and its parsed data. */

@@ -12,3 +12,4 @@ dist-demo/
 # Personal notes, never committed
 /temas.md
 __pycache__/
+packages/server/native/windows-tray/bin/

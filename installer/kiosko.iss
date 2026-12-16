@@ -91,36 +91,42 @@ chinesetraditional.VerificationSignatureInvalid=簽章檔「%1」無效
 english.TaskGroup=Kiosko:
 english.TaskService=Start Kiosko in the background when I sign in to Windows
 english.TaskPath=Add the "kiosko" command to PATH
+english.TaskTray=Show Kioskito in the notification area: a click opens the editor, alerts come as notifications
 english.IconComment=Start Kiosko and open the editor
 english.StatusStarting=Starting Kiosko...
 english.RunEditor=Open the Kiosko editor
 spanish.TaskGroup=Kiosko:
 spanish.TaskService=Iniciar Kiosko en segundo plano al iniciar sesión en Windows
 spanish.TaskPath=Añadir el comando «kiosko» al PATH
+spanish.TaskTray=Mostrar a Kioskito en el área de notificación: un clic abre el editor y los avisos llegan como notificaciones
 spanish.IconComment=Inicia Kiosko y abre el editor
 spanish.StatusStarting=Iniciando Kiosko...
 spanish.RunEditor=Abrir el editor de Kiosko
 german.TaskGroup=Kiosko:
 german.TaskService=Kiosko bei der Anmeldung an Windows im Hintergrund starten
 german.TaskPath=Den Befehl „kiosko“ zum PATH hinzufügen
+german.TaskTray=Kioskito im Infobereich zeigen: ein Klick öffnet den Editor, Warnungen kommen als Benachrichtigungen
 german.IconComment=Startet Kiosko und öffnet den Editor
 german.StatusStarting=Kiosko wird gestartet...
 german.RunEditor=Den Kiosko-Editor öffnen
 chinesetraditional.TaskGroup=Kiosko：
 chinesetraditional.TaskService=登入 Windows 時在背景自動啟動 Kiosko
 chinesetraditional.TaskPath=將「kiosko」指令加入 PATH 環境變數
+chinesetraditional.TaskTray=在通知區域顯示 Kioskito：點一下開啟編輯器，警報以通知顯示
 chinesetraditional.IconComment=啟動 Kiosko 並開啟編輯器
 chinesetraditional.StatusStarting=正在啟動 Kiosko…
 chinesetraditional.RunEditor=開啟 Kiosko 編輯器
 chinesesimplified.TaskGroup=Kiosko：
 chinesesimplified.TaskService=登录 Windows 时在后台自动启动 Kiosko
 chinesesimplified.TaskPath=将“kiosko”命令添加到 PATH 环境变量
+chinesesimplified.TaskTray=在通知区域显示 Kioskito：点击打开编辑器，警报以通知显示
 chinesesimplified.IconComment=启动 Kiosko 并打开编辑器
 chinesesimplified.StatusStarting=正在启动 Kiosko…
 chinesesimplified.RunEditor=打开 Kiosko 编辑器
 
 [Tasks]
 Name: "service"; Description: "{cm:TaskService}"; GroupDescription: "{cm:TaskGroup}"
+Name: "tray"; Description: "{cm:TaskTray}"; GroupDescription: "{cm:TaskGroup}"
 Name: "path"; Description: "{cm:TaskPath}"; GroupDescription: "{cm:TaskGroup}"
 
 [Files]
@@ -136,9 +142,11 @@ Name: "{autoprograms}\Kiosko"; Filename: "{app}\kioskow.exe"; Parameters: """{ap
 
 [Run]
 Filename: "{app}\kiosko.cmd"; Parameters: "service install"; Flags: runhidden waituntilterminated; Tasks: service; StatusMsg: "{cm:StatusStarting}"
+Filename: "{app}\kiosko.cmd"; Parameters: "tray install"; Flags: runhidden waituntilterminated; Tasks: tray
 Filename: "{app}\kioskow.exe"; Parameters: """{app}\app\cli.js"" launch --open"; Flags: postinstall nowait skipifsilent; Description: "{cm:RunEditor}"
 
 [UninstallRun]
+Filename: "{app}\kiosko.cmd"; Parameters: "tray uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "KioskoTrayUninstall"
 Filename: "{app}\kiosko.cmd"; Parameters: "service uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "KioskoServiceUninstall"
 
 [Code]
@@ -177,13 +185,17 @@ begin
   RegWriteExpandStringValue(HKCU, EnvKey, 'Path', Paths);
 end;
 
-{ An older Kiosko may be running from this folder: stop its service before the files are replaced. }
+{ An older Kiosko may be running from this folder: stop its service and its tray before the files are replaced
+  (the tasks the user picked are made again after copying). }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
   if FileExists(ExpandConstant('{app}\kiosko.cmd')) then
+  begin
+    Exec(ExpandConstant('{app}\kiosko.cmd'), 'tray uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code);
     Exec(ExpandConstant('{app}\kiosko.cmd'), 'service uninstall', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
   Result := '';
 end;
 
