@@ -13,6 +13,22 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.33: Kioskito im Infobereich
+
+- **Kioskito sitzt neben deiner Uhr**, unter Linux, Windows und macOS. Ein
+  Klick öffnet den Editor; sein Gesicht zeigt, ob Kiosko läuft und ob eine
+  Warnung aktiv ist, und jede Warnung kommt als Benachrichtigung. Führe
+  einmal `kiosko tray install` aus; unter Windows erledigt das der
+  Installer (ein angehaktes Kästchen). Windows versteckt neue Symbole
+  zunächst hinter dem Pfeil neben der Uhr: zieh Kioskito neben die Uhr.
+  Mehr in [der Anleitung zum Infobereich](../tray.md).
+- **Ein belegter Port hält Kiosko nicht mehr auf.** Belegt ein anderes
+  Programm Port 7420, nimmt Kiosko den nächsten freien und sagt es dir; der
+  Infobereich und `kiosko editor` finden ihn.
+- **Der Browser-Tab zeigt das orange Kiosko-Symbol**, nicht mehr das alte
+  blaue.
+- **Der Editor flackert nicht mehr**, bevor Kioskito dich begrüßt.
+
 ## 0.2.32: sicherere Konfiguration und Plugins
 
 - **Das Symbol eines Plugins kann im Editor keinen Code mehr ausführen.**

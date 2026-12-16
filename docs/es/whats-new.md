@@ -12,6 +12,22 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.33: Kioskito en la bandeja
+
+- **Kioskito se queda junto al reloj**, en Linux, Windows y macOS. Un clic
+  abre el editor; su cara te dice si Kiosko está en marcha y si hay algún
+  aviso, y cada aviso llega como notificación. Ejecuta una vez
+  `kiosko tray install`; en Windows lo hace el instalador (una casilla
+  marcada). Windows esconde al principio los iconos nuevos tras la flecha
+  junto al reloj: arrastra a Kioskito al lado del reloj. Más detalles en
+  [la guía de la bandeja](../tray.md).
+- **Un puerto ocupado ya no impide arrancar Kiosko.** Si otro programa usa
+  el puerto 7420, Kiosko toma el siguiente libre y te lo dice; la bandeja y
+  `kiosko editor` lo encuentran.
+- **La pestaña del navegador muestra el icono naranja de Kiosko**, no el
+  azul antiguo.
+- **El editor ya no parpadea** antes de la bienvenida de Kioskito.
+
 ## 0.2.32: configuración y plugins más seguros
 
 - **El icono de un plugin ya no puede ejecutar código en el editor.** Un
