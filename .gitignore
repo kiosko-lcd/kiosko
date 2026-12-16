@@ -13,3 +13,4 @@ dist-demo/
 /temas.md
 __pycache__/
 packages/server/native/windows-tray/bin/
+packages/server/native/macos-tray/bin/

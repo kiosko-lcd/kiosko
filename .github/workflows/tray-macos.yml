@@ -1,0 +1,54 @@
+name: macOS tray helper
+
+# Builds kiosko-tray.app (Kioskito in the menu bar) on a Mac, checks it, and keeps
+# it as an artifact named by the hash of its sources. scripts/build-dist.mjs
+# takes it from there when the npm package is built anywhere but a Mac, so the
+# published app is the one built here from the published sources.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/server/native/macos-tray/**'
+      - 'scripts/build-tray-helper.mjs'
+      - '.github/workflows/tray-macos.yml'
+  pull_request:
+    paths:
+      - 'packages/server/native/macos-tray/**'
+      - 'scripts/build-tray-helper.mjs'
+      - '.github/workflows/tray-macos.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: Build it
+        id: build
+        run: |
+          node scripts/build-tray-helper.mjs macos out/kiosko-tray.app
+          echo "name=$(node scripts/build-tray-helper.mjs hash)" >> "$GITHUB_OUTPUT"
+      - name: Check it
+        run: |
+          codesign --verify --strict --verbose out/kiosko-tray.app
+          lipo -archs out/kiosko-tray.app/Contents/MacOS/kiosko-tray
+          plutil -lint out/kiosko-tray.app/Contents/Info.plist
+          # It starts, says it is ready, and ends when its input closes.
+          out=$( (sleep 2) | out/kiosko-tray.app/Contents/MacOS/kiosko-tray | head -1 )
+          test "$out" = ready
+      # A tarball inside the artifact: a zip alone would lose the program's mode.
+      - run: tar -czf kiosko-tray-macos.tar.gz -C out kiosko-tray.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.build.outputs.name }}
+          path: kiosko-tray-macos.tar.gz
+          retention-days: 90
+          overwrite: true

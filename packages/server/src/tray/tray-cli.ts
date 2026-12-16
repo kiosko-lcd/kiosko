@@ -7,12 +7,12 @@
  *   kiosko tray install      start it with every desktop session
  *   kiosko tray uninstall    stop starting it
  *
- * Linux (tray-linux.ts) and Windows (tray-windows.ts); on macOS it says so.
+ * Linux (tray-linux.ts), Windows and macOS (tray-helper.ts).
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve, win32 } from 'node:path';
+import { join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kioskoHome, systemLocale, type ActiveAlert } from '@kiosko/core';
 import { utf16File, windowsLogonTask } from '../service.ts';
@@ -23,7 +23,7 @@ const say = (line: string) => console.log(`[${new Date().toLocaleTimeString()}] 
 
 function openUrl(url: string): void {
   try {
-    const [bin, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : ['xdg-open', [url]];
+    const [bin, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
     spawn(bin, args as string[], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
   } catch {
     say(`tray: open ${url} in your browser`);
@@ -85,16 +85,78 @@ function windowsInstall(o: { configPath: string; explicitConfig: boolean }, sub:
   return 0;
 }
 
+/** macOS's LaunchAgent label for the tray (also its file name). */
+export const TRAY_AGENT = 'dev.kiosko.tray';
+
+const xml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * macOS: the LaunchAgent that starts the tray at login, in the user's graphical
+ * session. Started again only if it crashes: «Remove from the menu bar» ends it
+ * for the session.
+ */
+export function trayAgent(o: { node?: string; cli?: string; configPath?: string; userHome?: string } = {}): { file: string; content: string } {
+  const node = o.node ?? process.execPath;
+  const cli = o.cli ?? resolve(process.argv[1] ?? fileURLToPath(import.meta.url));
+  const args = [node, ...(cli.endsWith('.ts') ? ['--conditions=source'] : []), cli, 'tray', ...(o.configPath ? ['--config', o.configPath] : [])];
+  const home = o.userHome ?? homedir();
+  const log = posix.join(home, 'Library', 'Logs', 'kiosko-tray.log');
+  const content = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>${TRAY_AGENT}</string>
+  <key>ProgramArguments</key>
+  <array>
+${args.map((a) => `    <string>${xml(a)}</string>`).join('\n')}
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>LimitLoadToSessionType</key><string>Aqua</string>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>${xml(log)}</string>
+  <key>StandardErrorPath</key><string>${xml(log)}</string>
+</dict>
+</plist>
+`;
+  return { file: posix.join(home, 'Library', 'LaunchAgents', `${TRAY_AGENT}.plist`), content };
+}
+
+function macInstall(o: { configPath: string; explicitConfig: boolean }, sub: 'install' | 'uninstall'): number {
+  const agent = trayAgent(o.explicitConfig ? { configPath: o.configPath } : {});
+  const target = `gui/${process.getuid?.() ?? 0}`;
+  const quiet = (args: string[]) => {
+    try {
+      execFileSync('launchctl', args, { stdio: 'ignore' });
+    } catch {
+      /* not loaded */
+    }
+  };
+  quiet(['bootout', `${target}/${TRAY_AGENT}`]);
+  if (sub === 'install') {
+    mkdirSync(join(agent.file, '..'), { recursive: true });
+    writeFileSync(agent.file, agent.content);
+    quiet(['enable', `${target}/${TRAY_AGENT}`]);
+    execFileSync('launchctl', ['bootstrap', target, agent.file], { stdio: 'inherit' });
+    console.log(`Kioskito is in the menu bar, and will be at every login (${agent.file}).`);
+    return 0;
+  }
+  rmSync(agent.file, { force: true });
+  console.log('The tray no longer starts with your session.');
+  return 0;
+}
+
 /** Exit code. */
 export async function trayCommand(argv: string[], o: { configPath: string; explicitConfig: boolean }): Promise<number> {
   // The subcommand is the first word that is not an option (--config file, --port N…) or its value.
   const words = argv.filter((a, i) => !a.startsWith('-') && !(i > 0 && argv[i - 1]!.startsWith('--') && !argv[i - 1]!.includes('=')));
   const sub = words[0] ?? 'run';
-  if (process.platform !== 'linux' && process.platform !== 'win32') {
-    console.error('kiosko tray: Linux and Windows for now (macOS is coming). Open the editor with: kiosko editor');
+  if (!['linux', 'win32', 'darwin'].includes(process.platform)) {
+    console.error('kiosko tray: Linux, Windows and macOS only. Open the editor with: kiosko editor');
     return 2;
   }
   if (process.platform === 'win32' && (sub === 'install' || sub === 'uninstall')) return windowsInstall(o, sub);
+  if (process.platform === 'darwin' && (sub === 'install' || sub === 'uninstall')) return macInstall(o, sub);
   if (sub === 'install') {
     const file = autostartPath();
     mkdirSync(join(file, '..'), { recursive: true });
@@ -126,10 +188,10 @@ export async function trayCommand(argv: string[], o: { configPath: string; expli
     for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => done());
   });
   let tray: { show: (v: TrayView) => Promise<void>; notify: (a: ActiveAlert, url: string) => Promise<void>; close: () => void };
-  if (process.platform === 'win32') {
-    const { windowsTray } = await import('./tray-windows.ts');
+  if (process.platform === 'win32' || process.platform === 'darwin') {
+    const { helperTray } = await import('./tray-helper.ts');
     try {
-      tray = await windowsTray({ open: openUrl, texts, quit: () => quit(), log: say });
+      tray = await helperTray({ open: openUrl, texts, quitLabel: process.platform === 'darwin' ? texts.quitMenuBar : texts.quitTaskbar, quit: () => quit(), log: say });
     } catch (err) {
       console.error(`kiosko tray: ${err instanceof Error ? err.message : String(err)}`);
       return 1;

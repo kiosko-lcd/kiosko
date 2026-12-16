@@ -1,12 +1,17 @@
 /**
- * The tray on Windows: Kioskito in the notification area, drawn by a small
- * program of its own (kiosko-tray.exe, native/windows-tray/KioskoTray.cs, on
- * .NET Framework 4, which every Windows has) that this drives over its standard
- * input and output. A click opens the editor, the right button shows the menu,
- * and an alert comes as a notification that opens the editor.
+ * The tray on Windows and macOS: Kioskito drawn by a small program of its own
+ * that this drives over its standard input and output, the same protocol on
+ * both (see the helpers' sources):
  *
- * Neither PowerShell nor a script host: Microsoft Defender reads those as
- * droppers (win-launcher.ts tells that story).
+ *   Windows  kiosko-tray.exe (native/windows-tray/KioskoTray.cs, .NET Framework 4,
+ *            which every Windows has): in the notification area; a click opens
+ *            the editor, the right button shows the menu.
+ *   macOS    kiosko-tray.app (native/macos-tray/KioskoTray.swift, AppKit): in
+ *            the menu bar; a click shows the menu, as menu bar items do.
+ *
+ * An alert comes as a notification that opens the editor. Neither PowerShell
+ * nor a script host on Windows: Microsoft Defender reads those as droppers
+ * (win-launcher.ts tells that story).
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -16,21 +21,30 @@ import type { ActiveAlert } from '@kiosko/core';
 import { trayEntries, type MenuEntry, type TrayView } from './tray-core.ts';
 import { trayPng, type TrayFace } from './tray-icon.ts';
 
-/** The helper's file name. */
-export const TRAY_HELPER = 'kiosko-tray.exe';
+/** The helper, per system: where it is beside the bundle and in the sources, and the program to run in it. */
+const HELPERS: Partial<Record<NodeJS.Platform, { file: string; source: string; program: string }>> = {
+  win32: { file: 'kiosko-tray.exe', source: 'windows-tray', program: '' },
+  darwin: { file: 'kiosko-tray.app', source: 'macos-tray', program: 'Contents/MacOS/kiosko-tray' },
+};
+
+/** The helper's name on this system. */
+export const trayHelperName = (os: NodeJS.Platform = process.platform): string => HELPERS[os]?.file ?? 'kiosko-tray';
 
 /**
- * Where the helper is: `KIOSKO_TRAY_HELPER`, next to the bundle (`tray/` beside
+ * The helper's program: `KIOSKO_TRAY_HELPER`, next to the bundle (`tray/` beside
  * cli.js, in the npm package and the installer), or where
  * scripts/build-tray-helper.mjs leaves it when Kiosko runs from its sources.
  */
-export function locateHelper(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string | null {
-  const candidates = [env.KIOSKO_TRAY_HELPER, fileURLToPath(new URL(`./tray/${TRAY_HELPER}`, import.meta.url)), fileURLToPath(new URL(`../../native/windows-tray/bin/${TRAY_HELPER}`, import.meta.url))];
+export function locateHelper(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync, os: NodeJS.Platform = process.platform): string | null {
+  const h = HELPERS[os];
+  if (!h) return null;
+  const inside = (dir: string) => (h.program ? `${dir}/${h.program}` : dir);
+  const candidates = [env.KIOSKO_TRAY_HELPER, inside(fileURLToPath(new URL(`./tray/${h.file}`, import.meta.url))), inside(fileURLToPath(new URL(`../../native/${h.source}/bin/${h.file}`, import.meta.url)))];
   return candidates.find((p): p is string => !!p && exists(p)) ?? null;
 }
 
-/** The sizes the face is sent at: the notification area's at 100 % to 250 % scale, and more. */
-const SIZES = [16, 20, 24, 32, 40, 48, 64];
+/** The sizes the face is sent at: Windows' notification area at 100 % to 250 % scale, the menu bar's 18 pt at 1× and 2×. */
+const SIZES = [16, 18, 20, 24, 32, 36, 40, 48, 64];
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const unb64 = (s: string | undefined) => Buffer.from(s ?? '', 'base64').toString('utf8');
@@ -45,19 +59,22 @@ export function menuLine(entries: readonly MenuEntry[]): string {
   return line('menu', ...entries.map((e, i) => b64(e.separator ? '-' : [String(i), e.enabled === false ? 'd' : '', e.label ?? ''].join('\u001f'))));
 }
 
-export interface WindowsTrayOptions {
+export interface HelperTrayOptions {
   /** Open a page (the editor) in the browser. */
   open: (url: string) => void;
-  texts: { open: string; none: string; off: string; offHow: string; quitTaskbar: string };
-  /** «Remove from the taskbar», or the helper ended: the tray ends. */
+  texts: { open: string; none: string; off: string; offHow: string };
+  /** The menu's last entry: «Remove from the taskbar», «… menu bar». */
+  quitLabel: string;
+  /** That entry, or the helper ended: the tray ends. */
   quit: () => void;
   log?: (line: string) => void;
-  /** The helper's command line (tests give a stand-in). Default: kiosko-tray.exe. */
+  /** The helper's command line (tests give a stand-in). Default: this system's helper. */
   command?: [string, ...string[]];
 }
 
-/** Puts Kioskito in the notification area. Resolves once the helper is ready. */
-export async function windowsTray(o: WindowsTrayOptions) {
+/** Puts Kioskito in the notification area or the menu bar. Resolves once the helper is ready. */
+export async function helperTray(o: HelperTrayOptions) {
+  const TRAY_HELPER = trayHelperName();
   const command = o.command ?? [locateHelper() ?? ''];
   if (!command[0]) throw new Error(`${TRAY_HELPER} not found next to Kiosko (build it with: node scripts/build-tray-helper.mjs)`);
   const child = spawn(command[0], command.slice(1), { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
@@ -117,7 +134,7 @@ export async function windowsTray(o: WindowsTrayOptions) {
     }
     return p;
   };
-  const texts = { ...o.texts, quit: o.texts.quitTaskbar };
+  const texts = { ...o.texts, quit: o.quitLabel };
 
   return {
     /** Show a view: face, tooltip, menu, and where a click goes. */

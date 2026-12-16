@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { ActiveAlert } from '@kiosko/core';
 import { trayTexts, viewFor } from './tray-core.ts';
-import { line, locateHelper, menuLine, windowsTray } from './tray-windows.ts';
+import { helperTray, line, locateHelper, menuLine } from './tray-helper.ts';
 
 /** Waits (up to 10 s) until `ok` holds: the helper is another process. */
 async function until(ok: () => boolean): Promise<void> {
@@ -29,7 +29,7 @@ readline.createInterface({ input: process.stdin }).on('line', (l) => {
 }).on('close', () => process.exit(0));
 `;
 
-async function withFake(run: (o: { tray: Awaited<ReturnType<typeof windowsTray>>; said: () => string[][]; opened: string[]; quits: () => number; play: (l: string) => Promise<void> }) => Promise<void>) {
+async function withFake(run: (o: { tray: Awaited<ReturnType<typeof helperTray>>; said: () => string[][]; opened: string[]; quits: () => number; play: (l: string) => Promise<void> }) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'kiosko-tray-win-'));
   const fake = join(dir, 'fake.cjs');
   const log = join(dir, 'said.log');
@@ -37,7 +37,7 @@ async function withFake(run: (o: { tray: Awaited<ReturnType<typeof windowsTray>>
   writeFileSync(log, '');
   const opened: string[] = [];
   let quits = 0;
-  const tray = await windowsTray({ open: (u) => opened.push(u), texts, quit: () => quits++, command: [process.execPath, fake, log] });
+  const tray = await helperTray({ open: (u) => opened.push(u), texts, quitLabel: texts.quitTaskbar, quit: () => quits++, command: [process.execPath, fake, log] });
   const said = () =>
     readFileSync(log, 'utf8')
       .split('\n')
@@ -75,8 +75,12 @@ test('protocol lines: fields by tabs, text in base64, menu ids by position', () 
 });
 
 test('the helper is found from KIOSKO_TRAY_HELPER, or nowhere', () => {
-  assert.equal(locateHelper({ KIOSKO_TRAY_HELPER: 'C:\\k\\kiosko-tray.exe' }, (p) => p === 'C:\\k\\kiosko-tray.exe'), 'C:\\k\\kiosko-tray.exe');
-  assert.equal(locateHelper({}, () => false), null);
+  assert.equal(locateHelper({ KIOSKO_TRAY_HELPER: 'C:\\k\\kiosko-tray.exe' }, (p) => p === 'C:\\k\\kiosko-tray.exe', 'win32'), 'C:\\k\\kiosko-tray.exe');
+  assert.equal(locateHelper({}, () => false, 'win32'), null);
+  // On macOS the program inside the app.
+  const slashes = (p: string) => p.replace(/\\/g, '/');
+  assert.match(slashes(locateHelper({}, (p) => slashes(p).endsWith('/kiosko-tray.app/Contents/MacOS/kiosko-tray'), 'darwin') ?? ''), /tray\/kiosko-tray\.app\/Contents\/MacOS\/kiosko-tray$/);
+  assert.equal(locateHelper({}, () => true, 'linux'), null);
 });
 
 test('show sends the face at several sizes, the tooltip and the menu; a click opens the editor', async () => {
@@ -87,7 +91,7 @@ test('show sends the face at several sizes, the tooltip and the menu; a click op
     await until(() => opened.length > 0);
     const lines = said();
     const icon = lines.find((l) => l[0] === 'icon')!;
-    assert.equal(icon.length - 1, 7, 'seven sizes');
+    assert.equal(icon.length - 1, 9, 'nine sizes');
     assert.deepEqual([...Buffer.from(icon[1]!, 'base64').subarray(1, 4)].map((c) => String.fromCharCode(c)).join(''), 'PNG');
     assert.equal(unb64(lines.find((l) => l[0] === 'tip')![1]!), 'Kiosko\n1 aviso. Pulsa para abrir el editor.');
     const menu = lines.find((l) => l[0] === 'menu')!.slice(1).map(unb64);
@@ -135,7 +139,7 @@ test('the tray ends when its helper does', async () => {
     const fake = join(dir, 'gone.cjs');
     writeFileSync(fake, "process.stdout.write('ready\\n'); setTimeout(() => process.exit(3), 100);");
     let quits = 0;
-    await windowsTray({ open: () => {}, texts, quit: () => quits++, command: [process.execPath, fake] });
+    await helperTray({ open: () => {}, texts, quitLabel: texts.quitTaskbar, quit: () => quits++, command: [process.execPath, fake] });
     await until(() => quits > 0);
     assert.equal(quits, 1);
   } finally {
@@ -174,6 +178,54 @@ test('kiosko-tray.exe takes the protocol and ends with its input', { skip: proce
       lines.filter((l) => l.startsWith('error')).map((l) => unb64(l.split('\t')[1]!)),
       ['unknown: nonsense'],
     );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the LaunchAgent runs this Kiosko\'s tray at login, again only after a crash', async () => {
+  const { trayAgent, TRAY_AGENT } = await import('./tray-cli.ts');
+  const a = trayAgent({ node: '/opt/node/bin/node', cli: '/opt/kiosko/cli.js', configPath: '/Users/a & b/k.json', userHome: '/Users/ana' });
+  assert.equal(a.file, `/Users/ana/Library/LaunchAgents/${TRAY_AGENT}.plist`);
+  assert.match(a.content, /<string>\/opt\/node\/bin\/node<\/string>\n {4}<string>\/opt\/kiosko\/cli.js<\/string>\n {4}<string>tray<\/string>\n {4}<string>--config<\/string>\n {4}<string>\/Users\/a &amp; b\/k.json<\/string>/);
+  assert.match(a.content, /<key>KeepAlive<\/key><dict><key>SuccessfulExit<\/key><false\/><\/dict>/);
+  assert.match(a.content, /<key>LimitLoadToSessionType<\/key><string>Aqua<\/string>/);
+});
+
+// The real helper, on a Mac (the CI's runner): built with swiftc as an app signed ad hoc, it starts,
+// takes every command, and ends when its input closes.
+test('kiosko-tray.app takes the protocol and ends with its input', { skip: process.platform !== 'darwin' }, async () => {
+  const { buildMacTrayHelper } = (await import(new URL('../../../../scripts/build-tray-helper.mjs', import.meta.url).href)) as { buildMacTrayHelper: (out: string) => Promise<string> };
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-tray-app-'));
+  try {
+    const app = join(dir, 'kiosko-tray.app');
+    await buildMacTrayHelper(app);
+    // The signature holds (ad hoc), and the program has both architectures.
+    assert.equal(spawnSync('codesign', ['--verify', '--strict', app]).status, 0);
+    assert.match(spawnSync('lipo', ['-archs', join(app, 'Contents/MacOS/kiosko-tray')], { encoding: 'utf8' }).stdout, /x86_64 arm64|arm64 x86_64/);
+    const child = spawn(join(app, 'Contents/MacOS/kiosko-tray'), [], { stdio: ['pipe', 'pipe', 'inherit'] });
+    let out = '';
+    child.stdout.on('data', (d: Buffer) => (out += d.toString()));
+    const exited = new Promise<number | null>((r) => child.once('exit', r));
+    await until(() => out.startsWith('ready'));
+    const { trayPng } = await import('./tray-icon.ts');
+    const pngs = await Promise.all([18, 36].map(async (s) => (await trayPng({ kind: 'ok' }, s)).toString('base64')));
+    child.stdin.write(`icon\t${pngs.join('\t')}\n`);
+    child.stdin.write(line('tip', Buffer.from('Kiosko\nSin avisos.').toString('base64')));
+    child.stdin.write(menuLine([{ label: 'Abrir el editor' }, { separator: true }, { label: 'Sin avisos', enabled: false }]));
+    child.stdin.write('nonsense\n');
+    await until(() => out.includes(Buffer.from('unknown: nonsense').toString('base64')));
+    child.stdin.end();
+    const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r('still running'), 10_000))]);
+    if (code === 'still running') child.kill();
+    assert.equal(code, 0);
+    const errors = out
+      .split('\n')
+      .filter((l) => l.startsWith('error'))
+      .map((l) => unb64(l.split('\t')[1]!))
+      // A runner may have notifications off for a new app: that is not the protocol's business.
+      .filter((e) => !e.startsWith('notifications are off'));
+    assert.deepEqual(errors, ['unknown: nonsense']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
