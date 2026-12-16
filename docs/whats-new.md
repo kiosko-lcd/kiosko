@@ -10,6 +10,21 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.33: Kioskito in the tray
+
+- **Kioskito sits next to your clock**, on Linux, Windows and macOS. A click
+  opens the editor; its face tells you whether Kiosko is running and whether
+  an alert is on, and each alert comes as a notification. Run
+  `kiosko tray install` once; on Windows the installer does it for you (a
+  ticked box). Windows hides new icons behind the arrow by the clock at
+  first: drag Kioskito next to the clock. Details in
+  [the tray guide](tray.md).
+- **A busy port no longer stops Kiosko.** If another program holds port
+  7420, Kiosko takes the next free one and tells you; the tray and
+  `kiosko editor` find it.
+- **The browser tab shows Kiosko's orange icon**, not the old blue one.
+- **The editor no longer flashes** before Kioskito's welcome.
+
 ## 0.2.32: safer config and plugins
 
 - **A plugin's icon can no longer run code in the editor.** A plugin could

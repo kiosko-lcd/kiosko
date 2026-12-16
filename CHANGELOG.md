@@ -17,6 +17,41 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+## [0.2.33] - 2026-12-16
+
+### Added
+
+- **Kioskito in the tray, on Linux, Windows and macOS.** `kiosko tray` puts
+  Kioskito's head next to the clock (or in the menu bar). A click opens the
+  editor, wherever Kiosko listens; the face smiles while Kiosko runs, shows
+  a dot of the alert's colour while an alert is on, and sleeps in grey while
+  no Kiosko answers; each alert comes once as a notification that opens the
+  editor (on Linux, also *Snooze* and *Seen*). `kiosko tray install` starts
+  it with every session: an XDG autostart entry on Linux, a "Kiosko Tray"
+  logon task through `kioskow.exe` on Windows, a LaunchAgent on macOS. The
+  Windows installer has a ticked box for it. On Linux it is a
+  StatusNotifierItem over D-Bus (GNOME needs the AppIndicator extension,
+  which Ubuntu ships); on Windows and macOS a small helper of Kiosko's own
+  draws it (`kiosko-tray.exe` on .NET Framework 4, `kiosko-tray.app` in
+  AppKit, signed ad hoc), with no PowerShell or script host for Defender to
+  mistake. See [docs/tray.md](docs/tray.md). (#193, #195, #196)
+- **Kiosko moves to a free port when its own is taken.** If another program
+  holds 7420 when Kiosko starts, it takes the next free one (up to 20 on)
+  and says so, instead of failing. It writes where it listens next to its
+  config (`config.json.running.json`), and the tray, `kiosko editor`,
+  `kiosko remote`, `kiosko config import` and `kiosko plugins dev` find it
+  there. A port given with `--port` is never moved: if it is taken, Kiosko
+  stops and says that another program is using it. (#192)
+
+### Fixed
+
+- **The browser tab shows Kiosko's orange icon**, not the blue one of old
+  versions, which browsers kept from their cache. Every icon link now
+  carries the drawing's hash, and a test keeps it in step. (#191)
+- **The editor no longer flashes before Kioskito's welcome.** The page was
+  drawn, covered by the animation, and shown again; the cover is now there
+  from the first frame. (#194)
+
 ## [0.2.32] - 2026-12-13
 
 ### Security
@@ -1060,6 +1095,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.33]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.32...v0.2.33
 [0.2.32]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.31...v0.2.32
 [0.2.31]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.30...v0.2.31
 [0.2.30]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.29...v0.2.30
