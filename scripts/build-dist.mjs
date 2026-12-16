@@ -5,7 +5,8 @@
 //   plugin-process.js an isolated plugin's process (see core/isolation/)
 //   sdk.js, kit.js…   what third-party plugins import (see core/sdk-resolver.ts)
 //   web/              the editor
-//   tray/             kiosko-tray.exe, Kioskito in Windows' notification area (scripts/build-tray-helper.mjs)
+//   tray/             kiosko-tray.exe and kiosko-tray.app: Kioskito in Windows' notification area and
+//                     macOS's menu bar (scripts/build-tray-helper.mjs)
 //   assets/           the plugin store's catalogue at release time (refresh it first, from the site:
 //                     node --conditions=source scripts/store/snapshot.ts)
 //   package.json      `kiosko` binary; only native/data packages stay as dependencies
@@ -18,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { BUNDLED_PLUGIN_IDS } from '../packages/server/src/official.ts';
 import { bundledPluginRanges } from '../packages/server/src/bundled-ranges.ts';
 import { execFileSync } from 'node:child_process';
-import { buildTrayHelper } from './build-tray-helper.mjs';
+import { buildMacTrayHelper, buildTrayHelper, fetchMacTrayHelper } from './build-tray-helper.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist', 'kiosko');
@@ -79,6 +80,8 @@ const pkg = {
   license: 'MIT',
   bin: { kiosko: './cli.js' },
   exports: { './sdk': './sdk.js' },
+  // Both tray helpers must be in a published package (build-dist may have gone without them).
+  scripts: { prepublishOnly: "node -e \"for (const f of ['tray/kiosko-tray.exe', 'tray/kiosko-tray.app/Contents/MacOS/kiosko-tray']) if (!require('fs').existsSync(f)) { console.error('missing ' + f + ': see scripts/build-tray-helper.mjs'); process.exit(1) }\"" },
   files: ['*.js', '*.LEGAL.txt', 'web', 'tray', 'assets', 'README.md', 'LICENSE', 'examples'],
   engines: { node: '>=22.18' },
   keywords: ['lcd', 'thermalright', 'trofeo-vision', 'dashboard', 'widgets', 'claude-code', 'aio', 'usb-display'],
@@ -100,8 +103,21 @@ cpSync(join(root, 'packages/core/schema/store-index.json'), join(out, 'assets/st
 // Kioskito's boot animation for the panels (core's welcome.ts reads it from assets/, next to the bundle).
 for (const f of ['kioskito-boot.webp', 'kioskito-boot.json', 'kioskito-card.webp', 'kioskito-card.json']) cpSync(join(root, 'packages/core/assets', f), join(out, 'assets', f));
 cpSync(join(root, 'examples'), join(out, 'examples'), { recursive: true });
-// Windows' tray helper, built here whatever the system (Mono builds it elsewhere). CI runners other than
-// Windows skip it: the Windows ones build it, and the package is published from a full build.
+// The tray helpers. Windows': built here whatever the system (Mono builds it elsewhere). macOS's: built on a
+// Mac, else the one the CI built from the same sources. CI runners skip the ones they don't build natively:
+// the package is published from a full build.
+// Without one the package still works (the tray says what is missing), and `npm publish` refuses it.
+const helper = async (name, make) => {
+  try {
+    console.log(`tray/${name}: ${await make()}`);
+  } catch (err) {
+    console.warn(`tray/${name}: NOT BUILT (${err instanceof Error ? err.message : String(err)}); npm publish will refuse this package`);
+  }
+};
 if (process.env.CI && process.platform !== 'win32') console.log('tray/kiosko-tray.exe: skipped on this CI runner');
-else console.log(`tray/kiosko-tray.exe: ${buildTrayHelper(join(out, 'tray', 'kiosko-tray.exe'))}`);
+else await helper('kiosko-tray.exe', () => buildTrayHelper(join(out, 'tray', 'kiosko-tray.exe')));
+const macApp = join(out, 'tray', 'kiosko-tray.app');
+if (process.platform === 'darwin') await helper('kiosko-tray.app', () => buildMacTrayHelper(macApp));
+else if (process.env.CI) console.log('tray/kiosko-tray.app: skipped on this CI runner');
+else await helper('kiosko-tray.app', () => fetchMacTrayHelper(macApp));
 console.log(`built ${out} (kiosko ${version})`);

@@ -61,4 +61,26 @@ keep it in sight.
 
 ## macOS
 
-Not yet: there `kiosko tray` says so, and `kiosko editor` opens the editor.
+```sh
+kiosko tray install     # start it at every login, and now
+kiosko tray uninstall   # stop it, and stop starting it
+kiosko tray             # run it from this terminal
+```
+
+Kioskito sits in the menu bar. A click shows the menu, as with every menu
+bar item: open the editor, the alerts, and remove it from the menu bar. An
+alert comes as a notification from *Kiosko*; a click on it opens the editor.
+The first one asks whether Kiosko may send notifications. If you said no,
+turn them on in System Settings, Notifications, Kiosko.
+
+`install` writes the LaunchAgent `~/Library/LaunchAgents/dev.kiosko.tray.plist`
+(log in `~/Library/Logs/kiosko-tray.log`). It starts the tray again only if
+it crashes: *Remove from the menu bar* ends it until the next login.
+
+The icon is drawn by `kiosko-tray.app`, a small AppKit app of Kiosko's own
+with no Dock icon, for Apple silicon and Intel, macOS 11 or later. Its source
+is `packages/server/native/macos-tray/KioskoTray.swift`. It is signed ad hoc,
+not by Apple: npm doesn't mark what it installs as downloaded, so Gatekeeper
+doesn't stop it. The npm package carries the one the CI built on a Mac from
+these sources (the *macOS tray helper* workflow); on a Mac,
+`node scripts/build-tray-helper.mjs macos` builds it.
