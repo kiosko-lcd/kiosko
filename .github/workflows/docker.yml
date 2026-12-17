@@ -63,13 +63,13 @@ jobs:
         run: |
           tag="$IMAGE:${{ steps.v.outputs.version }}-${{ matrix.arch }}"
           docker run --rm --entrypoint kiosko "$tag" --version
-          docker run -d --name k --network host -e KIOSKO_NO_UPDATE_CHECK=1 "$tag"
+          docker run -d --name kiosko-check --network host -e KIOSKO_NO_UPDATE_CHECK=1 "$tag"
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:7420/api/version && break; sleep 2; done
           curl -sf http://127.0.0.1:7420/api/version | grep -q '"version":"${{ steps.v.outputs.version }}"'
           curl -sf -o /dev/null http://127.0.0.1:7420/
-          docker exec k test -f /data/config.json
-          docker logs k | tail -20
-          docker rm -f k
+          docker exec kiosko-check test -f /data/config.json
+          docker logs kiosko-check | tail -20
+          docker rm -f kiosko-check
       - name: Push
         if: github.event_name != 'pull_request'
         run: |
