@@ -309,7 +309,7 @@ can run in PowerShell.
    silently, with the tasks "start when I sign in" and "add `kiosko` to PATH":
 
    ```powershell
-   .\Kiosko-Setup-0.2.34-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=service,tray,path
+   .\Kiosko-Setup-0.2.35-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=service,tray,path
    ```
 
    Open a new terminal afterwards so `kiosko` is on the `PATH` (or use

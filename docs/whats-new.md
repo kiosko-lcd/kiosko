@@ -10,6 +10,20 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.35: Kiosko in Docker, and a pad of shortcuts
+
+- **Run Kiosko in a container** on a home server, a NAS or a Raspberry Pi:
+  `ghcr.io/kiosko-lcd/kiosko`, for `amd64` and `arm64`. Everything it keeps
+  goes in one volume; to update, pull the new image. How to give it your USB
+  screens is in [Docker](docker.md).
+- **shortcuts is an official plugin** (optional): buttons on a touch screen
+  that open a link or a program, run a command, play or pause, change the
+  volume, mute the microphone or lock the computer. Find it in **Plugins**.
+- **Fixes from a clean install on Windows and Linux**: a `config.json` saved
+  with a BOM (as Windows PowerShell does) no longer stops Kiosko; the first
+  page shows Claude's usage bar only where agents are used; installing a
+  plugin on Windows no longer prints a Node warning.
+
 ## 0.2.34: seven more official plugins
 
 - **comics, daily, sports, timer, sheet, ups and disks are official**

@@ -12,6 +12,22 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.35: Kiosko en Docker y una botonera de atajos
+
+- **Kiosko en un contenedor**, para un servidor de casa, un NAS o una
+  Raspberry Pi: `ghcr.io/kiosko-lcd/kiosko`, para `amd64` y `arm64`. Todo lo
+  que guarda va en un volumen; para actualizar, descarga la imagen nueva.
+  Cómo darle tus pantallas USB, en [Docker](../docker.md).
+- **shortcuts ya es un plugin oficial** (opcional): botones en una pantalla
+  táctil que abren un enlace o un programa, ejecutan una orden, pausan la
+  música, cambian el volumen, silencian el micrófono o bloquean el equipo.
+  Está en **Plugins**.
+- **Arreglos de una instalación desde cero en Windows y Linux**: un
+  `config.json` guardado con BOM (como lo hace PowerShell de Windows) ya no
+  impide arrancar Kiosko; la primera página solo muestra la barra de uso de
+  Claude donde se usan agentes; instalar un plugin en Windows ya no saca un
+  aviso de Node.
+
 ## 0.2.34: siete plugins oficiales más
 
 - **comics, daily, sports, timer, sheet, ups y disks ya son oficiales**

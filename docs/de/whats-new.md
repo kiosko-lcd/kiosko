@@ -13,6 +13,23 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.35: Kiosko in Docker und ein Feld mit Verknüpfungen
+
+- **Kiosko im Container** auf einem Heimserver, einem NAS oder einem
+  Raspberry Pi: `ghcr.io/kiosko-lcd/kiosko`, für `amd64` und `arm64`. Alles,
+  was Kiosko speichert, liegt in einem Volume; zum Aktualisieren ziehst du
+  das neue Image. Wie es an deine USB-Bildschirme kommt, steht unter
+  [Docker](../docker.md).
+- **shortcuts ist jetzt ein offizielles Plugin** (optional): Tasten auf einem
+  Touchscreen, die einen Link oder ein Programm öffnen, einen Befehl
+  ausführen, die Wiedergabe steuern, die Lautstärke ändern, das Mikrofon
+  stummschalten oder den Rechner sperren. Du findest es unter **Plugins**.
+- **Korrekturen aus einer Neuinstallation unter Windows und Linux**: eine
+  `config.json` mit BOM (wie sie Windows PowerShell schreibt) hält Kiosko
+  nicht mehr vom Start ab; die erste Seite zeigt Claudes Nutzungsleiste nur
+  dort, wo Agenten verwendet werden; ein Plugin unter Windows zu
+  installieren gibt keine Node-Warnung mehr aus.
+
 ## 0.2.34: sieben weitere offizielle Plugins
 
 - **comics, daily, sports, timer, sheet, ups und disks sind jetzt

@@ -4,6 +4,17 @@
 
 以下數字來自每項改動所做的量測。「在作者的電腦上」指的是一套實際使用的 Linux 環境：三片 USB 面板、一個 ESP32 螢幕和大約 30 個外掛；你的數字會不一樣。
 
+## 0.2.35：Docker 版 Kiosko，以及一組快捷按鈕
+
+- **在容器裡執行 Kiosko**，適合家用伺服器、NAS 或樹莓派：`ghcr.io/kiosko-lcd/kiosko`，
+  支援 `amd64` 和 `arm64`。所有資料都放在一個磁碟區裡；更新時拉取新映像即可。
+  如何讓容器使用 USB 螢幕，見 [Docker](../docker.md)。
+- **shortcuts 成為官方外掛**（選用）：觸控螢幕上的按鈕，可以開啟連結或程式、執行指令、
+  播放或暫停、調整音量、關閉麥克風或鎖定電腦。在**外掛**頁面可以找到。
+- **在 Windows 和 Linux 上全新安裝時發現的問題已修正**：帶 BOM 的 `config.json`
+  （Windows PowerShell 會這樣儲存）不再讓 Kiosko 無法啟動；首頁只在使用代理時才顯示
+  Claude 用量列；在 Windows 上安裝外掛不再出現 Node 警告。
+
 ## 0.2.34：再多七個官方外掛
 
 - **comics、daily、sports、timer、sheet、ups 和 disks 成為官方外掛**（選用，預設都不安裝）：
