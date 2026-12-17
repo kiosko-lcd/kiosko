@@ -559,6 +559,7 @@ Some official plugins are **optional**: they don't come with Kiosko, and the
 | [sheet](https://github.com/kiosko-lcd/kiosko-plugin-sheet) | a Google Sheet shared by link, or an Excel or CSV file on the web or on this computer, as a big number with its goal, a short table or a ranking |
 | [ups](https://github.com/kiosko-lcd/kiosko-plugin-ups) | your UPS from NUT or apcupsd: on mains or battery, charge, time left and load, with an alert over every screen when the power goes, when the battery runs low and when it is back (self-tests and calibrations ignored) |
 | [disks](https://github.com/kiosko-lcd/kiosko-plugin-disks) | disk health at a glance: temperature, wear, errors and the PCIe link of each drive, and the days since the computer last stopped without shutting down; without root, with an alert over every screen when a disk gets worse (Linux) |
+| [shortcuts](https://github.com/kiosko-lcd/kiosko-plugin-shortcuts) | buttons that act on this computer with a tap, so an old phone or tablet becomes a button pad: open an app, a file or a web page, run a command, play, pause and skip the music, change the volume, mute the sound or the microphone, lock the screen (on screens whose taps act) |
 
 All of them, and other people's, are in the
 [plugin store](https://kioskolcd.dev/store/) (also in the editor: **Plugins →
