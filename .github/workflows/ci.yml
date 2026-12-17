@@ -37,6 +37,9 @@ jobs:
           node scripts/build-dist.mjs
           node dist/kiosko/cli.js doctor --config examples/showcase.json
           node dist/kiosko/cli.js render --config examples/showcase.json --page Cats --out cats.png
+          # libusb comes inside the package (vendor/usb): it loads, with no install script.
+          node -e "import(require('url').pathToFileURL(process.argv[1]).href).then((u) => { if (typeof (u.getDeviceList ?? u.default?.getDeviceList) !== 'function') process.exit(1); console.log('libusb loads') })" dist/kiosko/vendor/usb/dist/index.js
+          test -z "$(node -p "Object.keys(require('./dist/kiosko/package.json').optionalDependencies).filter((d) => d === 'usb').join()")"
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         with:

@@ -57,7 +57,8 @@ jobs:
           & "$dir\kiosko.cmd" doctor --config examples\showcase.json
           & "$dir\kiosko.cmd" render --config examples\showcase.json --page Cats --out cats.png
           if (-not (Test-Path cats.png)) { throw 'render produced nothing' }
-          & "$dir\node.exe" -e "import('usb').then(()=>console.log('libusb loads'))" 2>$null
+          & "$dir\node.exe" -e "import(require('url').pathToFileURL(process.argv[1]).href).then((u)=>{ if (typeof (u.getDeviceList ?? u.default?.getDeviceList) !== 'function') process.exit(1); console.log('libusb loads') })" "$dir\app\vendor\usb\dist\index.js"
+          if ($LASTEXITCODE -ne 0) { throw 'libusb does not load' }
           Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           if (Test-Path "$dir\kiosko.cmd") { throw 'the uninstaller left files behind' }
       - uses: actions/upload-artifact@v7

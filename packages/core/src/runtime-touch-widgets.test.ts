@@ -33,9 +33,14 @@ class TouchPanel implements Device {
   private shown = new Map<number, number>();
   private readonly taps = new InputListeners();
   readonly input = { kinds: ['tap'] as const, on: (l: (e: DeviceInput) => void) => this.taps.on(l) };
+  /** Run once, as the next frame is shown (a finger that lands just as the picture changes). */
+  onShown: (() => void) | null = null;
   async send(): Promise<void> {
     this.seq++;
     this.shown.set(this.seq, Date.now());
+    const then = this.onShown;
+    this.onShown = null;
+    if (then) queueMicrotask(then);
   }
   shownAt(seq: number): number | null {
     return this.shown.get(seq) ?? null;
@@ -177,10 +182,11 @@ for (const threads of ['never', 'always'] as const) {
     // Its data changes by itself every 150 ms: never settled, never asked.
     rt = setup(threads, [{ id: 'x', type: 'tp/restless' }], [{ id: 'r', type: 'tp/solid' }], { mode: 'all' });
     await started(rt, t);
-    // Tapped just as a new picture comes: on a busy machine the ticks can bunch up, so not at any moment.
-    const shown = frame(rt);
-    await until(() => frame(rt) !== shown, 4000, 'a change by itself');
-    o = await tapped(rt, () => rt.panel.touch(50, 50));
+    // Tapped as a new picture is shown, not some time after the test sees it: a slow machine (the CI's) can take
+    // longer than the window between noticing the picture and touching.
+    o = await tapped(rt, () => {
+      rt.panel.onShown = () => rt.panel.touch(50, 50);
+    });
     assert.deepEqual([o.result, o.why], ['ignored', 'settle']);
     // With the window off (`settleMs: 0`), it is.
     rt.stop();

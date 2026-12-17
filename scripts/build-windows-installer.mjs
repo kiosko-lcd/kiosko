@@ -10,7 +10,7 @@
 //                     the logon task run `kioskow.exe app\cli.js launch` (win-launcher.ts)
 //   app/              the npm package of `kiosko` (dist/kiosko) with its production
 //                     dependencies installed: the Windows binaries of
-//                     @napi-rs/canvas and libusb (`usb`), and the fonts
+//                     @napi-rs/canvas, and the fonts; libusb is in vendor/usb
 //   app/node_modules/kiosko-plugin-*   the official plugins, built, from
 //                     ../kiosko-plugins (or --plugins) when they have a dist/;
 //                     otherwise whatever npm resolves
@@ -48,17 +48,15 @@ const app = join(stage, 'app');
 cpSync(join(out, 'kiosko'), app, { recursive: true });
 
 // 2. Its production dependencies, with this machine's native binaries. No lifecycle
-//    scripts: @napi-rs/canvas and usb ship prebuilt binaries and need none.
+//    scripts: @napi-rs/canvas ships prebuilt binaries and needs none.
 run('npm install --omit=dev --ignore-scripts --no-audit --no-fund --no-package-lock', [], { cwd: app, shell: true });
 
-// libusb ships binaries for every platform, and its C++ sources: keep what runs here.
-const usbDir = join(app, 'node_modules', 'usb');
-const prebuilds = join(usbDir, 'prebuilds');
+// libusb (vendor/usb) ships binaries for every platform: keep what runs here.
+const prebuilds = join(app, 'vendor', 'usb', 'prebuilds');
 if (existsSync(prebuilds)) {
   for (const d of readdirSync(prebuilds)) if (!d.startsWith(`${process.platform}-`)) rmSync(join(prebuilds, d), { recursive: true, force: true });
-  for (const d of ['libusb', 'src', 'test', 'binding.gyp', 'libusb.gypi', 'libusb_config', 'CHANGELOG.md']) rmSync(join(usbDir, d), { recursive: true, force: true });
-  rmSync(join(app, 'node_modules', '@types'), { recursive: true, force: true });
 }
+rmSync(join(app, 'node_modules', '@types'), { recursive: true, force: true });
 
 // 3. The bundled official plugins, built, over whatever npm brought. The
 // optional ones (doom…) are left out: the editor offers them.
