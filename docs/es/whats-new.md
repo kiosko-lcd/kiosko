@@ -12,6 +12,22 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.34: siete plugins oficiales más
+
+- **comics, daily, sports, timer, sheet, ups y disks ya son oficiales**
+  (opcionales, ninguno se instala por defecto): la tira cómica del día; una
+  cita, un chiste, un dato, una palabra y una pregunta al día; la Fórmula 1;
+  temporizadores y un marcador; una hoja de cálculo como cifra, tabla o
+  clasificación; tu SAI, y la salud de tus discos. Están en **Plugins** y en
+  la [tienda](https://kioskolcd.dev/store/).
+- **Plugins actualizados**: weather 0.3.0 (sol y luna, si hoy es normal,
+  lluvia pronto), calendar 0.5.0 (cumpleaños y festivos), uptime 0.2.0 (el
+  estado de tus proveedores), flights 0.2.0 (el tiempo en los aeropuertos) y
+  mirror 0.3.0 (días sin…, mantenimiento). Actualízalos desde **Plugins**.
+- **npm ya no avisa de scripts de instalación.** La biblioteca USB viene
+  dentro del paquete, así que `npm install -g kiosko` no te pide permitir
+  nada.
+
 ## 0.2.33: Kioskito en la bandeja
 
 - **Kioskito se queda junto al reloj**, en Linux, Windows y macOS. Un clic

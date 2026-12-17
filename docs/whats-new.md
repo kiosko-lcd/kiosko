@@ -10,6 +10,22 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.34: seven more official plugins
+
+- **comics, daily, sports, timer, sheet, ups and disks are official**
+  (optional, none installed by default): the day's comic strip; a quote,
+  joke, fact, word and quiz a day; Formula 1; timers and a scoreboard; a
+  spreadsheet as a number, table or ranking; your UPS; and your disks'
+  health. Find them in **Plugins** or the
+  [store](https://kioskolcd.dev/store/).
+- **Updated plugins**: weather 0.3.0 (sun and moon, is today normal, rain
+  soon), calendar 0.5.0 (birthdays and holidays), uptime 0.2.0 (your
+  providers' status pages), flights 0.2.0 (airport weather) and mirror 0.3.0
+  (days without, upkeep). Update them from **Plugins**.
+- **No more install-script warning from npm.** The USB library now comes
+  inside the package, so `npm install -g kiosko` has nothing to ask you to
+  allow.
+
 ## 0.2.33: Kioskito in the tray
 
 - **Kioskito sits next to your clock**, on Linux, Windows and macOS. A click

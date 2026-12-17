@@ -26,7 +26,7 @@ import { buildMacTrayHelper, buildTrayHelper, fetchMacTrayHelper } from './build
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist', 'kiosko');
 const rootPkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const version = rootPkg.version ?? '0.2.33';
+const version = rootPkg.version ?? '0.2.34';
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
