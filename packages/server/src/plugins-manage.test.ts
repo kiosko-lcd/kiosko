@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { Registry } from '@kiosko/core';
 import { definePlugin } from '@kiosko/sdk';
-import { NPM_NAME, PlatformError, installPlugin, packageName, platformProblem, reloadPlugin, removePlugin, type Npm } from './plugins-manage.ts';
+import { NPM_NAME, PlatformError, installPlugin, npmCommand, packageName, platformProblem, reloadPlugin, removePlugin, type Npm } from './plugins-manage.ts';
 
 const code = (id: string, version: string) => `import { definePlugin } from '@kiosko/sdk';\nexport default definePlugin({ id: '${id}', name: '${id}', version: '${version}', widgets: [{ id: 'w', name: 'W', render() {} }] });\n`;
 
@@ -283,4 +283,11 @@ test('install: a plugin for other systems says which, not npm\'s EBADPLATFORM lo
   } finally {
     s.done();
   }
+});
+
+test('npm on Windows: one command line, each argument quoted where it must be (no shell with a list: DEP0190)', () => {
+  assert.deepEqual(npmCommand(['install', 'kiosko-plugin-x@1.0.0'], 'linux'), { file: 'npm', args: ['install', 'kiosko-plugin-x@1.0.0'], shell: false });
+  const w = npmCommand(['install', '--prefix', 'C:\\Users\\Ana Gómez\\AppData\\Roaming\\Kiosko\\plugins', 'kiosko-plugin-x@1.0.0'], 'win32');
+  assert.deepEqual(w, { file: 'npm.cmd install --prefix "C:\\Users\\Ana Gómez\\AppData\\Roaming\\Kiosko\\plugins" kiosko-plugin-x@1.0.0', args: [], shell: true });
+  assert.throws(() => npmCommand(['install', 'a" & calc & "'], 'win32'));
 });

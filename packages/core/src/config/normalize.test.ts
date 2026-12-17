@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -268,4 +268,20 @@ test('the keys normalize knows are the properties the schema gives each object',
     pushHook: s.properties.push.properties.hooks.items,
   };
   for (const [k, o] of Object.entries(fromSchema)) assert.deepEqual([...KNOWN_KEYS[k as keyof typeof KNOWN_KEYS]].sort(), props(o), k);
+});
+
+test('a config written with a BOM (Windows PowerShell 5.1, some editors) is read, not refused', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-bom-'));
+  try {
+    const file = join(dir, 'config.json');
+    writeFileSync(file, `﻿${JSON.stringify({ version: 1, theme: 'paper' })}`);
+    const loaded = loadConfig(file);
+    assert.equal(loaded.error, undefined);
+    assert.equal(loaded.config.theme, 'paper');
+    // What isn't JSON is still refused.
+    writeFileSync(file, '﻿{ theme: paper }');
+    assert.ok(loadConfig(file).error);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

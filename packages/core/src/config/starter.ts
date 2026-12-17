@@ -56,7 +56,8 @@ export function starterPage(has: (type: string) => boolean, o: { width: number; 
     add({ x: 11, y: 0, w: 5, h: 4 }, ['core/date']);
   }
   add({ x: 11, y: 4, w: 5, h: 2 }, ['weather/forecast', 'mirror/compliments']);
-  add({ x: 16, y: 0, w: 8, h: 6 }, ['vitals/vitals', 'system/health', 'usage/rail', 'mirror/countdown'].filter(ok).slice(0, 3));
+  // Claude's usage only where agents are in use: elsewhere it would open on an error card ("no transcripts").
+  add({ x: 16, y: 0, w: 8, h: 6 }, ['vitals/vitals', 'system/health', ...(agents ? ['usage/rail'] : []), 'mirror/countdown'].filter(ok).slice(0, 3));
   if (!tiles.length) {
     // Nothing installed at all but the text widget: a hello, so the editor never opens on nothing.
     add({ x: 0, y: 0, w: 24, h: 6 }, ['core/text'], L({ en: 'Welcome', es: 'Bienvenida', de: 'Willkommen', 'zh-Hant': '歡迎', 'zh-Hans': '欢迎' }));

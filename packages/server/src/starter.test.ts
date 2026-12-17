@@ -89,10 +89,11 @@ test('the first page works with nothing to set up: agents and the cats room only
   const r = new Registry();
   r.add(core);
   const w = (id: string) => ({ id, name: id, render() {} });
-  for (const [id, widgets] of [['agents', ['sessions']], ['cats', ['room']], ['weather', ['forecast']], ['vitals', ['vitals']], ['system', ['health']]] as const) r.add(definePlugin({ id, name: id, version: '1', widgets: widgets.map(w) }));
+  for (const [id, widgets] of [['agents', ['sessions']], ['cats', ['room']], ['weather', ['forecast']], ['vitals', ['vitals']], ['system', ['health']], ['usage', ['rail']]] as const) r.add(definePlugin({ id, name: id, version: '1', widgets: widgets.map(w) }));
   const types = (o: { agents: boolean; weather: boolean }) => starterConfig(r, o).screens[0]!.pages.map((p) => p.tiles.flatMap((t) => t.widgets.map((x) => x.type)));
+  // Without agents, no Claude usage bar either: it would open on "no transcripts".
   assert.deepEqual(types({ agents: false, weather: false }), [['core/clock', 'core/date', 'vitals/vitals', 'system/health']]);
-  assert.deepEqual(types({ agents: true, weather: false }), [['agents/sessions', 'core/clock', 'vitals/vitals', 'system/health'], ['cats/room']]);
+  assert.deepEqual(types({ agents: true, weather: false }), [['agents/sessions', 'core/clock', 'vitals/vitals', 'system/health', 'usage/rail'], ['cats/room']]);
   assert.ok(types({ agents: false, weather: true })[0]!.includes('weather/forecast'));
 });
 
