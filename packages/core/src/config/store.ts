@@ -16,7 +16,10 @@ export { normalize };
 export function loadConfig(path = paths.config): { config: Config; exists: boolean; error?: string } {
   if (!existsSync(path)) return { config: normalize({}), exists: false };
   try {
-    return { config: normalize(JSON.parse(readFileSync(path, 'utf8'))), exists: true };
+    // A BOM, as Windows PowerShell 5.1 (`Set-Content -Encoding utf8`) and some editors write
+    // UTF-8, is no reason to refuse the file: JSON.parse would choke on it and Kiosko not start.
+    const text = readFileSync(path, 'utf8');
+    return { config: normalize(JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)), exists: true };
   } catch (err) {
     return { config: normalize({}), exists: true, error: err instanceof Error ? err.message : String(err) };
   }

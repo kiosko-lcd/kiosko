@@ -45,10 +45,25 @@ export class IntegrityError extends Error {
   override name = 'IntegrityError';
 }
 
+/**
+ * How to start npm here. On Windows npm is `npm.cmd`, which Node starts only
+ * through the shell; there it is one command line with each argument quoted,
+ * since a shell with a list of arguments makes Node 24 warn (DEP0190) on
+ * every install. A `"` or a line break can't be quoted for cmd: refused.
+ */
+export function npmCommand(args: string[], platform: NodeJS.Platform = process.platform): { file: string; args: string[]; shell: boolean } {
+  if (platform !== 'win32') return { file: 'npm', args, shell: false };
+  const quote = (a: string) => {
+    if (/["\r\n]/.test(a)) throw new Error(`can't pass ${JSON.stringify(a)} to npm on Windows`);
+    return /^[\w@./:=+-]+$/.test(a) ? a : `"${a}"`;
+  };
+  return { file: ['npm.cmd', ...args.map(quote)].join(' '), args: [], shell: true };
+}
+
 const realNpm: Npm = (args, cwd) =>
   new Promise((ok, fail) => {
-    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    execFile(npm, args, { cwd, timeout: 180_000, shell: process.platform === 'win32' }, (err, stdout, stderr) => (err ? fail(new Error((stderr || err.message).slice(-2000))) : ok(stdout.slice(-2000))));
+    const c = npmCommand(args);
+    execFile(c.file, c.args, { cwd, timeout: 180_000, shell: c.shell }, (err, stdout, stderr) => (err ? fail(new Error((stderr || err.message).slice(-2000))) : ok(stdout.slice(-2000))));
   });
 
 export interface ManageOptions {

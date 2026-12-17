@@ -26,6 +26,7 @@ import { auditPlugin, auditTarball, compareDeclared, cpuOf, stillGrowing, declar
 import { SDK_VERSION, capabilitiesIn, localize, type PluginDefinition } from '@kiosko/sdk';
 import { currentSandbox, listSandboxes } from '@kiosko/core/sandbox';
 import { restartHint } from './service.ts';
+import { npmCommand } from './plugins-manage.ts';
 
 const npmName = (s: string) => (/^[a-z0-9][\w.-]*$/.test(s) && !s.startsWith('kiosko-plugin-') && !s.includes('/') ? `kiosko-plugin-${s}` : s);
 
@@ -45,7 +46,8 @@ function ensureFolder(): string {
 }
 
 function npm(args: string[], cwd: string): void {
-  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
+  const c = npmCommand(args);
+  execFileSync(c.file, c.args, { cwd, stdio: 'inherit', shell: c.shell });
 }
 
 /** A plugin folder's package.json and its definition: the built entry, or `src/index.ts` with `--src` (or when there is no build). */
@@ -264,7 +266,8 @@ function auditTarget(arg: string): AuditReport {
   }
   const tmp = mkdtempSync(join(tmpdir(), 'kiosko-audit-'));
   try {
-    const out = execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['pack', pkg, '--json', '--ignore-scripts', '--pack-destination', tmp], { encoding: 'utf8', shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'inherit'] });
+    const c = npmCommand(['pack', pkg, '--json', '--ignore-scripts', '--pack-destination', tmp]);
+    const out = execFileSync(c.file, c.args, { encoding: 'utf8', shell: c.shell, stdio: ['ignore', 'pipe', 'inherit'] });
     const file = (JSON.parse(out) as { filename: string }[])[0]?.filename;
     if (!file) throw new Error(`npm has no ${pkg}`);
     return auditTarball(readFileSync(join(tmp, file)));

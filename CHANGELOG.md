@@ -25,6 +25,18 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   volume. In the container the editor's **Update Kiosko** stays off and
   says to pull the new image. See [docs/docker.md](docs/docker.md).
 
+### Fixed
+
+- **A config.json saved with a BOM no longer stops Kiosko.** Windows
+  PowerShell 5.1 (`Set-Content -Encoding utf8`) and some editors write UTF-8
+  that way; Kiosko refused the file and didn't start, saying so only in its
+  log. `kiosko config validate` and `import` already read it.
+- **The first page no longer shows Claude's usage bar where no agents are in
+  use.** On a computer without Claude Code it opened on an error card and
+  wrote "no transcripts" to the log every 30 seconds.
+- **Windows: installing a plugin no longer prints a Node warning**
+  (DEP0190, "Passing args to a child process with shell option true").
+
 ## [0.2.34] - 2026-12-17
 
 ### Added
