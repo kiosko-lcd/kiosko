@@ -88,6 +88,14 @@ a Fire TV Stick or a Chromecast works the same way. More in
 [docs/browser-screens.md](docs/browser-screens.md) (firewall, HTTPS, touch,
 sound). USB panels and ESP32 screens come later, in the same editor.
 
+A phone on charge day and night wears its battery: turn on its charge limit
+if it has one (80–85 %), or charge it from a smart plug that Home Assistant
+switches by the phone's battery level
+([battery care](docs/browser-screens.md#battery-care)). On an AMOLED screen,
+turn on *Pixel shift* on the screen's **Picture** tab and prefer a dark
+theme, so nothing burns in
+([AMOLED screens](docs/browser-screens.md#amoled-screens)).
+
 ## Meet Kioskito
 
 Kioskito is Kiosko's mascot: a little panel that walks. Every time Kiosko
