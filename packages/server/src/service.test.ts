@@ -115,6 +115,7 @@ test('restartHint: the right command per platform, and the sandbox its own', () 
   assert.equal(restartHint({ os: 'linux' }), 'restart Kiosko to load them (as a service: systemctl --user restart kiosko)');
   assert.equal(restartHint({ os: 'darwin', uid: 501 }), 'restart Kiosko to load them (as a service: launchctl kickstart -k gui/501/dev.kiosko)');
   assert.match(restartHint({ os: 'win32' }), /kiosko service uninstall && kiosko service install/);
+  assert.equal(restartHint({ os: 'linux', container: true }), 'restart the container to load them: docker restart kiosko (or docker compose restart)');
   for (const os of ['linux', 'darwin', 'win32'] as const) {
     const h = restartHint({ os, uid: 501, sandbox: { dir: '/tmp/sb', pid: 4242 } });
     assert.equal(h, 'restart the sandbox to load them: kiosko sandbox stop 4242 && kiosko start --sandbox /tmp/sb');

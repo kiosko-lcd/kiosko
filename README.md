@@ -167,6 +167,19 @@ SmartScreen may warn: *More info → Run anyway*. Panels over USB need the WinUS
 driver once: see [docs/usb.md](docs/usb.md). `npm install -g kiosko` works on
 Windows too.
 
+### Docker
+
+On a home server, a NAS or a Raspberry Pi (Linux, `amd64` or `arm64`):
+
+```sh
+docker run -d --name kiosko --restart unless-stopped --network host \
+  -v kiosko-data:/data ghcr.io/kiosko-lcd/kiosko:latest
+```
+
+The editor is at http://127.0.0.1:7420/ on that machine (over SSH from
+yours: `ssh -N -L 7420:127.0.0.1:7420 you@server`). USB panels, Compose,
+updating and what a container can't see: [docs/docker.md](docs/docker.md).
+
 From a clone: `npm install && npm run dev`.
 
 ### Updating
@@ -184,6 +197,7 @@ waiting for it, and what to do for the way this Kiosko was installed:
 | **npm**, Windows | stop Kiosko, `npm install -g kiosko@<version>`, start it | — (Windows keeps a running Kiosko's files open) |
 | **Windows installer** | run that version's `Kiosko-Setup-<version>-x64.exe` from the [release](https://github.com/kiosko-lcd/kiosko/releases) | **Update Kiosko** |
 | **a clone** | `git pull && npm install && npm run web:build`, then restart | — |
+| **Docker** | `docker pull ghcr.io/kiosko-lcd/kiosko:<version>` and recreate the container ([docs/docker.md](docs/docker.md#updating)) | — (a new version is a new image) |
 
 **Update Kiosko** never runs on its own: it starts with your click and runs
 one update at a time. With npm it installs that exact version with your npm

@@ -176,7 +176,7 @@ export interface KioskoUpdateInfo {
   };
 }
 
-export type InstallKind = 'windows-installer' | 'npm-global' | 'npx' | 'source' | 'other';
+export type InstallKind = 'windows-installer' | 'npm-global' | 'npx' | 'source' | 'container' | 'other';
 export type UpdateStepCode = 'prefix' | 'install' | 'verify' | 'selfCheck' | 'rollback' | 'restart' | 'download' | 'hash' | 'launch';
 export type RestartHow = 'systemd' | 'launchd' | 'handover' | 'manual' | 'installer';
 

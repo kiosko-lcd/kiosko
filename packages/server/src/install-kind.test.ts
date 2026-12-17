@@ -43,6 +43,15 @@ test('source: the TypeScript CLI (--conditions=source), or the bundle built insi
   assert.equal(disk(['C:\\src\\kiosko\\.git'], { cli: 'C:\\src\\kiosko\\packages\\server\\src\\cli.ts', execPath: 'C:\\node\\node.exe', platform: 'win32' }).kind, 'source');
 });
 
+test('container: the Docker image says so (KIOSKO_CONTAINER=1); a new version is a new image, never the button', () => {
+  const c = detectInstall({ cli: '/usr/local/lib/node_modules/kiosko/cli.js', execPath: '/usr/local/bin/node', platform: 'linux', env: { KIOSKO_CONTAINER: '1' }, exists: () => true, readFile: () => '' });
+  assert.equal(c.kind, 'container');
+  assert.equal(updateBlocker(c), 'container');
+  assert.equal(updateInstructions(c, '0.2.35', 'https://registry.npmjs.org').command, 'docker pull ghcr.io/kiosko-lcd/kiosko:0.2.35');
+  // The same path without it: npm's global install.
+  assert.equal(detectInstall({ cli: '/usr/local/lib/node_modules/kiosko/cli.js', execPath: '/usr/local/bin/node', platform: 'linux', env: {}, exists: () => true, readFile: () => '' }).kind, 'npm-global');
+});
+
 test('service: systemd by its cgroup, launchd by its label; otherwise none', () => {
   const read = (s: string) => () => s;
   assert.equal(detectService('linux', {}, read('0::/user.slice/user-1000.slice/user@1000.service/app.slice/kiosko.service\n')), 'systemd');
