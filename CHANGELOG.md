@@ -17,25 +17,38 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+## [0.2.35] - 2026-12-18
+
 ### Added
 
 - **A Docker image** for home servers, NASes and Raspberry Pis:
   `ghcr.io/kiosko-lcd/kiosko`, each release for `amd64` and `arm64`, with
   the fonts for Chinese, Japanese and Korean; everything Kiosko keeps in one
   volume. In the container the editor's **Update Kiosko** stays off and
-  says to pull the new image. See [docs/docker.md](docs/docker.md).
+  says to pull the new image. See [docs/docker.md](docs/docker.md). (#205)
+- **shortcuts is an official plugin, optional**: a pad of buttons on a
+  touch screen that act on the computer: open a link or a program, run a
+  command, play or pause, change the volume, mute the microphone, lock the
+  session. Not installed by default; it is in **Plugins** and in the
+  [store](https://kioskolcd.dev/store/). (#203)
 
 ### Fixed
 
 - **A config.json saved with a BOM no longer stops Kiosko.** Windows
   PowerShell 5.1 (`Set-Content -Encoding utf8`) and some editors write UTF-8
   that way; Kiosko refused the file and didn't start, saying so only in its
-  log. `kiosko config validate` and `import` already read it.
+  log. `kiosko config validate` and `import` already read it. (#206)
 - **The first page no longer shows Claude's usage bar where no agents are in
   use.** On a computer without Claude Code it opened on an error card and
-  wrote "no transcripts" to the log every 30 seconds.
+  wrote "no transcripts" to the log every 30 seconds. (#206)
 - **Windows: installing a plugin no longer prints a Node warning**
   (DEP0190, "Passing args to a child process with shell option true").
+  (#206)
+
+### Plugins
+
+- **New:** **shortcuts 0.1.0** (open, run, media keys, volume, microphone
+  and lock, from a tap on the screen; tested on Linux and Windows).
 
 ## [0.2.34] - 2026-12-17
 
@@ -1154,6 +1167,8 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.35]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.34...v0.2.35
+[0.2.34]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.33...v0.2.34
 [0.2.33]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.32...v0.2.33
 [0.2.32]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.31...v0.2.32
 [0.2.31]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.30...v0.2.31

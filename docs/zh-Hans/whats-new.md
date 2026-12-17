@@ -4,6 +4,17 @@
 
 下面的数字来自每项改动所做的测量。“在作者的电脑上”指的是一套实际在用的 Linux 环境：三块 USB 副屏、一个 ESP32 屏幕和大约 30 个插件；你的数字会不一样。
 
+## 0.2.35：Docker 版 Kiosko，以及一组快捷按钮
+
+- **在容器里运行 Kiosko**，适合家用服务器、NAS 或树莓派：`ghcr.io/kiosko-lcd/kiosko`，
+  支持 `amd64` 和 `arm64`。所有数据都放在一个卷里；更新时拉取新镜像即可。
+  如何让容器使用 USB 屏幕，见 [Docker](../docker.md)。
+- **shortcuts 成为官方插件**（可选）：触摸屏上的按钮，可以打开链接或程序、运行命令、
+  播放或暂停、调节音量、关闭麦克风或锁定电脑。在**插件**页面可以找到。
+- **在 Windows 和 Linux 上全新安装时发现的问题已修复**：带 BOM 的 `config.json`
+  （Windows PowerShell 会这样保存）不再让 Kiosko 无法启动；首页只在使用智能体时才显示
+  Claude 用量条；在 Windows 上安装插件不再出现 Node 警告。
+
 ## 0.2.34：又有七个官方插件
 
 - **comics、daily、sports、timer、sheet、ups 和 disks 成为官方插件**（可选，默认都不安装）：
