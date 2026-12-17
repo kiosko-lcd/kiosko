@@ -90,6 +90,8 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
       states: [] as ViewerState[],
       frames: [] as { n: number; bytes: number; jpeg: boolean }[],
       patches: [] as Patch[],
+      /** When the last frame or patch came (ms since the epoch). */
+      gotAt: 0,
       picture: null as Canvas | null,
       client: null as unknown as ViewerClient,
     };
@@ -106,6 +108,7 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
     let drawing = Promise.resolve();
     const onPatch = (p: Patch, done: (ok: boolean, dec?: number) => void) => {
       v.patches.push(p);
+      v.gotAt = Date.now();
       done(true, 1);
       drawing = drawing.then(() => draw(p));
     };
@@ -118,6 +121,7 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
       onState: (s) => v.states.push(s),
       onFrame: (n, img, done) => {
         v.frames.push({ n, bytes: img.length, jpeg: img[0] === 0xff && img[1] === 0xd8 });
+        v.gotAt = Date.now();
         done(true, 3);
       },
       ...(parts ? { onPatch, now: () => performance.now() } : {}),
@@ -436,6 +440,8 @@ for (const parts of [true, false]) {
     const shown = () => (parts ? v.patches.at(-1)?.n : v.frames.at(-1)?.n);
     await until(() => shown() !== undefined && k.rt.lastFrame(id)?.pageId !== undefined, 5000);
     await new Promise((r) => setTimeout(r, 900));
+    // The viewer has drawn what Kiosko shows now: a slow machine can still be bringing it the page before.
+    await until(() => v.gotAt >= k.rt.lastFrame(id)!.at, 5000);
     const from = k.rt.lastFrame(id)!.pageId;
     const taps: any[] = [];
     const onTap = (o: any) => void (o.screenId === id && taps.push(o));
