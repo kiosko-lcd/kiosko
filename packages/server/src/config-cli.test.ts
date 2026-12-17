@@ -116,6 +116,7 @@ const EXPECTED_RISKS: Record<string, Record<string, unknown>> = {
   'sheet/table': { url: 'network', path: 'path' },
   'ups/state': { host: 'network' },
   'prices/products': { 'products[].url': 'network' },
+  'shortcuts/buttons': { 'buttons[].target': 'exec' },
 };
 
 test('the plugins mark every option that runs programs, contacts hosts or reads paths', () => {
