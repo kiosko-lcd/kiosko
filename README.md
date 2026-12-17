@@ -9,6 +9,9 @@ tablet, a TV with a Fire TV Stick or a Chromecast. Lay out widgets on a grid
 with a visual editor, stack them so they take turns, and let a tiny daemon
 keep every screen up to date.
 
+**No panel? An old phone or tablet is enough**: [start with what you
+have](#no-panel-start-with-an-old-phone).
+
 > 🇪🇸 Documento de diseño en castellano: [docs/es/plan.md](docs/es/plan.md)
 
 [![A bar-shaped USB panel on a desk, seen in 3D, its widgets alive: the cats room and a stack of cards taking turns](docs/img/panel-3d.webp)](https://kioskolcd.dev/)
@@ -52,6 +55,38 @@ keep every screen up to date.
 |---|---|
 | ![AI agent sessions dashboard](docs/img/editor-dashboard.jpg) | ![News page, light editor theme](docs/img/editor-news-light.jpg) |
 | ![A 480×480 square panel](docs/img/editor-square.jpg) | ![Plugins page](docs/img/plugins.jpg) |
+
+## No panel? Start with an old phone
+
+Most people have a spare phone or tablet in a drawer, and that is all
+Kiosko needs to show something. On the computer that will run it:
+
+```sh
+npm install -g kiosko     # Node.js 22.18 or newer
+kiosko start --open       # the editor opens at http://127.0.0.1:7420
+```
+
+On Windows you can use [the installer](#windows) instead, with no Node.js.
+The editor opens on a setup wizard: finish it or skip it, then:
+
+1. In the editor, **Screens → Network screens (browsers)**, and flip its
+   switch on. The card shows an address such as `http://192.168.1.20:7429/`
+   and its QR code.
+2. On the phone, on the same Wi-Fi, open that address (or scan the code).
+   It shows a 6-digit code.
+3. In the editor, **Screens → Add screen → Browser (tablet, phone…)**, pick
+   the phone (the 4 characters under its code tell it apart) and type the
+   code. The phone shows its first page at once; tap it to go full screen.
+4. Open that screen in the **Editor** and drag widgets onto it: the clock,
+   the weather, your calendar, your AI agents, Home Assistant… The phone
+   changes as you do.
+
+The phone talks only to a small second server that serves the screen page;
+the editor itself stays on this computer. Plug the phone in and leave it on a
+stand: it reconnects by itself after it sleeps or the Wi-Fi drops. A TV with
+a Fire TV Stick or a Chromecast works the same way. More in
+[docs/browser-screens.md](docs/browser-screens.md) (firewall, HTTPS, touch,
+sound). USB panels and ESP32 screens come later, in the same editor.
 
 ## Meet Kioskito
 
