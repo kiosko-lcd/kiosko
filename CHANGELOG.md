@@ -17,6 +17,45 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+## [0.2.34] - 2026-12-17
+
+### Added
+
+- **Seven more official plugins, optional**: comics, daily, sports, timer,
+  sheet, ups and disks. The store showed comics, sports and disks as
+  *Unreviewed* although they are Kiosko's own; now they carry the official
+  badge, and the other four are new. None is installed by default: they are
+  in **Plugins** and in the [store](https://kioskolcd.dev/store/). (#199)
+
+### Changed
+
+- **Installing from npm no longer asks you to allow an install script.**
+  npm 12 blocks packages' install scripts and warned about `usb`'s on every
+  install. Its prebuilt libusb binding for each system now comes inside the
+  `kiosko` package (4.8 MB), so there is nothing to build or allow; USB
+  panels work as before. (#198)
+
+### Plugins
+
+- **New:** **comics 0.1.0** (today's strip from xkcd, Cat and Girl or
+  turnoff.us, from a bar to a Kindle page), **daily 0.1.0** (a quote, a
+  joke, a fact, a word and a quiz question a day), **sports 0.1.0**
+  (Formula 1: the next Grand Prix with a countdown to each session, and the
+  standings), **timer 0.1.0** (timer, stopwatch, pomodoro, scoreboard and
+  reminders, the same on every screen), **sheet 0.1.0** (a Google Sheet,
+  Excel or CSV file as a number with its goal, a table or a ranking) and
+  **ups 0.1.0** (your UPS from NUT or apcupsd, with an alert when the power
+  goes).
+- **weather 0.3.0**: sun and moon widgets worked out locally, and *Today in
+  context* (is today normal for the season, what to wear) and *Rain soon*.
+- **calendar 0.5.0**: birthdays (from your contacts or a birthday calendar) and public
+  holidays, with the bridge days worth taking.
+- **uptime 0.2.0**: the public status pages of the providers you depend on,
+  with an alert when one has an incident.
+- **flights 0.2.0**: airport weather (METAR and TAF) decoded into words,
+  with the flight category and the forecast as a coloured line.
+- **mirror 0.3.0**: *Days without* and *Upkeep* cards, both tappable.
+
 ## [0.2.33] - 2026-12-16
 
 ### Added
