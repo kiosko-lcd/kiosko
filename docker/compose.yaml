@@ -1,0 +1,21 @@
+# Kiosko with Docker Compose, on Linux (docs/docker.md):
+#   docker compose up -d
+# The editor is then at http://127.0.0.1:7420/ on this machine.
+services:
+  kiosko:
+    image: ghcr.io/kiosko-lcd/kiosko:latest
+    container_name: kiosko
+    restart: unless-stopped
+    # The host's network: phones and tablets reach the screens' server at this
+    # machine's address, and ESP32 screens are found by mDNS. The editor still
+    # listens on 127.0.0.1 only.
+    network_mode: host
+    volumes:
+      - kiosko-data:/data
+    environment:
+      TZ: Europe/Madrid
+    # USB panels: uncomment, after the udev rule on the host (docs/docker.md).
+    # devices:
+    #   - /dev/bus/usb:/dev/bus/usb
+volumes:
+  kiosko-data:

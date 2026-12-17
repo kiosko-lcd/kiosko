@@ -9,6 +9,8 @@
  *   npx                npm's cache (~/.npm/_npx/…): every run fetches its own
  *   source             a checkout: cli.ts with --conditions=source, or a built
  *                      dist/kiosko inside a git repository
+ *   container          the Docker image (KIOSKO_CONTAINER=1, set by its Dockerfile):
+ *                      a new version is a new image, never an install inside it
  *   other              anything else (a project's node_modules, a copied folder)
  *
  * And whether it runs as the session service `kiosko service install` sets up
@@ -18,7 +20,10 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
 import { REGISTRY, releaseAsset, releasePage, windowsInstallerName } from '@kiosko/core';
 
-export type InstallKind = 'windows-installer' | 'npm-global' | 'npx' | 'source' | 'other';
+export type InstallKind = 'windows-installer' | 'npm-global' | 'npx' | 'source' | 'container' | 'other';
+
+/** The image Kiosko's Docker image is published as. */
+export const CONTAINER_IMAGE = 'ghcr.io/kiosko-lcd/kiosko';
 export type ServiceKind = 'systemd' | 'launchd' | 'schtasks' | null;
 
 export interface InstallInfo {
@@ -54,6 +59,8 @@ export function detectInstall(i: DetectInput): InstallInfo {
   const service = detectService(i.platform, i.env, read);
   const base = { cli, service, platform: i.platform };
   const norm = (p: string) => (win ? p.toLowerCase() : p);
+  // The Docker image: what was installed in it goes with the container, so it is never updated from inside.
+  if (i.env.KIOSKO_CONTAINER === '1') return { ...base, kind: 'container', dir: P.dirname(cli) };
   // From source: the TypeScript CLI, or a bundle built inside a checkout.
   const gitUp = (from: string) => {
     for (let d = from, n = 0; n < 8; n++) {
@@ -140,6 +147,8 @@ export function updateInstructions(info: Pick<InstallInfo, 'kind' | 'platform'>,
       return { kind: info.kind, version, url, command: 'git pull && npm install && npm run web:build' };
     case 'npx':
       return { kind: info.kind, version, url, command: `npx kiosko@${version} start` };
+    case 'container':
+      return { kind: info.kind, version, url, command: `docker pull ${CONTAINER_IMAGE}:${version}` };
     default:
       return { kind: info.kind, version, url, command: npmInstallCommand(version, registry), ...(info.platform === 'win32' ? { stopFirst: true } : {}) };
   }
@@ -149,7 +158,8 @@ export function updateInstructions(info: Pick<InstallInfo, 'kind' | 'platform'>,
  * Whether the editor's "Update Kiosko" button may do it here, and why not.
  * npm on Linux and macOS, and the Windows installer. Not npm on Windows
  * (a running Kiosko holds its native modules open, so npm can't replace
- * them), a checkout (git is yours), npx or an unknown folder, nor the demo
+ * them), a checkout (git is yours), npx, the Docker image (a new version
+ * is a new image) or an unknown folder, nor the demo
  * (there is nothing to update).
  */
 export function updateBlocker(info: InstallInfo, o: { demo?: boolean } = {}): string | null {

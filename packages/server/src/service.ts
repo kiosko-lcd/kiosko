@@ -243,12 +243,14 @@ export function serviceOptions(o: {
  * How to restart Kiosko so it loads new plugins, for the message after `kiosko plugins add|link|remove`:
  * the sandbox's own way in a sandbox, else the service's way on each OS.
  */
-export function restartHint(o: { os?: NodeJS.Platform; uid?: number; sandbox?: { dir: string; pid?: number } | null } = {}): string {
+export function restartHint(o: { os?: NodeJS.Platform; uid?: number; sandbox?: { dir: string; pid?: number } | null; container?: boolean } = {}): string {
   const q = (a: string) => (/[\s"'$`\\]/.test(a) ? `"${a.replace(/(["$`\\])/g, '\\$1')}"` : a);
   if (o.sandbox) {
     const start = `kiosko start --sandbox ${q(o.sandbox.dir)}`;
     return `restart the sandbox to load them: ${o.sandbox.pid ? `kiosko sandbox stop ${o.sandbox.pid} && ${start}` : start}`;
   }
+  // Kiosko's Docker image: the container is what gets restarted.
+  if (o.container ?? process.env.KIOSKO_CONTAINER === '1') return 'restart the container to load them: docker restart kiosko (or docker compose restart)';
   const os = o.os ?? platform();
   const cmd =
     os === 'darwin'

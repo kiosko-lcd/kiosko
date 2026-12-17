@@ -17,6 +17,14 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+### Added
+
+- **A Docker image** for home servers, NASes and Raspberry Pis:
+  `ghcr.io/kiosko-lcd/kiosko`, each release for `amd64` and `arm64`, with
+  the fonts for Chinese, Japanese and Korean; everything Kiosko keeps in one
+  volume. In the container the editor's **Update Kiosko** stays off and
+  says to pull the new image. See [docs/docker.md](docs/docker.md).
+
 ## [0.2.34] - 2026-12-17
 
 ### Added

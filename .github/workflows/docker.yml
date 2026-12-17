@@ -1,0 +1,97 @@
+name: Docker image
+
+# Builds Kiosko's image (docker/Dockerfile) from the npm release of a version,
+# natively on amd64 and arm64 runners, checks that it starts and answers,
+# and on a `v*` tag (or by hand) publishes it as
+# ghcr.io/<owner>/kiosko:<version> and :latest. See docs/docker.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Kiosko version on npm (e.g. 0.2.35)
+        required: true
+      latest:
+        description: Also tag it latest
+        type: boolean
+        default: true
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'docker/**'
+      - '.github/workflows/docker.yml'
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/kiosko
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Which version
+        id: v
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then v="${{ inputs.version }}"
+          elif [ "${{ github.event_name }}" = push ]; then v="${GITHUB_REF_NAME#v}"
+          else v="$(npm view kiosko version)"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Wait for it on npm
+        # A tag is pushed right after `npm publish`; the registry can take minutes to serve it.
+        run: |
+          for i in $(seq 1 30); do
+            [ "$(npm view "kiosko@${{ steps.v.outputs.version }}" version 2>/dev/null)" = "${{ steps.v.outputs.version }}" ] && exit 0
+            sleep 30
+          done
+          echo "kiosko@${{ steps.v.outputs.version }} is not on npm" >&2; exit 1
+      - name: Build
+        run: docker build --build-arg KIOSKO_VERSION=${{ steps.v.outputs.version }} -t "$IMAGE:${{ steps.v.outputs.version }}-${{ matrix.arch }}" docker/
+      - name: Check it starts and answers
+        run: |
+          tag="$IMAGE:${{ steps.v.outputs.version }}-${{ matrix.arch }}"
+          docker run --rm --entrypoint kiosko "$tag" --version
+          docker run -d --name kiosko-check --network host -e KIOSKO_NO_UPDATE_CHECK=1 "$tag"
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:7420/api/version && break; sleep 2; done
+          curl -sf http://127.0.0.1:7420/api/version | grep -q '"version":"${{ steps.v.outputs.version }}"'
+          curl -sf -o /dev/null http://127.0.0.1:7420/
+          docker exec kiosko-check test -f /data/config.json
+          docker logs kiosko-check | tail -20
+          docker rm -f kiosko-check
+      - name: Push
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:${{ steps.v.outputs.version }}-${{ matrix.arch }}"
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: One tag for both architectures
+        run: |
+          v="${{ needs.build.outputs.version }}"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$v" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"
+          # A tag is a release; by hand, only if asked.
+          if [ "${{ github.event_name }}" = push ] || [ "${{ inputs.latest }}" = true ]; then
+            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$v-amd64" "$IMAGE:$v-arm64"
+          fi
+          docker buildx imagetools inspect "$IMAGE:$v"
