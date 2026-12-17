@@ -6,7 +6,14 @@ Thanks for wanting to make Kiosko better.
   this repository: publish it as `kiosko-plugin-<name>` (see
   [docs/plugins.md](docs/plugins.md)). Built-in plugins are for things most
   panel owners want.
-- **Bug?** Open an issue with the output of `kiosko doctor`.
+- **Bug?** In the editor, **Settings → General → Report a problem** writes the
+  issue for you (version, screens, plugins, recent activity; names, addresses
+  and keys hidden) and opens it on GitHub once you've read it. By hand: an
+  issue with the output of `kiosko doctor`.
+- **A question, or showing your setup?**
+  [Discussions](https://github.com/kiosko-lcd/kiosko/discussions).
+- **A screen Kiosko doesn't drive yet?** Open a *Support for a screen* issue
+  with its USB ids.
 - **Code:** `npm install`, then `npm run dev`. Before a pull request:
   `npm run check && npm test`. For widgets, render them with
   `node --conditions=source scripts/render-widgets.ts --plugin <id>` and look

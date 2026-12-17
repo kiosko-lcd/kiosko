@@ -640,6 +640,12 @@ alternating as before), each extra screen keeps its columns as stacks, the
 quarter-hour runner becomes an interlude and your own modules run through the
 `legacy` adapter. Calendar URLs are secrets and are **not** copied.
 
+## Questions and bugs
+
+- **Something doesn't work**: in the editor, **Settings → General → Report a problem**. It writes the issue with what Kiosko knows (names, addresses and keys hidden) and opens it on GitHub after you've read it.
+- **A question, or your setup to show**: [Discussions](https://github.com/kiosko-lcd/kiosko/discussions).
+- **A screen it doesn't drive yet**: [ask for it](https://github.com/kiosko-lcd/kiosko/issues/new?template=new_screen.yml) with its USB ids.
+
 ## Security
 
 The editor listens on `127.0.0.1` only. Mutating requests need an

@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and help
+    url: https://github.com/kiosko-lcd/kiosko/discussions/categories/q-a
+    about: How do I…? Is this possible? Ask here; the answer helps the next person too.
+  - name: Show your setup
+    url: https://github.com/kiosko-lcd/kiosko/discussions/categories/show-and-tell
+    about: Photos of your screens, pages and plugins.
+  - name: A security problem
+    url: https://github.com/kiosko-lcd/kiosko/security/advisories/new
+    about: Report it privately, not in a public issue (see SECURITY.md).
+  - name: A problem with someone else's plugin
+    url: https://kioskolcd.dev/store/
+    about: The store links each plugin's own repository; report it there.
