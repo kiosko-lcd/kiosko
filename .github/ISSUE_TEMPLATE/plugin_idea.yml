@@ -1,0 +1,37 @@
+name: Widget or plugin idea
+description: Something you'd like on your screens
+labels: [plugin]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Look in the [plugin store](https://kioskolcd.dev/store/) first: it may already exist. Ideas still taking shape are welcome in [Discussions → Ideas](https://github.com/kiosko-lcd/kiosko/discussions/categories/ideas) too. And any plugin can live in its own repository ([write one](https://github.com/kiosko-lcd/kiosko/blob/main/docs/plugins.md)).
+  - type: textarea
+    id: what
+    attributes:
+      label: What it shows or does
+      description: What you'd see on the screen, and what a tap would do, if anything.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Where the data comes from
+      description: An API (with or without a key), a file, a command, a device on your network…
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size it needs
+      options:
+        - A small card
+        - A wide strip (a bar panel)
+        - A whole screen
+        - Any size
+        - Not sure
+  - type: textarea
+    id: why
+    attributes:
+      label: Why you'd want it
+      description: What it saves you, or when you'd look at it.

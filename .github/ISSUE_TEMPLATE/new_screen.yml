@@ -1,0 +1,50 @@
+name: Support for a screen
+description: A panel, display or device Kiosko doesn't drive yet
+labels: [screen]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before asking: an old phone, tablet, smart TV or e-reader may already work as a [browser screen](https://github.com/kiosko-lcd/kiosko/blob/main/docs/browser-screens.md), and any panel whose own software reads image files works through a [frame file](https://github.com/kiosko-lcd/kiosko/blob/main/docs/usb.md). The more of the details below, the likelier it gets done: without the device in hand, its USB ids and what its own software sends are what we go by.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Brand, model and where you bought it (a link to the product page helps).
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: Screen size and resolution
+      placeholder: 8.8", 1920×480
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How it connects
+      options:
+        - USB
+        - Wi-Fi or network
+        - HDMI or DisplayPort (it's a monitor)
+        - Bluetooth
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: ids
+    attributes:
+      label: USB ids
+      description: "Linux: `lsusb` (the line for the device). Windows: Device Manager → the device → Properties → Details → Hardware Ids. macOS: `system_profiler SPUSBDataType`."
+      render: text
+  - type: textarea
+    id: software
+    attributes:
+      label: Its own software
+      description: The app it comes with (name, version, link), and on which systems it runs.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can run test builds with the device and send back what they show.
+        - label: I can capture what its own software sends (USB or network capture).
