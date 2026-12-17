@@ -5,6 +5,8 @@
 //   plugin-process.js an isolated plugin's process (see core/isolation/)
 //   sdk.js, kit.js…   what third-party plugins import (see core/sdk-resolver.ts)
 //   web/              the editor
+//   vendor/usb/       libusb for the `usb` driver: the `usb` package's JavaScript and its prebuilt
+//                     binaries, without its install script (npm 12 blocks those, and warns)
 //   tray/             kiosko-tray.exe and kiosko-tray.app: Kioskito in Windows' notification area and
 //                     macOS's menu bar (scripts/build-tray-helper.mjs)
 //   assets/           the plugin store's catalogue at release time (refresh it first, from the site:
@@ -35,7 +37,9 @@ cpSync(join(root, 'packages/web/dist'), join(out, 'web'), { recursive: true });
 // Native or data packages stay outside the bundle.
 // `x11`: the D-Bus library's way to find a session bus from an X window, required only inside that function and
 // never used by the tray (it takes DBUS_SESSION_BUS_ADDRESS, or the bus in XDG_RUNTIME_DIR), so it isn't shipped.
-const external = ['@napi-rs/canvas', 'dejavu-fonts-ttf', 'usb', 'x11'];
+const external = ['@napi-rs/canvas', 'dejavu-fonts-ttf', 'x11'];
+// `usb` comes inside the package (vendor/usb, below): its imports point there.
+const vendorUsb = { name: 'vendor-usb', setup: (b) => b.onResolve({ filter: /^usb$/ }, () => ({ path: './vendor/usb/dist/index.js', external: true })) };
 const common = {
   bundle: true,
   platform: 'node',
@@ -43,6 +47,7 @@ const common = {
   target: 'node22',
   conditions: ['source'],
   external,
+  plugins: [vendorUsb],
   legalComments: 'linked',
   // ESM bundles still meet CommonJS-style requires in some deps.
   banner: { js: "import { createRequire as __kioskoRequire } from 'node:module'; const require = __kioskoRequire(import.meta.url);" },
@@ -62,7 +67,8 @@ await build({
 });
 
 const deps = {};
-for (const name of ['@napi-rs/canvas', 'dejavu-fonts-ttf']) {
+// node-gyp-build: what the vendored `usb` loads its binary with (plain JavaScript, no install script).
+for (const name of ['@napi-rs/canvas', 'dejavu-fonts-ttf', 'node-gyp-build']) {
   deps[name] = JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version.replace(/^/, '^');
 }
 // The official plugins version on their own: each bundled one is asked for with a caret on its
@@ -70,8 +76,6 @@ for (const name of ['@napi-rs/canvas', 'dejavu-fonts-ttf']) {
 // a fresh install gets agents 0.3.x or calendar 0.4.x, not the last 0.2.x of each.
 const catalogue = JSON.parse(readFileSync(join(root, 'packages/server/assets/store-index.json'), 'utf8'));
 const pluginRanges = bundledPluginRanges(BUNDLED_PLUGIN_IDS, catalogue.plugins, version);
-// libusb for the `usb` driver: optional, so a platform without a prebuilt binary still installs Kiosko.
-const usbVersion = JSON.parse(readFileSync(join(root, 'node_modules', 'usb', 'package.json'), 'utf8')).version.replace(/^/, '^');
 const pkg = {
   name: 'kiosko',
   version,
@@ -82,7 +86,7 @@ const pkg = {
   exports: { './sdk': './sdk.js' },
   // Both tray helpers must be in a published package (build-dist may have gone without them).
   scripts: { prepublishOnly: "node -e \"for (const f of ['tray/kiosko-tray.exe', 'tray/kiosko-tray.app/Contents/MacOS/kiosko-tray']) if (!require('fs').existsSync(f)) { console.error('missing ' + f + ': see scripts/build-tray-helper.mjs'); process.exit(1) }\"" },
-  files: ['*.js', '*.LEGAL.txt', 'web', 'tray', 'assets', 'README.md', 'LICENSE', 'examples'],
+  files: ['*.js', '*.LEGAL.txt', 'web', 'vendor', 'tray', 'assets', 'README.md', 'LICENSE', 'examples'],
   engines: { node: '>=22.18' },
   keywords: ['lcd', 'thermalright', 'trofeo-vision', 'dashboard', 'widgets', 'claude-code', 'aio', 'usb-display'],
   repository: { type: 'git', url: 'git+https://github.com/kiosko-lcd/kiosko.git' },
@@ -92,7 +96,7 @@ const pkg = {
   dependencies: deps,
   // The official plugins live in their own repos; installing Kiosko brings
   // them along. Optional, so a missing one never breaks the install.
-  optionalDependencies: { usb: usbVersion, ...pluginRanges },
+  optionalDependencies: { ...pluginRanges },
 };
 writeFileSync(join(out, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
 for (const f of ['README.md', 'LICENSE']) cpSync(join(root, f), join(out, f));
@@ -103,6 +107,14 @@ cpSync(join(root, 'packages/core/schema/store-index.json'), join(out, 'assets/st
 // Kioskito's boot animation for the panels (core's welcome.ts reads it from assets/, next to the bundle).
 for (const f of ['kioskito-boot.webp', 'kioskito-boot.json', 'kioskito-card.webp', 'kioskito-card.json']) cpSync(join(root, 'packages/core/assets', f), join(out, 'assets', f));
 cpSync(join(root, 'examples'), join(out, 'examples'), { recursive: true });
+// libusb (the `usb` package, MIT): what runs, and its licence. Its binaries are for every platform it ships; one
+// without (FreeBSD…) has no `usb` driver, as before when building it failed.
+const usbSrc = join(root, 'node_modules', 'usb');
+const usbOut = join(out, 'vendor', 'usb');
+const usbPkg = JSON.parse(readFileSync(join(usbSrc, 'package.json'), 'utf8'));
+for (const d of ['dist', 'prebuilds']) cpSync(join(usbSrc, d), join(usbOut, d), { recursive: true, filter: (f) => !f.endsWith('.map') && !f.endsWith('.d.ts') });
+cpSync(join(usbSrc, 'LICENSE'), join(usbOut, 'LICENSE'));
+writeFileSync(join(usbOut, 'package.json'), `${JSON.stringify({ name: 'usb', version: usbPkg.version, description: `${usbPkg.description} (vendored by Kiosko, without its install script)`, license: usbPkg.license, main: 'dist/index.js', repository: usbPkg.repository }, null, 2)}\n`);
 // The tray helpers. Windows': built here whatever the system (Mono builds it elsewhere). macOS's: built on a
 // Mac, else the one the CI built from the same sources. CI runners skip the ones they don't build natively:
 // the package is published from a full build.
