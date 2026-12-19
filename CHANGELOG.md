@@ -17,6 +17,8 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+## [0.2.36] - 2026-12-19
+
 ### Security
 
 - **A web page could make Kiosko send a file from your disk to another
@@ -1202,6 +1204,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.36]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.35...v0.2.36
 [0.2.35]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.34...v0.2.35
 [0.2.34]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.33...v0.2.34
 [0.2.33]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.32...v0.2.33

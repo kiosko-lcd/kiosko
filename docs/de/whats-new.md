@@ -13,6 +13,24 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.36: Der Editor fragt, wer du bist
+
+- **Nur du kannst den Editor benutzen.** Bisher konnte jedes Programm auf
+  dem Rechner die Konfiguration von Kiosko (mit Tokens und Passwörtern)
+  lesen oder ändern. Jetzt öffnen `kiosko editor`, `kiosko start --open` und
+  das Tray-Symbol den Editor mit einem Link, der dich einmal anmeldet; die
+  Sitzung hält eine Woche ab der letzten Nutzung. In einem anderen Browser
+  gibt `kiosko editor --code` einen Code zum Eintippen. `kiosko editor
+  --sign-out` beendet alle Sitzungen.
+- **Wenn ein Skript oder Home Assistant Warnungen setzt** (`/api/alerts`):
+  Lege einen Push-Namen an, setze das Häkchen bei der Erlaubnis für
+  Warnungen und schicke sein Token mit (`Authorization: Bearer <token>`),
+  wie bei [Home Assistant](../homeassistant.md). Pushes, etwa die des
+  Wartezimmers, funktionieren wie bisher.
+- **„Panels erkennen“ liest keine Datei mehr auf Anfrage einer Webseite**,
+  um sie anderswohin zu schicken. Gefunden bei einer Sicherheitsprüfung;
+  kein Hinweis, dass es ausgenutzt wurde.
+
 ## 0.2.35: Kiosko in Docker und ein Feld mit Verknüpfungen
 
 - **Kiosko im Container** auf einem Heimserver, einem NAS oder einem
