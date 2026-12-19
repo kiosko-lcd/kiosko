@@ -12,6 +12,24 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.36: el editor pregunta quién eres
+
+- **Solo tú puedes usar el editor.** Hasta ahora cualquier programa del
+  equipo podía leer la configuración de Kiosko (con sus tokens y
+  contraseñas) o cambiarla. Ahora `kiosko editor`, `kiosko start --open` y la
+  bandeja abren el editor con un enlace que inicia la sesión una vez; la
+  sesión dura una semana desde el último uso. En otro navegador,
+  `kiosko editor --code` da un código para escribirlo. `kiosko editor
+  --sign-out` cierra todas las sesiones.
+- **Si un script o Home Assistant pone alertas** (`/api/alerts`): crea un
+  nombre de push con **Este token también puede publicar y quitar alertas**
+  marcado y envía su token (`Authorization: Bearer <token>`), como en
+  [Home Assistant](../homeassistant.md). Los pushes, como los de la sala de
+  espera, funcionan igual que antes.
+- **«Detectar paneles» ya no lee un archivo a petición de una página web**
+  para enviarlo a otro sitio. Salió en una revisión de seguridad; no consta
+  que se usara.
+
 ## 0.2.35: Kiosko en Docker y una botonera de atajos
 
 - **Kiosko en un contenedor**, para un servidor de casa, un NAS o una

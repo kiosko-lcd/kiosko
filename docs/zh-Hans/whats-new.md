@@ -4,6 +4,12 @@
 
 下面的数字来自每项改动所做的测量。“在作者的电脑上”指的是一套实际在用的 Linux 环境：三块 USB 副屏、一个 ESP32 屏幕和大约 30 个插件；你的数字会不一样。
 
+## 0.2.36：编辑器会确认你是谁
+
+- **只有你能使用编辑器。** 此前电脑上的任何程序都能读取 Kiosko 的配置（包括其中的令牌和密码）或修改它。现在 `kiosko editor`、`kiosko start --open` 和托盘图标会用一次性登录链接打开编辑器；会话自最后一次使用起保持一周。在其他浏览器中，`kiosko editor --code` 会给出一个登录码。`kiosko editor --sign-out` 会结束所有会话。
+- **如果有脚本或 Home Assistant 发布提醒**（`/api/alerts`）：新建一个推送名称，勾选允许发布提醒，并带上它的令牌（`Authorization: Bearer <token>`），见 [Home Assistant](../homeassistant.md)。推送（例如候诊室叫号）照常工作。
+- **“检测面板”不再应网页请求读取文件**并发送到别处。此问题在安全审查中发现，没有被利用的报告。
+
 ## 0.2.35：Docker 版 Kiosko，以及一组快捷按钮
 
 - **在容器里运行 Kiosko**，适合家用服务器、NAS 或树莓派：`ghcr.io/kiosko-lcd/kiosko`，

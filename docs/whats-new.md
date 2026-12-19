@@ -10,6 +10,22 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.36: the editor asks who you are
+
+- **Only you can use the editor.** Until now any program on the computer
+  could read Kiosko's config (with its tokens and passwords) or change it.
+  Now `kiosko editor`, `kiosko start --open` and the tray open the editor
+  with a link that signs you in once; the session lasts a week from the last
+  use. In another browser, `kiosko editor --code` gives a code to type in.
+  `kiosko editor --sign-out` closes every session.
+- **If a script or Home Assistant posts alerts** (`/api/alerts`): make a
+  push name with **This token may also post and take away alerts** ticked
+  and send its token (`Authorization: Bearer <token>`), as in
+  [Home Assistant](homeassistant.md). Pushes, like the waiting room's,
+  work as before.
+- **Detect panels no longer reads a file at a web page's request** and sends
+  it elsewhere. Found in a security review; no report of it being used.
+
 ## 0.2.35: Kiosko in Docker, and a pad of shortcuts
 
 - **Run Kiosko in a container** on a home server, a NAS or a Raspberry Pi:

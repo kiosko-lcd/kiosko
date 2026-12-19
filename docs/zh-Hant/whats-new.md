@@ -4,6 +4,12 @@
 
 以下數字來自每項改動所做的量測。「在作者的電腦上」指的是一套實際使用的 Linux 環境：三片 USB 面板、一個 ESP32 螢幕和大約 30 個外掛；你的數字會不一樣。
 
+## 0.2.36：編輯器會確認你是誰
+
+- **只有你能使用編輯器。** 先前電腦上的任何程式都能讀取 Kiosko 的設定（包括其中的權杖和密碼）或修改它。現在 `kiosko editor`、`kiosko start --open` 和系統匣圖示會以一次性登入連結開啟編輯器；工作階段自最後一次使用起保持一週。在其他瀏覽器中，`kiosko editor --code` 會給出一組登入碼。`kiosko editor --sign-out` 會結束所有工作階段。
+- **如果有腳本或 Home Assistant 發布警示**（`/api/alerts`）：新增一個推送名稱，勾選允許發布警示，並帶上它的權杖（`Authorization: Bearer <token>`），見 [Home Assistant](../homeassistant.md)。推送（例如候診室叫號）照常運作。
+- **「偵測面板」不再應網頁請求讀取檔案**並傳送到別處。此問題在安全審查中發現，沒有遭利用的報告。
+
 ## 0.2.35：Docker 版 Kiosko，以及一組快捷按鈕
 
 - **在容器裡執行 Kiosko**，適合家用伺服器、NAS 或樹莓派：`ghcr.io/kiosko-lcd/kiosko`，
