@@ -420,6 +420,8 @@ cifrado es JavaScript sin más, que un navegador más viejo no puede ejecutar).
   iPad 4 ni los iPad mini 2 y 3 (iOS 12).
 - **Una tele** con un Fire TV Stick o un Chromecast con Google TV: mira
   [Una tele con un Fire TV Stick o un Chromecast](#una-tele-con-un-fire-tv-stick-o-un-chromecast).
+- **Un Echo Show**, los altavoces con pantalla de Alexa de Amazon, en su
+  navegador Silk: mira [Un Echo Show](#un-echo-show-alexa).
 
 Medido en un móvil (720×1280) y una tableta (1200×1920) emulados, con una CPU
 de 4 a 6 veces más lenta que la de un ordenador de mesa y una Wi-Fi de
@@ -596,6 +598,43 @@ Y la tele:
 - **Tamaño**: la página pide 1920×1080 en cualquier tele, tanto como una
   tableta grande. En un ordenador pequeño, baja los **Fps máximos de
   animación** de esa pantalla.
+
+## Un Echo Show (Alexa)
+
+Un Echo Show, el altavoz con pantalla de Alexa de Amazon, muestra una
+pantalla de Kiosko en su propio navegador, Silk, sin instalarle nada.
+Probado en un Echo Show 5: la imagen llenó la pantalla, se quedó en Kiosko
+sin volver a la pantalla de inicio de Alexa y un toque quitó una alerta. Los
+demás Echo Show con Silk (8, 10, 15) deberían ir igual; aún sin probar.
+
+1. [Enciende las pantallas por la red](#encender-las-pantallas-por-la-red) y
+   deja HTTPS apagado: el Echo no puede instalar el certificado de Kiosko,
+   así que abre la dirección `http://` normal.
+2. Di «Alexa, abre Silk» y escribe la dirección que muestra el editor, por
+   ejemplo `http://192.168.1.20:7429/`. La página enseña el código de
+   emparejamiento.
+3. Escribe el código en el editor, como con cualquier navegador
+   ([Añadir un navegador](#añadir-un-navegador)).
+4. Toca la imagen para ponerla a pantalla completa. Kiosko coge el tamaño
+   solo: 960×480 en un Echo Show 5 (960×380 mientras se ve la barra de
+   Silk), 1920×1080 en un Echo Show 15.
+
+Conviene saber:
+
+- **Tras reiniciarse o un corte de luz** Silk no se abre solo: vuelve a
+  decir «Alexa, abre Silk» y abre la página (está en el historial de Silk).
+  Sigue emparejado: no hace falta otro código.
+- **Alexa sigue funcionando**: mientras contesta o enseña algo, tapa la
+  página; la imagen de Kiosko vuelve después.
+- **Solo http**, así que sin Wake Lock: la página mantiene la pantalla
+  encendida con su vídeo silenciado (mira
+  [Mantener la pantalla encendida](#mantener-la-pantalla-encendida)).
+- **Una pantalla pequeña**: en los 960×480 del Echo Show 5 caben tres o
+  cuatro teselas que se lean desde la mesa; para noticias o el calendario,
+  dales una tesela ancha.
+- **Por qué no una skill de Alexa**: una skill corre en la nube de Amazon,
+  que tendría que llegar a tu Kiosko desde internet, y se cierra al poco
+  rato. El navegador no necesita nada de eso.
 
 ## Seguridad
 

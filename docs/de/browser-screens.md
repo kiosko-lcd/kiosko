@@ -432,6 +432,8 @@ Kryptografie ist einfaches JavaScript, das ältere Browser nicht ausführen).
   iPad 4 und nicht das iPad mini 2 und 3 (iOS 12).
 - **Ein Fernseher** mit Fire TV Stick oder Chromecast mit Google TV: siehe
   [Ein Fernseher mit Fire TV Stick oder Chromecast](#ein-fernseher-mit-fire-tv-stick-oder-chromecast).
+- **Ein Echo Show**, Amazons Alexa-Lautsprecher mit Bildschirm, in seinem
+  Browser Silk: siehe [Ein Echo Show](#ein-echo-show-alexa).
 
 Gemessen auf einem emulierten Handy (720×1280) und Tablet (1200×1920), mit
 einer 4- bis 6-mal langsameren CPU als die eines Desktops und einem WLAN mit
@@ -608,6 +610,41 @@ Und der Fernseher:
 - **Größe**: Die Seite verlangt auf jedem Fernseher 1920×1080, so viel wie
   ein großes Tablet. Auf einem kleinen Computer senke **Max.
   Animations-fps** dieses Bildschirms.
+
+## Ein Echo Show (Alexa)
+
+Ein Echo Show, Amazons Alexa-Lautsprecher mit Bildschirm, zeigt einen
+Kiosko-Bildschirm in seinem eigenen Browser Silk, ohne etwas darauf zu
+installieren. Ausprobiert auf einem Echo Show 5: Das Bild füllte den
+Bildschirm, blieb bei Kiosko, ohne zum Startbildschirm von Alexa
+zurückzukehren, und ein Tippen schloss eine Warnung. Die anderen Echo Show
+mit Silk (8, 10, 15) sollten genauso funktionieren; noch nicht ausprobiert.
+
+1. Schalte die Netzwerk-Bildschirme ein und lass HTTPS aus: Der Echo kann
+   das Zertifikat von Kiosko nicht installieren, also öffnet er die
+   einfache `http://`-Adresse.
+2. Sag „Alexa, öffne Silk“ und tippe die Adresse ein, die der Editor zeigt,
+   z. B. `http://192.168.1.20:7429/`. Die Seite zeigt den Kopplungscode.
+3. Gib den Code im Editor ein, wie bei jedem Browser.
+4. Tippe auf das Bild für Vollbild. Kiosko übernimmt die Größe selbst:
+   960×480 auf einem Echo Show 5 (960×380, solange die Leiste von Silk zu
+   sehen ist), 1920×1080 auf einem Echo Show 15.
+
+Gut zu wissen:
+
+- **Nach einem Neustart oder Stromausfall** öffnet sich Silk nicht von
+  selbst: Sag wieder „Alexa, öffne Silk“ und öffne die Seite (sie steht im
+  Verlauf von Silk). Sie bleibt gekoppelt: kein neuer Code nötig.
+- **Alexa funktioniert weiter**: Während sie antwortet oder etwas zeigt,
+  verdeckt sie die Seite; danach kommt das Bild von Kiosko zurück.
+- **Nur einfaches http**, also kein Wake Lock: Die Seite hält den
+  Bildschirm mit ihrem stummen Video wach.
+- **Ein kleiner Bildschirm**: Auf die 960×480 des Echo Show 5 passen drei
+  oder vier Kacheln, die man vom Schreibtisch aus lesen kann; Nachrichten
+  oder dem Kalender gibst du eine breite Kachel.
+- **Warum kein Alexa-Skill**: Ein Skill läuft in Amazons Cloud, die deinen
+  Kiosko aus dem Internet erreichen müsste, und er schließt sich nach kurzer
+  Zeit. Der Browser braucht beides nicht.
 
 ## Sicherheit
 
