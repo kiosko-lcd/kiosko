@@ -391,6 +391,8 @@ plain JavaScript, which an older browser can't run).
   4 or the iPad mini 2 and 3 (iOS 12).
 - **A TV** with a Fire TV Stick or a Chromecast with Google TV: see
   [A TV with a Fire TV Stick or a Chromecast](#a-tv-with-a-fire-tv-stick-or-a-chromecast).
+- **An Echo Show**, Amazon's Alexa speakers with a screen, in its Silk
+  browser: see [An Echo Show](#an-echo-show-alexa).
 
 Measured on an emulated phone (720×1280) and tablet (1200×1920) with a CPU
 4 to 6 times slower than a desktop's and an 8 Mbit/s Wi-Fi: what goes over
@@ -552,6 +554,40 @@ And the TV:
   [AMOLED screens](#amoled-screens).
 - **Size**: the page asks for 1920×1080 on any TV, as much as a big tablet.
   On a small computer, lower **Max animation fps** on that screen.
+
+## An Echo Show (Alexa)
+
+An Echo Show, Amazon's Alexa speaker with a screen, shows a Kiosko screen in
+its own browser, Silk, with nothing to install on it. Tried on an Echo Show
+5: the picture filled the screen, it stayed on Kiosko without going back to
+Alexa's home screen, and a tap dismissed an alert. The other Echo Shows with
+Silk (8, 10, 15) should work the same way; not tried yet.
+
+1. [Turn on network screens](#turn-on-network-screens) and leave HTTPS
+   off: the Echo can't install Kiosko's certificate, so it opens the plain
+   `http://` address.
+2. Say "Alexa, open Silk", and type the address the editor shows, e.g.
+   `http://192.168.1.20:7429/`. The page shows the pairing code.
+3. Type the code in the editor, as for any browser
+   ([Add a browser](#add-a-browser)).
+4. Tap the picture to go full screen. Kiosko takes the size by itself:
+   960×480 on an Echo Show 5 (960×380 while Silk's bar is showing),
+   1920×1080 on an Echo Show 15.
+
+Good to know:
+
+- **After a restart or a power cut** Silk doesn't open by itself: say
+  "Alexa, open Silk" again and open the page (it is in Silk's history). It
+  is still paired: no new code.
+- **Alexa still works**: while it answers or shows something, it covers
+  the page; Kiosko's picture comes back afterwards.
+- **Only plain http**, so no Wake Lock: the page keeps the screen on with
+  its muted video (see [Keeping the screen on](#keeping-the-screen-on)).
+- **A small screen**: the Echo Show 5's 960×480 takes three or four tiles
+  you can read from a desk; for news or a calendar, give them a wide tile.
+- **Why not an Alexa skill**: a skill runs in Amazon's cloud, which would
+  have to reach your Kiosko from the internet, and it closes after a short
+  while. The browser needs neither.
 
 ## Security
 
