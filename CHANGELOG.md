@@ -17,6 +17,15 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+### Added
+
+- **The editor warns about burn-in.** When a screen's tiles stay in the
+  same place for more than 10 minutes and its pixel shift is small, the
+  screen's summary and its **Picture** tab say so, and offer two fixes in
+  one click: a mirrored page that takes turns with it every 25 seconds, or a
+  6-pixel shift. Kiosko can't tell an OLED from an LCD, so the warning says
+  what each one risks.
+
 ## [0.2.36] - 2026-12-19
 
 ### Security

@@ -13,6 +13,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { ALERT_CLOSE_MS, ALERT_THRESHOLDS, TEXT_SCALE, TOUCH_MODES, detectedPicture, screenAlerts, screenTouch, type ScreenAlerts, isPortrait, newId, newScreen, panelSize, resizePages, setPanelSize, turnScreen, type DeviceConfig, type Screen, type TouchMode } from '@kiosko/core/model';
 import { copyName, duplicateScreen, freshIds, moveScreen } from './screens-edit.ts';
+import { burnInRisk, fixBurnIn } from '@kiosko/core/burn-in';
 import { useUndoKeys } from '../forms/UndoRedo.tsx';
 import { api } from '../api.ts';
 import { DurationInput, SchemaForm, Toggle, humanize } from '../forms/SchemaForm.tsx';
@@ -23,7 +24,7 @@ import { Tabs, type TabItem } from '../forms/Tabs.tsx';
 import { radioGroup } from '../forms/radio.ts';
 import { ThemeSchedule } from '../forms/ThemeSchedule.tsx';
 import { Icon } from '../icons.tsx';
-import { clock, count, deviceText, errorText, labelled, listOf, loc, remoteGuideUrl, t, tr } from '../i18n.ts';
+import { clock, count, deviceText, errorText, fmtMs, labelled, listOf, loc, remoteGuideUrl, t, tr } from '../i18n.ts';
 import { app, config, draftScreen, edit, go, lastFrame, notify, pageId, route, screen, screenId, selectedTile, status } from '../store.ts';
 import { DemoFrame, dt, exportScreen } from '../demo/ui.tsx';
 import { threadText } from './Others.tsx';
@@ -693,6 +694,7 @@ function ScreenSummary({ s, st, wanted, set, select }: { s: Screen; st: ScreenSt
             <Icon name="triangle-alert" size={14} /> {tr('screens.detected')}: {wanted.width}×{wanted.height}
           </button>
         )}
+        <BurnInNotice s={s} set={set} />
         {serverOff && (
           <p class="small wiz-warn">
             <Icon name="triangle-alert" size={13} />
@@ -701,6 +703,36 @@ function ScreenSummary({ s, st, wanted, set, select }: { s: Screen; st: ScreenSt
             </span>
           </p>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Burn-in: tile edges that stay in the same place for long (one layout and a
+ * small pixel shift). Says so, and offers what takes the risk away: a mirrored
+ * page taking turns with this one, or a stronger pixel shift. Kiosko can't
+ * tell an OLED from an LCD, so it says what each one risks.
+ */
+function BurnInNotice({ s, set }: { s: Screen; set: SetScreen }) {
+  const risk = burnInRisk(s);
+  if (!risk) return null;
+  return (
+    <div class="burn-in small" role="note">
+      <p class="wiz-warn">
+        <Icon name="triangle-alert" size={13} />
+        <span>{risk.stillMs === null ? tr('burnIn.still') : t('burnIn.stillFor', { time: fmtMs(risk.stillMs) })}</span>
+      </p>
+      <p class="muted">{tr('burnIn.why')}</p>
+      <div class="burn-in-fixes">
+        {risk.fixes.includes('mirror') && (
+          <button class="btn small" onClick={() => set((x) => fixBurnIn(x, 'mirror'), 'burn-in')}>
+            <Icon name="flip-horizontal" size={14} /> {tr('burnIn.mirror')}
+          </button>
+        )}
+        <button class="btn small ghost" onClick={() => set((x) => fixBurnIn(x, 'shift'), 'burn-in')}>
+          {tr('burnIn.shift')}
+        </button>
       </div>
     </div>
   );
@@ -1047,6 +1079,7 @@ function PictureTab({ s, st, set, setDevice, backlight }: { s: Screen; st: Scree
         <h3 id={`${id}-care`}>{tr('screens.groupCare')}</h3>
         <SwitchRow checked={s.pixelShift.enabled} onChange={(v) => set((x) => (x.pixelShift.enabled = v))} label={tr('screens.pixelShift')} />
         <SwitchRow checked={s.sleepWhenIdle} onChange={(v) => set((x) => (x.sleepWhenIdle = v))} label={tr('screens.sleep')} />
+        <BurnInNotice s={s} set={set} />
       </section>
     </div>
   );

@@ -9,6 +9,7 @@ export * from './config/diff.ts';
 export * from './config/review.ts';
 export * from './config/sample.ts';
 export * from './config/starter.ts';
+export * from './config/burn-in.ts';
 export * from './layout/index.ts';
 export * from './compositor.ts';
 export * from './animation.ts';

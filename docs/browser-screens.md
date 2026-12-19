@@ -476,6 +476,10 @@ An AMOLED screen (most phones from the last years, few tablets) **burns
 in** what stays still for months: tile edges, titles, a clock. An LCD
 doesn't; for a screen on all day, prefer one.
 
+- **The editor warns** when a screen's tiles stay in the same place for more
+  than 10 minutes with a small pixel shift, on the screen's summary and its
+  **Picture** tab, and fixes it in one click: a mirrored page taking turns
+  with it every 25 seconds, or a 6-pixel shift.
 - *Pixel shift (anti burn-in)*, on the screen's **Picture** tab, moves the
   picture a little every 8 minutes. On a phone 2 pixels is little: in the config file,
   give it more, `"pixelShift": { "enabled": true, "amplitude": 6, "periodMs":

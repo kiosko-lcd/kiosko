@@ -25,6 +25,11 @@
       "types": "./dist/config/theme-schedule.d.ts",
       "default": "./dist/config/theme-schedule.js"
     },
+    "./burn-in": {
+      "source": "./src/config/burn-in.ts",
+      "types": "./dist/config/burn-in.d.ts",
+      "default": "./dist/config/burn-in.js"
+    },
     "./starter": {
       "source": "./src/config/starter.ts",
       "types": "./dist/config/starter.d.ts",
