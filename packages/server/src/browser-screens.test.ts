@@ -71,7 +71,7 @@ async function kiosko(t: TestContext, net?: Config['networkScreens'], sandbox?: 
     rmSync(dir, { recursive: true, force: true });
   });
   const call = async (method: string, path: string, body?: unknown) => {
-    const r = await fetch(`http://127.0.0.1:${p.editor}${path}`, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const r = await fetch(`http://127.0.0.1:${p.editor}${path}`, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1', authorization: `Bearer ${srv.auth.session()}` }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
   };
   /**

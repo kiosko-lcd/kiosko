@@ -122,15 +122,20 @@ reconnects by itself (a wrong password waits 5 minutes between tries, so it
 doesn't flood the broker's log).
 
 Smoke on every panel, as an alert that flashes until someone has seen it
-(Kiosko's API from Home Assistant, with a `rest_command`; `X-Kiosko` is
-required, and Kiosko must listen where Home Assistant can reach it):
+(Kiosko's API from Home Assistant, with a `rest_command`). Make a push name
+in **Settings → Integrations → Push** and tick **This token may also post and
+take away alerts**: its token works for `/api/alerts`, and for nothing else of
+the API. Kiosko must listen where Home Assistant can reach it: on the same
+machine (`http://127.0.0.1:7420`), over an SSH tunnel, or with `server.host`
+set. **Pushes from the network** doesn't carry `/api/alerts`, only pushes
+([rest-webhook.md](rest-webhook.md#from-another-computer)).
 
 ```yaml
 rest_command:
   kiosko_alert:
     url: http://kiosko-pc.local:7420/api/alerts
     method: POST
-    headers: { X-Kiosko: "1" }
+    headers: { X-Kiosko: "1", Authorization: "Bearer <the push name's token>" }
     content_type: application/json
     payload: '{"id":"{{ id }}","level":"{{ level }}","title":"{{ title }}","icon":"{{ icon }}"}'
 

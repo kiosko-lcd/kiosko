@@ -1,6 +1,7 @@
 /** Thin client of the Kiosko server API. */
 import type { Config, Screen } from '@kiosko/core/model';
 import { ApiError } from './errors.ts';
+import { withMedia } from './auth.ts';
 import type { Localized } from '@kiosko/sdk/i18n';
 import type { StoreIndex, StorePluginFile } from '@kiosko/core/store';
 
@@ -581,8 +582,8 @@ export const api = {
     return { url: URL.createObjectURL(await r.blob()), tiles };
   },
   thumbnailUrl: (type: string, w: number, h: number, look: { theme?: string; locale?: string } = {}) =>
-    `/api/thumbnail?type=${encodeURIComponent(type)}&w=${Math.round(w)}&h=${Math.round(h)}&theme=${encodeURIComponent(look.theme ?? '')}&locale=${encodeURIComponent(look.locale ?? '')}`,
-  liveFrameUrl: (screenId: string, at: number) => `/api/screens/${encodeURIComponent(screenId)}/frame.jpg?at=${at}`,
+    withMedia(`/api/thumbnail?type=${encodeURIComponent(type)}&w=${Math.round(w)}&h=${Math.round(h)}&theme=${encodeURIComponent(look.theme ?? '')}&locale=${encodeURIComponent(look.locale ?? '')}`),
+  liveFrameUrl: (screenId: string, at: number) => withMedia(`/api/screens/${encodeURIComponent(screenId)}/frame.jpg?at=${at}`),
   pin: (screenId: string, pageId: string | null) => fetch(`/api/screens/${encodeURIComponent(screenId)}/pin`, { method: 'POST', headers: H, body: JSON.stringify({ pageId }) }).then((r) => ok(r)),
   playInterlude: (screenId: string, slotId: string, play = false) => fetch(`/api/screens/${encodeURIComponent(screenId)}/interlude`, { method: 'POST', headers: H, body: JSON.stringify({ slotId, ...(play ? { play: true } : {}) }) }).then((r) => ok(r)),
   stopInterlude: (screenId: string) => fetch(`/api/screens/${encodeURIComponent(screenId)}/interlude`, { method: 'POST', headers: H, body: JSON.stringify({ stop: true }) }).then((r) => ok(r)),
@@ -665,31 +666,62 @@ export interface FrameEvent {
   sleeping: boolean;
 }
 
-/** Server-sent events, reconnecting on their own. */
+/**
+ * Server-sent events, reconnecting on their own. Read with fetch, not EventSource: an EventSource can't send the
+ * session (auth.ts), and a cookie, which it could, doesn't tell ports apart.
+ */
 export function connectEvents(h: { config?: (e: { rev: number; by: string | null }) => void; frame?: (e: FrameEvent) => void; log?: (e: { at: number; scope: string; message: string }) => void; status?: (s: Status) => void; alerts?: (a: AlertInfo[]) => void; online?: (on: boolean) => void; hello?: (e: { version: string }) => void; kioskoUpdate?: (s: KioskoUpdateStatus) => void }): () => void {
-  let es: EventSource | null = null;
   let closed = false;
-  const open = () => {
-    es = new EventSource('/api/events');
-    es.addEventListener('hello', (e) => {
+  let abort: AbortController | null = null;
+  const handlers: Record<string, ((d: never) => void) | undefined> = { 'kiosko-update': h.kioskoUpdate, frame: h.frame, config: h.config, log: h.log, status: h.status, alerts: h.alerts };
+  const dispatch = (event: string, data: string) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (event === 'hello') {
       h.online?.(true);
-      h.hello?.(JSON.parse((e as MessageEvent).data));
-    });
-    es.addEventListener('kiosko-update', (e) => h.kioskoUpdate?.(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('frame', (e) => h.frame?.(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('config', (e) => h.config?.(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('log', (e) => h.log?.(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('status', (e) => h.status?.(JSON.parse((e as MessageEvent).data)));
-    es.addEventListener('alerts', (e) => h.alerts?.(JSON.parse((e as MessageEvent).data)));
-    es.onerror = () => {
-      h.online?.(false);
-      es?.close();
-      if (!closed) setTimeout(open, 2000);
-    };
+      h.hello?.(parsed as { version: string });
+      return;
+    }
+    handlers[event]?.(parsed as never);
   };
-  open();
+  const open = async () => {
+    abort = new AbortController();
+    try {
+      const r = await fetch('/api/events', { headers: { accept: 'text/event-stream' }, signal: abort.signal });
+      if (!r.ok || !r.body) throw new Error(`events ${r.status}`);
+      const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += value;
+        let cut: number;
+        while ((cut = buf.indexOf('\n\n')) >= 0) {
+          const block = buf.slice(0, cut);
+          buf = buf.slice(cut + 2);
+          let event = 'message';
+          const data: string[] = [];
+          for (const line of block.split('\n')) {
+            if (line.startsWith('event:')) event = line.slice(6).trim();
+            else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+          }
+          if (data.length) dispatch(event, data.join('\n'));
+        }
+      }
+      throw new Error('events ended');
+    } catch {
+      if (closed) return;
+      h.online?.(false);
+      setTimeout(() => void open(), 2000);
+    }
+  };
+  void open();
   return () => {
     closed = true;
-    es?.close();
+    abort?.abort();
   };
 }

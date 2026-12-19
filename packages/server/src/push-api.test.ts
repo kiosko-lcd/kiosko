@@ -72,7 +72,7 @@ test('POST /api/push/<name>: token-checked, size- and rate-limited, kept on disk
   assert.equal(data.hooks.garage?.history.length, 2);
   assert.deepEqual(Object.keys(data.hooks).sort(), ['garage', 'weak']);
   // And the editor's status says when.
-  const state = (await (await fetch(`${base}/api/state`)).json()) as { status: { push: { name: string; at: number | null }[] } };
+  const state = (await (await fetch(`${base}/api/state`, { headers: { authorization: `Bearer ${srv.auth.session()}` } })).json()) as { status: { push: { name: string; at: number | null }[] } };
   assert.ok(state.status.push.find((p) => p.name === 'garage')!.at! > 0);
 
   // Broken JSON sent as JSON, an empty body, the wrong method.

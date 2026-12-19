@@ -572,6 +572,8 @@ export interface PushHook {
   name: string;
   /** Sent as `Authorization: Bearer <token>` (or `?token=`). Random, made by the editor. */
   token: string;
+  /** The token also works for /api/alerts (Home Assistant, a script), and for nothing else of the API. */
+  alerts?: boolean;
 }
 
 /** A push name: lowercase letters, digits, `-` and `_`, 1 to 40, not starting with `-` or `_`. */

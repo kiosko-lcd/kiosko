@@ -598,6 +598,17 @@ function Push({ id }: { id: string }) {
                   <Icon name="copy" size={13} />
                 </button>
               </div>
+              <label class="check small">
+                <input type="checkbox" checked={!!h.alerts} onChange={(e) => {
+                  const on = (e.target as HTMLInputElement).checked;
+                  edit((d) => {
+                    const x = d.push?.hooks.find((y) => y.name === h.name);
+                    if (!x) return;
+                    if (on) x.alerts = true;
+                    else delete x.alerts;
+                  });
+                }} /> {tr('settings.pushAlerts')}
+              </label>
               {open && (
                 <div class="push-try">
                   <span class="muted small">{tr('settings.pushTry')}</span>

@@ -10,6 +10,7 @@
 import { loadConfig, type ActiveAlert } from '@kiosko/core';
 import { pickLocale, type AlertLevel } from '@kiosko/sdk';
 import { runningPort, servesConfig } from '../running-address.ts';
+import { signedFetch } from '../signed-fetch.ts';
 import type { TrayFace } from './tray-icon.ts';
 
 export interface TrayView {
@@ -167,9 +168,10 @@ export function followKiosko(o: TrayCoreOptions): { stop: () => void } {
         // Only the Kiosko of this config: whatever else answers on the port is not it.
         if (!url || !(await servesConfig(url, o.configPath))) throw new Error('no Kiosko of this config answers');
         abort = new AbortController();
-        const res = await fetch(new URL('api/events', url), { signal: abort.signal, headers: { accept: 'text/event-stream' } });
+        const base = new URL(url).origin;
+        const res = await signedFetch(o.configPath, base, '/api/events', { signal: abort.signal, headers: { accept: 'text/event-stream' } });
         if (!res.ok || !res.body) throw new Error(`events: HTTP ${res.status}`);
-        const first = (await (await fetch(new URL('api/alerts', url), { signal: abort.signal })).json()) as { alerts?: ActiveAlert[] };
+        const first = (await (await signedFetch(o.configPath, base, '/api/alerts', { signal: abort.signal })).json()) as { alerts?: ActiveAlert[] };
         seen(url, first.alerts ?? []);
         o.log?.(`tray: following the Kiosko at ${url}`);
         lastWhy = '';

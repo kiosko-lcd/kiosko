@@ -210,6 +210,19 @@ export function pushApi(o: PushApiOptions) {
     return true;
   }
 
+  /**
+   * Whether this request carries, as `Authorization: Bearer`, the token of a push name that may also post alerts
+   * (`alerts: true`): Home Assistant's `rest_command` and scripts use /api/alerts with it, not with the editor's
+   * session. Counted in that name's bucket.
+   */
+  function alertsToken(req: IncomingMessage): boolean {
+    const h = req.headers.authorization;
+    if (typeof h !== 'string' || !h.startsWith('Bearer ')) return false;
+    const got = h.slice(7).trim();
+    const hook = hooks(o.runtime.config).find((x) => x.alerts === true && sameToken(got, x.token));
+    return !!hook && allowed(hook.name);
+  }
+
   /** For the editor: when each name last got something. */
   const status = () => hooks(o.runtime.config).map((h) => ({ name: h.name, at: store.get(h.name)?.at ?? null }));
 
@@ -222,7 +235,7 @@ export function pushApi(o: PushApiOptions) {
     }
   }
 
-  return { handle, status, close };
+  return { handle, alertsToken, status, close };
 }
 
 /** Where the payloads are kept, in Kiosko's folder. */

@@ -14,3 +14,7 @@ dist-demo/
 __pycache__/
 packages/server/native/windows-tray/bin/
 packages/server/native/macos-tray/bin/
+
+# Keys of a running Kiosko, next to the config it uses (examples/…)
+*.running-key
+*.editor-key

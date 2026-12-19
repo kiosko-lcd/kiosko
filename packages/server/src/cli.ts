@@ -33,6 +33,7 @@ import { runService, serviceOptions, servicePlan } from './service.ts';
 import { LAUNCHER_EXE, startHidden } from './win-launcher.ts';
 import { realDiscover, startServer } from './server.ts';
 import { PORT_TRIES, pickPort, runningPort, servesConfig } from './running-address.ts';
+import { editorLink } from './editor-link.ts';
 import { agentTraces, starterConfig, starterPanels } from './starter.ts';
 import { SandboxRefusal, sandboxBanner, sandboxCommand, sandboxConfig, sandboxListen, sandboxTtl } from './sandbox-cli.ts';
 import { listSandboxes, registerSandbox, sandboxLifetime, sandboxRegistryDir, unregisterSandbox } from '@kiosko/core/sandbox';
@@ -288,7 +289,11 @@ async function main(): Promise<void> {
       }
       const other = scriptFontStatus(locale);
       if (other && !other.ok) console.warn(`fonts: ${other.line}`);
-      if (flag('--open')) openBrowser(url);
+      // Once it listens: then this start's key is written, and the editor opens signed in (editor-link.ts).
+      if (flag('--open')) {
+        if (srv.server.listening) openBrowser(editorLink(url, path));
+        else srv.server.once('listening', () => openBrowser(editorLink(url, path)));
+      }
       function stop() {
         rt.stop();
         srv.close();
@@ -308,7 +313,7 @@ async function main(): Promise<void> {
     case 'editor': {
       // Only reads the config: no starter is written for a Kiosko that was never started.
       const { config: cfg } = loadConfig(path);
-      process.exitCode = await editorCommand({ server: { ...cfg.server, port: runningPort(path) ?? cfg.server.port }, flags: { host: opt('--host'), port: opt('--port'), print: flag('--print') }, open: openBrowser, log: (l) => console.log(l) });
+      process.exitCode = await editorCommand({ server: { ...cfg.server, port: runningPort(path) ?? cfg.server.port }, configPath: path, flags: { host: opt('--host'), port: opt('--port'), print: flag('--print'), code: flag('--code'), signOut: flag('--sign-out') }, open: openBrowser, log: (l) => console.log(l) });
       return;
     }
     case 'render': {
@@ -444,7 +449,7 @@ async function main(): Promise<void> {
         startHidden({ node, execArgv: process.execArgv, cli: process.argv[1]!, args, log: join(kioskoHome(), 'kiosko.log') });
         if (flag('--open')) for (let i = 0; i < 40 && !(await up()); i++) await new Promise((r) => setTimeout(r, 500));
       }
-      if (flag('--open')) openBrowser(urlNow());
+      if (flag('--open')) openBrowser(editorLink(urlNow(), path));
       return;
     }
     case 'service': {

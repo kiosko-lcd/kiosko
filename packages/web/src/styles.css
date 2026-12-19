@@ -80,6 +80,12 @@ a { color: var(--accent-2); }
 .boot .logo, .boot-logo { width: 56px; height: 56px; animation: breathe 1.6s ease-in-out infinite; }
 .boot-logo { border-radius: 14px; background: var(--grad); }
 .boot-error { max-width: 520px; margin: 15vh auto; padding: 24px; }
+/* No session (auth.ts): how to open the editor, and a field for a code. */
+.locked code { display: inline-block; padding: 6px 10px; border-radius: 6px; background: var(--panel-2, rgba(127,127,127,.12)); font-size: 14px; }
+.locked form { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin-top: 20px; }
+.locked form label { grid-column: 1 / -1; font-size: 13px; opacity: .8; }
+.locked form input { font: 600 16px/1.2 ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; }
+.locked .error { color: var(--danger, #e5484d); }
 @keyframes breathe { 50% { transform: scale(0.92); opacity: 0.7; } }
 
 /* The start-up animation (src/mascot/splash.ts): Kioskito, over the page, while it loads, in its own orange. */

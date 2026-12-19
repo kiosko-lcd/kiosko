@@ -34,9 +34,9 @@ const until = async (what: () => boolean, ms = 5000) => {
 };
 
 /** The server-sent events of the editor's stream, as they come. */
-async function events(url: string, signal: AbortSignal): Promise<{ event: string; data: any }[]> {
+async function events(url: string, signal: AbortSignal, session: string): Promise<{ event: string; data: any }[]> {
   const got: { event: string; data: any }[] = [];
-  const r = await fetch(url, { signal });
+  const r = await fetch(url, { signal, headers: { authorization: `Bearer ${session}` } });
   void (async () => {
     let buf = '';
     try {
@@ -77,11 +77,11 @@ test('the server commits every change of the config: the runtime takes it, and t
   });
   const ac = new AbortController();
   const call = async (method: string, path: string, body?: unknown, client?: string) => {
-    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1', ...(client ? { 'x-kiosko-client': client } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1', authorization: `Bearer ${srv.auth.session()}`, ...(client ? { 'x-kiosko-client': client } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
   };
   try {
-    const sse = await events(`${base}/api/events`, ac.signal);
+    const sse = await events(`${base}/api/events`, ac.signal, srv.auth.session());
     const configEvents = () => sse.filter((e) => e.event === 'config').map((e) => e.data);
     const put = async (client?: string) => {
       const st = (await call('GET', '/api/state')).body;

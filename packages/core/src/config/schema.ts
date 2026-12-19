@@ -374,6 +374,7 @@ export function configSchema(plugins: readonly PluginDefinition[]): S {
               properties: {
                 name: { type: 'string', pattern: PUSH_NAME_PATTERN, 'x-pattern-hint': 'lowercase letters, digits, "-" and "_", up to 40', description: 'Goes in the URL: /api/push/<name>.' },
                 token: { type: 'string', 'x-secret': true, description: 'Sent as "Authorization: Bearer <token>" (or ?token=). At least 16 characters; the editor makes a random one.' },
+                alerts: { type: 'boolean', default: false, description: 'This token may also post, take away, acknowledge and snooze alerts (/api/alerts, as "Authorization: Bearer <token>"): for Home Assistant or a script. Nothing else of the API.' },
               },
             },
           },

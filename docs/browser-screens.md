@@ -361,7 +361,7 @@ For a network where nothing may travel unencrypted:
 - **The editor** and its API listen on `127.0.0.1`: they never leave this
   computer. To use it from another one, bring it over SSH: `ssh -N -L
   7420:127.0.0.1:7420 you@kiosko-machine`. Don't open it to the network
-  with `--host`: it has no login, so HTTPS wouldn't make that safe.
+  with `--host`: its sessions travel in plain HTTP there.
 - **Wi-Fi screens** (ESP32) encrypt every message after pairing
   (ChaCha20-Poly1305, see [remote-screens.md](remote-screens.md)).
 - **Pushes** from scripts go to the editor's port: on this computer, or

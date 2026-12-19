@@ -27,6 +27,30 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   only the editor can ask, only a `trcc serve` on this machine, and the token
   file comes only from a trcc screen already saved for that address. Found
   in a security review; no report of it being used.
+- **Any program on the computer could drive the editor's API.** Kiosko's
+  editor answered whatever reached `127.0.0.1:7420`: another user of the
+  machine, a container with the host's network or a stray script could read
+  the config with its tokens and passwords, or change it. Now the API wants a
+  session: `kiosko start --open`, `kiosko editor` and the tray open the
+  editor with a link that signs it in once (it works for a minute, one
+  time), and the session lasts a week from the last use. Elsewhere the
+  editor asks for a code: `kiosko editor --code` prints one (8 letters, 5
+  minutes). `kiosko editor --sign-out` closes every session. Kiosko's own
+  commands (`config`, `remote`, `plugins dev`, the tray) sign their requests
+  with the key of the running Kiosko, which only your user can read. Pushes
+  (`/api/push/…`) work as before with their own tokens.
+
+### Changed
+
+- **Scripts that called the editor's API need a token.** `/api/alerts` takes
+  the token of a push name with **This token may also post and take away
+  alerts** ticked (`Authorization: Bearer <token>`); Home Assistant's
+  `rest_command` in [docs/homeassistant.md](docs/homeassistant.md) shows it.
+  The rest of the API is for the editor and Kiosko's commands only. In
+  Docker, `docker exec kiosko kiosko editor --print` gives the sign-in link.
+- **Kiosko checks the `Host` of every request**, also when it listens on
+  the network: its name, `<name>.local` and its addresses are accepted,
+  others get `421`.
 
 ## [0.2.35] - 2026-12-18
 

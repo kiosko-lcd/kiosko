@@ -286,10 +286,13 @@ function starterNamesInUiLanguage(): void {
 
 export async function boot(): Promise<void> {
   document.documentElement.dataset.theme = uiTheme.value;
-  addEventListener('hashchange', () => {
+  const follow = () => {
     view.value = readView();
     route.value = location.hash.replace(/^#\/?/, '');
-  });
+  };
+  addEventListener('hashchange', follow);
+  // The address may have changed since this module read it: a ticket taken out of it (auth.ts).
+  follow();
   const s = await api.state();
   rev = s.rev;
   batch(() => {

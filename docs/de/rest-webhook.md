@@ -240,14 +240,15 @@ Mit eingeschaltetem [Ton](browser-screens.md#ton) des Bildschirms klingt
 jeder Aufruf und wird auf den Browser-Bildschirmen vorgelesen, die die
 Anzeige zeigen.
 
-### Warum Pushes kein `X-Kiosko: 1` brauchen
+### Warum Pushes weder `X-Kiosko: 1` noch eine Sitzung brauchen
 
-Jede andere Anfrage, die etwas ändert, muss den Header `X-Kiosko: 1`
-mitschicken: Eine Webseite, die du besuchst, kann ihn nicht an `127.0.0.1`
+Der Rest der API antwortet nur dem Editor (mit einer Sitzung) und dem
+Terminal (mit einer Signatur), und jede Anfrage, die etwas ändert, muss
+zusätzlich den Header `X-Kiosko: 1` mitschicken: Eine Webseite, die du besuchst, kann ihn nicht an `127.0.0.1`
 senden, ohne dass der Browser vorher Kiosko fragt, und Kiosko sagt nie ja –
 so kann eine Seite den Editor nicht hinter deinem Rücken steuern (CSRF). Ein
 Push bringt sein eigenes Geheimnis mit, das Token, das eine solche Seite
-nicht kennen kann; den Header zusätzlich zu verlangen, würde die Skripte nur
+oder ein anderer Benutzer nicht kennen kann; mehr zu verlangen, würde die Skripte nur
 länger machen. Ein Push kann nur setzen, was sein Name anzeigt; an die
 Konfiguration, die Plugins oder sonst etwas kommt er nicht heran. Die
 `Host`-Prüfung gegen DNS-Rebinding gilt weiterhin.

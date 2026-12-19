@@ -11,12 +11,13 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, openSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { homedir, hostname, release, tmpdir, userInfo } from 'node:os';
+import { homedir, hostname, networkInterfaces, release, tmpdir, userInfo } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize as normPath, resolve } from 'node:path';
 import { THEMES } from '@kiosko/sdk';
 import { CATEGORIES } from '@kiosko/sdk';
 import { buildReport, type Report } from './report.ts';
+import { editorAuth, loadEditorKey, writeEditorKey, type Principal } from './auth.ts';
 import { OFFICIAL_PLUGINS } from './builtin.ts';
 import { PluginAudits } from './plugin-audits.ts';
 import { IntegrityError, PlatformError, installPlugin, packageName, reloadPlugin, removePlugin } from './plugins-manage.ts';
@@ -181,6 +182,9 @@ function png(res: ServerResponse, buf: Buffer, extra: Record<string, string> = {
 
 /** Screen ids must not leak paths into file names or URLs. */
 const safeId = (s: string) => /^[\w.-]{1,80}$/.test(s);
+
+/** GETs an <img> or a download makes (no header): a media token in `?k=` is enough for them. */
+const MEDIA_PATH = /^\/api\/screens\/[^/]+\/frame\.(?:jpg|png)$/;
 
 export function startServer(o: ServerOptions) {
   const { runtime } = o;
@@ -359,7 +363,28 @@ export function startServer(o: ServerOptions) {
   const fullStatus = () => ({ ...runtime.status(), homeassistant: bridge?.status() ?? { enabled: false, state: 'off', error: null }, push: push.status() });
   const statusTimer = setInterval(() => send('status', fullStatus()), 3000);
 
-  const allowedHosts = () => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`, `${o.host}:${port}`]);
+  const loopbackHosts = () => [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`, `${o.host.includes(':') ? `[${o.host}]` : o.host}:${port}`];
+  /**
+   * The Host headers a request may carry (DNS rebinding: a page whose name now points here). On the loopback, only
+   * the loopback's; listening on the network, also this machine's names and addresses, never any other name.
+   */
+  const allowedHosts = () => {
+    const ok = new Set(loopbackHosts().map((h) => h.toLowerCase()));
+    if (isLoopback(o.host)) return ok;
+    const name = hostname().toLowerCase();
+    for (const h of [name, `${name}.local`, name.split('.')[0]!, `${name.split('.')[0]!}.local`]) ok.add(`${h}:${port}`);
+    for (const i of Object.values(networkInterfaces()).flat()) if (i) ok.add(`${i.family === 'IPv6' ? `[${i.address.replace(/%.*$/, '')}]` : i.address}:${port}`.toLowerCase());
+    return ok;
+  };
+
+  // Who may use the API (auth.ts): the editor with a session, the terminal and the tray with a signature.
+  let editorKey: string | null = null;
+  try {
+    editorKey = loadEditorKey(o.configPath);
+  } catch (err) {
+    runtime.log('server', `no editor sessions: can't read or make ${o.configPath}.editor-key (${err instanceof Error ? err.message : String(err)})`);
+  }
+  const auth = editorAuth({ runningKey: () => runningKey, editorKey: () => editorKey, port: () => port });
 
   /**
    * The language the editor speaks to whoever asks: the config's, or with "auto" their browser's (its
@@ -593,6 +618,51 @@ export function startServer(o: ServerOptions) {
     // Before the X-Kiosko check: a push carries its own token instead (see push-api.ts).
     if (p.startsWith('/api/push/') && (await push.handle(req, res, url))) return;
     if (m !== 'GET' && req.headers['x-kiosko'] !== '1') return json(res, 403, { error: 'missing X-Kiosko header' });
+
+    // Open to anyone: what answers here and its version (the tray, health checks), the terminal's proof, getting a
+    // session, and the public certificate of the network screens.
+    const open = (p === '/api/version' && m === 'GET') || (p === '/api/running/proof' && m === 'POST') || p === '/api/auth/session' || (p === '/api/browser/ca.crt' && m === 'GET');
+    let who: Principal | null = null;
+    if (!open) {
+      const pathWithQuery = p + url.search;
+      const media = m === 'GET' && (MEDIA_PATH.test(p) || p === '/api/thumbnail' || p === '/api/screens/export');
+      who = auth.check(req, pathWithQuery, { allowMedia: media, mediaToken: url.searchParams.get('k') });
+      // A push name that may also post alerts (Home Assistant, a script): its token works for /api/alerts.
+      if (!who && /^\/api\/alerts(\/|$)/.test(p) && push.alertsToken(req)) who = { kind: 'terminal' };
+      if (!who) return json(res, 401, { error: 'sign in: open the editor from the tray or with `kiosko editor`', code: 'unauthorized' });
+      if (who.kind === 'session' && who.renew) res.setHeader('x-kiosko-session', who.renew);
+    }
+
+    if (p === '/api/auth/session' && m === 'POST') {
+      if (auth.throttled()) return json(res, 429, { error: 'too many wrong tries: wait a minute', code: 'throttled' });
+      const b = (await body(req, 1024).catch(() => null)) as { credential?: unknown } | null;
+      const got = typeof b?.credential === 'string' ? auth.redeem(b.credential) : null;
+      if (!got) return json(res, 401, { error: 'this link or code is used, expired or wrong: open the editor again from the tray or with `kiosko editor`', code: 'badCredential' });
+      return json(res, 200, got);
+    }
+    // Whether the editor's session still works, and its media token (the editor asks when it opens).
+    if (p === '/api/auth/session' && m === 'GET') {
+      const w = auth.check(req, p + url.search);
+      if (!w || w.kind !== 'session') return json(res, 401, { error: 'no session', code: 'unauthorized' });
+      if (w.renew) res.setHeader('x-kiosko-session', w.renew);
+      return json(res, 200, { ok: true, media: auth.media(w.id) });
+    }
+    // A code to type in the editor (`kiosko editor --code`): the terminal only.
+    if (p === '/api/auth/code' && m === 'POST') {
+      if (who?.kind !== 'terminal' || req.headers.authorization?.startsWith('Bearer ')) return json(res, 403, { error: 'from the terminal only', code: 'notTerminal' });
+      return json(res, 200, auth.newCode());
+    }
+    // Every session ends (a new editor key): `kiosko editor --sign-out`, or the editor's "Sign out everywhere".
+    if (p === '/api/auth/sign-out' && m === 'POST') {
+      if (who?.kind !== 'terminal' && who?.kind !== 'session') return json(res, 403, { error: 'not with this credential', code: 'forbidden' });
+      try {
+        editorKey = writeEditorKey(o.configPath);
+      } catch (err) {
+        return json(res, 500, { error: `can't write a new editor key: ${err instanceof Error ? err.message : String(err)}` });
+      }
+      runtime.log('server', 'signed out: every editor session ended');
+      return json(res, 200, { ok: true });
+    }
 
     if (p === '/api/state' && m === 'GET') return json(res, 200, state(req));
     // The terminal's check that this is the Kiosko using its config before it sends it secrets (running-proof.ts): from this machine only.
@@ -1046,11 +1116,9 @@ export function startServer(o: ServerOptions) {
 
   const server = createServer((req, res) => {
     const host = req.headers.host ?? '';
-    if (o.host === '127.0.0.1' || o.host === 'localhost' || o.host === '::1') {
-      if (!allowedHosts().has(host)) {
-        res.writeHead(421, { 'content-type': 'text/plain' });
-        return void res.end('Misdirected request');
-      }
+    if (!allowedHosts().has(host.toLowerCase())) {
+      res.writeHead(421, { 'content-type': 'text/plain' });
+      return void res.end('Misdirected request: open Kiosko at this machine\'s address or name');
     }
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
@@ -1124,5 +1192,5 @@ export function startServer(o: ServerOptions) {
     clients.clear();
     server.close();
   }
-  return { server, close, updater, screens, networkScreensReady: () => netSync };
+  return { server, close, updater, screens, networkScreensReady: () => netSync, auth };
 }

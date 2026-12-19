@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { effect } from '@preact/signals';
+import { effect, useSignal } from '@preact/signals';
 import { Editor } from './editor/Editor.tsx';
 import { ScreenPills } from './editor/ScreenPills.tsx';
 import { UndoRedo } from './forms/UndoRedo.tsx';
@@ -17,6 +17,8 @@ import { KioskoNotice, kioskoCount, watchKioskoUpdates } from './views/KioskoUpd
 import { Wizard, offerWizard, wizardOpen } from './wizard/Wizard.tsx';
 import { playSplash, wantSplash } from './mascot/splash.ts';
 import { Kioskito } from './kioskito.tsx';
+import { installAuthFetch, locked, redeemCode, takeTicket } from './auth.ts';
+import { ApiError } from './errors.ts';
 
 const NAV: { id: View; icon: string }[] = [
   { id: 'editor', icon: 'layout-dashboard' },
@@ -166,8 +168,41 @@ effect(() => {
 
 // The store's parts (store-kit) show what needs a script only on `html.js`, as on the site.
 document.documentElement.classList.add('js');
+/** No session (auth.ts): how to open the editor signed in, and a field for a code from `kiosko editor --code`. */
+function Locked() {
+  const wrong = useSignal(false);
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    const code = String(new FormData(e.currentTarget as HTMLFormElement).get('code') ?? '');
+    if (await redeemCode(code)) location.reload();
+    else wrong.value = true;
+  };
+  return (
+    <div class="boot-error locked">
+      <Kioskito mood="wow" size={120} />
+      <h1>Kiosko</h1>
+      <p>{t('auth.explain')}</p>
+      <p><code>kiosko editor</code></p>
+      <form onSubmit={(e) => void submit(e)}>
+        <label for="auth-code">{t('auth.codeLabel')}</label>
+        <input class="input" id="auth-code" name="code" autocomplete="off" spellcheck={false} placeholder="XXXX-XXXX" />
+        <button class="btn primary" type="submit">{t('auth.codeButton')}</button>
+      </form>
+      {wrong.value && <p class="error">{t('auth.wrong')}</p>}
+    </div>
+  );
+}
+
+const showLocked = () => render(<Locked />, document.getElementById('app')!);
+if (!KIOSKO_DEMO) {
+  installAuthFetch();
+  // A session that ends while the editor is open (signed out everywhere): the page that says how to open it again.
+  effect(() => {
+    if (locked.value) showLocked();
+  });
+}
 render(<App />, document.getElementById('app')!);
-const booting = boot();
+const booting = (KIOSKO_DEMO ? Promise.resolve() : takeTicket()).then(() => boot());
 // Kioskito says hello while the editor loads (mascot/splash.ts); dialogs wait for it.
 const greeted = wantSplash() ? playSplash(booting) : Promise.resolve();
 booting
@@ -181,6 +216,7 @@ booting
   .catch((err) => {
     const root = document.getElementById('app')!;
     if (KIOSKO_DEMO) root.innerHTML = demoBootError(err);
+    else if (err instanceof ApiError && err.code === 'unauthorized') showLocked();
     // The error is the server's words, which may quote a plugin or the config: text, never markup.
     else render(<div class="boot-error"><Kioskito mood="wow" size={120} /><h1>Kiosko</h1><p>{t('bootError', { error: String(err) })}</p></div>, root);
   });
