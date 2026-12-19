@@ -17,6 +17,17 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+### Security
+
+- **A web page could make Kiosko send a file from your disk to another
+  site.** "Detect panels" asked `trcc serve` at any address given in the
+  request, with a token read from any file given in it, and a page you
+  visited could make that request with an image tag: Kiosko read the file
+  (a one-line one: a token, a credential) and sent it to that address. Now
+  only the editor can ask, only a `trcc serve` on this machine, and the token
+  file comes only from a trcc screen already saved for that address. Found
+  in a security review; no report of it being used.
+
 ## [0.2.35] - 2026-12-18
 
 ### Added

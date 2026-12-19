@@ -757,9 +757,23 @@ export function startServer(o: ServerOptions) {
     }
     if ((p === '/api/browser' || p.startsWith('/api/browser/') || /^\/api\/screens\/[^/]+\/browser\//.test(p)) && (await browser(req, res, p, m))) return;
 
+    // Asks `trcc serve` on this machine which panels it drives. It used to take any `url` and a `tokenFile` from the
+    // query, on a GET a foreign page can make with an <img>: Kiosko read that file and sent it to that address as a
+    // header. Now: the editor's own request only (X-Kiosko), a loopback `trcc serve` only, and the token file only
+    // from a trcc screen already saved for that address.
     if (p === '/api/devices/discover' && m === 'GET') {
+      if (req.headers['x-kiosko'] !== '1') return json(res, 403, { error: 'missing X-Kiosko header' });
       const url0 = url.searchParams.get('url') ?? 'http://127.0.0.1:8099';
-      return json(res, 200, await (o.discover ?? realDiscover)(url0, url.searchParams.get('tokenFile') ?? undefined));
+      let target: URL;
+      try {
+        target = new URL(url0);
+      } catch {
+        return json(res, 400, { error: 'url: not a URL' });
+      }
+      const host = target.hostname.replace(/^\[|\]$/g, '');
+      if (!/^https?:$/.test(target.protocol) || !isLoopback(host)) return json(res, 400, { error: 'url: trcc serve on this machine only (127.0.0.1, localhost, ::1)' });
+      const saved = runtime.config.screens.map((s) => s.device as { driver?: string; url?: string; tokenFile?: string }).find((d) => d.driver === 'trcc' && d.url === url0 && d.tokenFile);
+      return json(res, 200, await (o.discover ?? realDiscover)(url0, saved?.tokenFile));
     }
 
     // The USB devices with a VID:PID plugged in now, serials included, read only (never opened on Linux, never

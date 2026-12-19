@@ -25,7 +25,7 @@ test('the setup wizard’s API: detection with fakes, and its config saved like 
   const asked: string[] = [];
   const fake: Discovered = { trcc: [], usb: [{ serial: 'A1', key: 'A1', width: 1920, height: 462, location: '1-4' }, { serial: 'B2', key: 'B2', width: 0, height: 0, location: '1-5', error: 'LIBUSB_ERROR_ACCESS' }] };
   const configPath = join(dir, 'config.json');
-  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false, discover: async (url) => (asked.push(url), fake) });
+  const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false, discover: async (url, tokenFile) => (asked.push(tokenFile ? `${url} ${tokenFile}` : url), fake) });
   const port = await portOf(srv.server);
   const base = `http://127.0.0.1:${port}`;
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1' }) => {
@@ -38,6 +38,13 @@ test('the setup wizard’s API: detection with fakes, and its config saved like 
     const d = await call('GET', '/api/devices/discover');
     assert.deepEqual(d.body, fake);
     assert.deepEqual(asked, ['http://127.0.0.1:8099']);
+    // A foreign page can make a GET with an <img>: it must not make Kiosko read a file and send it somewhere.
+    assert.equal((await call('GET', '/api/devices/discover', undefined, {})).status, 403, 'not without X-Kiosko');
+    assert.equal((await call('GET', `/api/devices/discover?url=${encodeURIComponent('https://evil.example/')}`)).status, 400, 'not to another machine');
+    assert.equal((await call('GET', `/api/devices/discover?url=${encodeURIComponent('http://127.0.0.1.evil.example:8099')}`)).status, 400, 'not to a name that starts like loopback');
+    assert.equal((await call('GET', `/api/devices/discover?url=${encodeURIComponent('file:///etc/passwd')}`)).status, 400, 'http only');
+    await call('GET', `/api/devices/discover?url=${encodeURIComponent('http://localhost:8099')}&tokenFile=${encodeURIComponent('~/.git-credentials')}`);
+    assert.deepEqual(asked, ['http://127.0.0.1:8099', 'http://localhost:8099'], 'a tokenFile in the query is ignored');
     // What the wizard makes (a file screen here: a test never opens a USB device): its screens, and `setup` so it is not offered again.
     const made = normalize({ ...st.body.config, setup: 'done', screens: [{ ...st.body.config.screens[0], id: 'desk', name: 'Desk', device: { driver: 'file', dir: join(dir, 'frames') } }] });
     assert.equal((await call('PUT', '/api/config', { config: made, baseRev: st.body.rev }, {})).status, 403, 'not from a foreign page');
