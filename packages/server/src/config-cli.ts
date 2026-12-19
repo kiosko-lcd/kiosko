@@ -20,6 +20,8 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { CONFIG_SCHEMA_ID, commitConfig, configSchema, loadConfig, planImport, restrictToOwner, summarizeDiff, validateConfig, type Config, type ImportPlan, type JsonIssue, type Registry, type RiskItem } from '@kiosko/core';
 import { baseAt, localTargets, provesRunning } from './running-proof.ts';
+import { readRunningInfo } from './running-address.ts';
+import { signedFetch } from './signed-fetch.ts';
 import { runningPort } from './running-address.ts';
 import type { Risk } from '@kiosko/sdk';
 import { renderPreviews } from './preview.ts';
@@ -97,7 +99,8 @@ const pluginDefs = (r: Registry) => r.list().map((p) => p.def);
 interface Running {
   base: string;
   rev: number;
-  config: Config;
+  /** Only when `same`: the API answers nobody but the terminal of its own config. */
+  config?: Config;
   servedPath: string;
   /** It serves the config we are about to replace, and proved it (running-proof.ts). */
   same: boolean;
@@ -123,16 +126,34 @@ export async function findRunning(cfg: Config, configPath: string, o: { host?: s
   return first;
 }
 
-async function runningAt(base: string, configPath: string): Promise<Running | null> {
+/** Whether what answers at `base` says, to anyone, that it uses `configPath` (only a Kiosko older than 0.2.36 does). */
+async function claimsConfig(base: string, configPath: string): Promise<boolean> {
   try {
     const r = await fetch(`${base}/api/state`, { signal: AbortSignal.timeout(1500) });
-    if (!r.ok) return null;
+    if (!r.ok) return false;
+    const served = ((await r.json()) as { paths?: { config?: unknown } }).paths?.config;
+    return typeof served === 'string' && resolve(served) === resolve(configPath);
+  } catch {
+    return false;
+  }
+}
+
+async function runningAt(base: string, configPath: string): Promise<Running | null> {
+  try {
+    const v = await fetch(`${base}/api/version`, { signal: AbortSignal.timeout(1500) });
+    if (!v.ok) return null;
+    // Its API answers only the terminal of the config it uses (auth.ts): prove it first, then ask.
+    if (!(await provesRunning(base, configPath))) {
+      // A Kiosko of this config is running (it wrote so), or what answers says it uses this config (a Kiosko from
+      // before 0.2.36 answers that to anyone): yet it can't prove it is that one. Then nothing is written under it.
+      const claims = readRunningInfo(configPath) !== null || (await claimsConfig(base, configPath));
+      return { base, rev: 0, servedPath: '', same: false, unproved: claims };
+    }
+    const r = await signedFetch(configPath, base, '/api/state', { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return { base, rev: 0, servedPath: '', same: false, unproved: true };
     const s = (await r.json()) as { rev?: unknown; config?: Config; paths?: { config?: string } };
     if (typeof s.rev !== 'number' || !s.config) return null;
-    const servedPath = s.paths?.config ?? '';
-    const claims = !!servedPath && resolve(servedPath) === resolve(configPath);
-    const proved = claims && (await provesRunning(base, configPath));
-    return { base, rev: s.rev, config: s.config, servedPath, same: proved, unproved: claims && !proved };
+    return { base, rev: s.rev, config: s.config, servedPath: s.paths?.config ?? configPath, same: true, unproved: false };
   } catch {
     return null;
   }
@@ -244,7 +265,7 @@ async function importCommand(ctx: ConfigCliContext, file: string | undefined, fl
     return 1;
   }
   const running = await findRunning(onDisk.config, path, { host: opts.get('--host'), port: opts.get('--port') });
-  const current = running?.same ? running.config : onDisk.config;
+  const current = running?.same && running.config ? running.config : onDisk.config;
   const reg = await ctx.registry();
   const plan = planImport(input.value, current, pluginDefs(reg));
 
@@ -310,9 +331,9 @@ async function importCommand(ctx: ConfigCliContext, file: string | undefined, fl
   }
   const saved = existsSync(backup) ? `; the previous one is in ${backup}` : '';
   if (running?.same) {
-    const r = await fetch(`${running.base}/api/config`, {
+    const r = await signedFetch(path, running.base, '/api/config', {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', 'x-kiosko': '1', 'x-kiosko-client': 'cli-import' },
+      headers: { 'content-type': 'application/json', 'x-kiosko-client': 'cli-import' },
       body: JSON.stringify({ config: c, baseRev: running.rev }),
       signal: AbortSignal.timeout(15_000),
     }).catch((err: unknown) => err as Error);
@@ -325,7 +346,7 @@ async function importCommand(ctx: ConfigCliContext, file: string | undefined, fl
   } else {
     commitConfig(c, { path, by: { kind: 'cli', command: 'config import' } });
     console.log(`\n${green('Written')} ${path}${saved}.`);
-    if (running) console.log(dim(`The Kiosko at ${running.base} uses another config (${running.servedPath}); it was not touched.`));
+    if (running) console.log(dim(`What answers at ${running.base} is not the Kiosko of this config (another config, or another user's); it was not touched.`));
     else console.log(dim('No running Kiosko answered for this config: it will use the new one when it starts.'));
   }
   if (plan.secrets.toFill.length) console.log(`Fill in ${plural(plan.secrets.toFill.length, 'secret')} in the editor (Settings → Data sources, or the widget's options).`);

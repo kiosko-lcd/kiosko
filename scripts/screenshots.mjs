@@ -3,7 +3,10 @@
 // Kiosko with examples/showcase.json --demo and a browser in a container,
 // so nothing gets installed on your machine.
 //
-//   node scripts/screenshots.mjs <base url> <out dir>
+//   node scripts/screenshots.mjs <editor link> <out dir>
+//
+// The link is the one `kiosko editor --print` gives (with its one-use ticket):
+// it is exchanged for a session once, and every page of the run uses it.
 //
 // `playwright` is resolved from the current directory, not from this repo.
 import { createRequire } from 'node:module';
@@ -12,14 +15,23 @@ import { join } from 'node:path';
 
 const require = createRequire(join(process.cwd(), 'x.js'));
 const { chromium } = require('playwright');
-const [base = 'http://127.0.0.1:7420', out = 'docs/img'] = process.argv.slice(2);
+const [link = 'http://127.0.0.1:7420/', out = 'docs/img'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
+const base = new URL(link).origin;
+const ticket = /#t=([^/&]+)/.exec(link)?.[1];
+const auth = ticket
+  ? await (await fetch(`${base}/api/auth/session`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, body: JSON.stringify({ credential: decodeURIComponent(ticket) }) })).json()
+  : {};
 
 const browser = await chromium.launch();
 
 async function open({ width = 1600, height = 900, theme = 'dark' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
-  await ctx.addInitScript((t) => localStorage.setItem('kiosko.ui', t), theme);
+  await ctx.addInitScript(([t, a]) => {
+    localStorage.setItem('kiosko.ui', t);
+    if (a.session) localStorage.setItem('kiosko.session', a.session);
+    if (a.media) localStorage.setItem('kiosko.media', a.media);
+  }, [theme, auth]);
   const page = await ctx.newPage();
   await page.goto(`${base}/#/editor`);
   await page.waitForSelector('.screen-tab, .page-card');

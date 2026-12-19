@@ -753,10 +753,13 @@ Assistant (**Acknowledge alerts**), or the API:
 | `POST /api/alerts/<id>/snooze` | Hidden for `{ "minutes": 10 }` (1 to 1440), then back if it's still there. |
 | `POST /api/screens/<id>/test-alert` | `{ "level": "critical" }`: how one looks on that screen, for 20 s, whatever its settings. |
 
-Mutating requests need the `X-Kiosko: 1` header, as everywhere in the API:
+From a script or Home Assistant, use the token of a push name that may post
+alerts (**Settings → Integrations → Push**, **This token may also post and
+take away alerts**): the rest of the API answers only the editor and the
+terminal. Mutating requests also need the `X-Kiosko: 1` header:
 
 ```sh
-curl -X POST -H 'X-Kiosko: 1' -H 'content-type: application/json' \
+curl -X POST -H 'X-Kiosko: 1' -H 'Authorization: Bearer <token>' -H 'content-type: application/json' \
   -d '{"id":"door","level":"info","title":"Someone at the door","icon":"bell-ring","ttlMs":60000}' \
   http://127.0.0.1:7420/api/alerts
 ```

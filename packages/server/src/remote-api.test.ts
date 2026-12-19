@@ -39,7 +39,7 @@ test('remote screens: pair from the editor, the key goes to the config, the scre
   const port = await portOf(srv.server);
   rt.start();
   const call = async (method: string, path: string, body?: unknown) => {
-    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json', 'x-kiosko': '1', authorization: `Bearer ${srv.auth.session()}` }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
   };
   const commits: ConfigCommitter[] = [];
@@ -132,7 +132,7 @@ test('remote screens: backlight off while switched off; the firmware offered is 
   const port = await portOf(srv.server);
   rt.start();
   const call = async (method: string, path: string) => {
-    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'x-kiosko': '1' } });
+    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'x-kiosko': '1', authorization: `Bearer ${srv.auth.session()}` } });
     return { status: r.status, body: (await r.json()) as any };
   };
   const remote = async () => (await call('GET', '/api/state')).body.status.screens.find((x: any) => x.id === s.id).device.remote;

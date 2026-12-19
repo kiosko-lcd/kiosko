@@ -17,6 +17,7 @@ import { listSandboxes, type SandboxEntry } from '@kiosko/core/sandbox';
 import { parseSandboxArgs } from './sandbox-args.ts';
 import { SandboxRefusal, sandboxCommand, sandboxConfig, sandboxListen, sandboxTtl } from './sandbox-cli.ts';
 import { freePort } from './listening.test-helper.ts';
+import { signedFetch } from './signed-fetch.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const CLI = join(ROOT, 'packages/server/src/cli.ts');
@@ -201,6 +202,9 @@ test('a sandboxed Kiosko writes nothing outside its folder: config, plugins, cac
   const base = `http://127.0.0.1:${port}`;
   await until('the API answers', async () => (await fetch(`${base}/api/version`).catch(() => null))?.ok ?? false);
   const v = (await (await fetch(`${base}/api/version`)).json()) as { sandbox?: { dir: string; expires: number | null } };
+  // Its API answers its own terminal (signed with the sandbox's running key), like any Kiosko's.
+  const sfetch = (path: string, init: RequestInit = {}) => signedFetch(join(sb, 'kiosko', 'config.json'), base, path, init);
+  assert.equal((await fetch(`${base}/api/state`)).status, 401, 'and nobody else');
   assert.equal(v.sandbox?.dir, resolve(sb));
   assert.ok(v.sandbox.expires && v.sandbox.expires > Date.now());
 
@@ -213,18 +217,18 @@ test('a sandboxed Kiosko writes nothing outside its folder: config, plugins, cac
   assert.ok(f.includes('run/kiosko-cache/probe/probe-cache'), f.join('\n'));
   assert.ok(f.includes('kiosko/data/probe/probe-data'), f.join('\n'));
 
-  const state = (await (await fetch(`${base}/api/state`)).json()) as { sandbox: { dir: string } | null; config: Config; status: { screens: { id: string; device: { code?: string } }[] }; kioskoUpdate: { canUpdate: boolean; blocker: string } };
+  const state = (await (await sfetch('/api/state')).json()) as { sandbox: { dir: string } | null; config: Config; status: { screens: { id: string; device: { code?: string } }[] }; kioskoUpdate: { canUpdate: boolean; blocker: string } };
   assert.equal(state.sandbox?.dir, resolve(sb));
   assert.equal(state.kioskoUpdate.canUpdate, false);
   assert.equal(state.kioskoUpdate.blocker, 'sandbox');
   const usbId = state.config.screens.find((s) => s.name === 'USB')!.id;
   assert.equal(state.status.screens.find((s) => s.id === usbId)?.device.code, 'sandboxOff');
   // Remote screens: refused.
-  const remote = await fetch(`${base}/api/remote/discover`, { headers: { 'x-kiosko': '1' } });
+  const remote = await sfetch('/api/remote/discover');
   assert.equal(remote.status, 403);
   // Network screens: on, as in the config, but on 127.0.0.1 only, not on 0.0.0.0 as the config says.
   let net: { listening: boolean; host: string; port: number; sandboxed?: boolean } | null = null;
-  await until('the network-screens server listens', async () => (net = (await (await fetch(`${base}/api/browser`, { headers: { 'x-kiosko': '1' } })).json()) as typeof net)?.listening === true);
+  await until('the network-screens server listens', async () => (net = (await (await sfetch('/api/browser')).json()) as typeof net)?.listening === true);
   assert.deepEqual([net!.host, net!.port, net!.sandboxed], ['127.0.0.1', NET_PORT, true]);
   assert.ok(await accepts('127.0.0.1', NET_PORT));
   const lan = Object.values(networkInterfaces()).flatMap((l) => l ?? []).filter((i) => i.family === 'IPv4' && !i.internal).map((i) => i.address);
@@ -236,7 +240,7 @@ test('a sandboxed Kiosko writes nothing outside its folder: config, plugins, cac
 
   // The editor saves into the sandbox's copy, never into the config it was copied from.
   const changed = { ...state.config, screens: state.config.screens.map((s) => ({ ...s, name: `${s.name} (edited)` })) };
-  const put = await fetch(`${base}/api/config`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-kiosko': '1' }, body: JSON.stringify({ config: changed }) });
+  const put = await sfetch('/api/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ config: changed }) });
   assert.equal(put.status, 200);
   assert.match(readFileSync(join(sb, 'kiosko', 'config.json'), 'utf8'), /Frames A \(edited\)/);
   assert.doesNotMatch(readFileSync(prodConfig, 'utf8'), /edited/);

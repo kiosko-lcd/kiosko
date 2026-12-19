@@ -229,15 +229,16 @@ network screens' card link to it.
 With the screen's [sound](browser-screens.md#sound) on, each call chimes
 and is read aloud on the browser screens that show the board.
 
-### Why pushes don't need `X-Kiosko: 1`
+### Why pushes don't need `X-Kiosko: 1` or a session
 
-Every other request that changes something must carry the `X-Kiosko: 1`
-header: a web page you visit can't send it to `127.0.0.1` without the
-browser asking Kiosko first, and Kiosko never says yes, so a page can't drive
-the editor behind your back (CSRF). A push carries its own secret, the token,
-which such a page can't know, so asking for the header too would only make
-scripts longer. A push can only set what its name shows; it can't touch the
-config, the plugins or anything else. The `Host` check that stops DNS
+The rest of the API answers only the editor (with a session) and the
+terminal (with a signature), and every request that changes something must
+also carry the `X-Kiosko: 1` header: a web page you visit can't send it to
+`127.0.0.1` without the browser asking Kiosko first, and Kiosko never says
+yes, so a page can't drive the editor behind your back (CSRF). A push carries
+its own secret, the token, which such a page or another user can't know, so
+asking for more would only make scripts longer. A push can only set what its
+name shows; it can't touch the config, the plugins or anything else. The `Host` check that stops DNS
 rebinding still applies.
 
 ## Recipes

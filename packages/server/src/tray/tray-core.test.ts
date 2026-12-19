@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { writeRunningKey } from '../running-proof.ts';
+import { answerProof } from '../proving-server.test-helper.ts';
 import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
@@ -55,12 +60,17 @@ test('server-sent events: split across chunks, several in one, comments and ping
 });
 
 test('following a Kiosko: only the one of this config, its alerts live, asleep when it stops, back when it returns', async () => {
-  const configPath = '/tmp/kiosko-tray-test/config.json';
+  const dir = mkdtempSync(join(tmpdir(), 'kiosko-tray-test-'));
+  const configPath = join(dir, 'config.json');
+  const key = writeRunningKey(configPath);
+  // What the fake Kiosko proves with: another key (another config's Kiosko) first, then this config's.
   let servedPath = '/somewhere/else.json';
   let alerts: ActiveAlert[] = [alert('a', 'warn')];
   const streams = new Set<ServerResponse>();
   const srv = createServer((req, res) => {
-    if (req.url === '/api/state') return void res.end(JSON.stringify({ paths: { config: servedPath } }));
+    if (req.url === '/api/version') return void res.end('{"version":"9"}');
+    if (req.url === '/api/running/proof') return void answerProof(req, res, servedPath === configPath ? key : 'D'.repeat(43));
+    if (servedPath === configPath && !String(req.headers.authorization ?? '').startsWith('Kiosko ')) return void res.writeHead(401).end('{}');
     if (req.url === '/api/alerts') return void res.end(JSON.stringify({ alerts }));
     if (req.url === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream' });

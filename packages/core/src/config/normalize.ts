@@ -34,7 +34,7 @@ export const KNOWN_KEYS = {
   networkScreens: ['enabled', 'host', 'port', 'tls', 'pushes'],
   tls: ['mode', 'cert', 'key', 'passphrase', 'names', 'redirect'],
   push: ['hooks'],
-  pushHook: ['name', 'token'],
+  pushHook: ['name', 'token', 'alerts'],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The keys of `o` that are not in `known`, as written. */
@@ -135,7 +135,7 @@ function normalizePush(p: Partial<NonNullable<Config['push']>>): NonNullable<Con
     const n = String(h.name ?? '').trim().toLowerCase();
     if (!name.test(n) || seen.has(n)) return [];
     seen.add(n);
-    return [{ ...unknownKeys(h, KNOWN_KEYS.pushHook), name: n, token: typeof h.token === 'string' ? h.token.trim() : '' }];
+    return [{ ...unknownKeys(h, KNOWN_KEYS.pushHook), name: n, token: typeof h.token === 'string' ? h.token.trim() : '', ...(h.alerts === true ? { alerts: true } : {}) }];
   });
   return { ...unknownKeys(p, KNOWN_KEYS.push), hooks };
 }

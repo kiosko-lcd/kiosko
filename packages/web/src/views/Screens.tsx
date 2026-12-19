@@ -6,6 +6,7 @@
  * or with Alt + ↑ ↓ on it, a screen is copied from its "More" menu (views/screens-edit.ts), and the
  * view has undo and redo (its buttons are in the top bar, forms/UndoRedo.tsx).
  */
+import { withMedia } from '../auth.ts';
 import { signal } from '@preact/signals';
 import { typed } from '../forms/ime.ts';
 import type { ComponentChildren } from 'preact';
@@ -585,7 +586,7 @@ function ScreenActions({ s, compact = false }: { s: Screen; compact?: boolean })
         <button class={exportClass} title={compact ? tr('screens.export') : undefined} onClick={() => exportScreen(s.id)}>
           <Icon name="download" size={14} /> {exportLabel}
         </button>
-      ) : <a class={exportClass} title={compact ? tr('screens.export') : undefined} href={`/api/screens/export?id=${encodeURIComponent(s.id)}`} download>
+      ) : <a class={exportClass} title={compact ? tr('screens.export') : undefined} href={withMedia(`/api/screens/export?id=${encodeURIComponent(s.id)}`)} download>
         <Icon name="download" size={14} /> {exportLabel}
       </a>}
       <MenuButton label={tr('screens.moreActions')} icon="ellipsis" items={more} onPick={(what) => {

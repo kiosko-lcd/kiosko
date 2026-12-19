@@ -32,7 +32,7 @@ async function serve(o: { install?: InstallInfo; demo?: boolean; latest?: string
     selfUpdate: { run, restartHow: 'systemd', mark: () => undefined, registry: 'https://registry.npmjs.org' },
   });
   const port = await portOf(srv.server);
-  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1' }) => {
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1', authorization: `Bearer ${srv.auth.session()}` }) => {
     const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
   };

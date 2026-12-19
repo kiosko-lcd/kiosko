@@ -71,21 +71,25 @@ test('the running file of a process that is gone (a crash, a power cut), or a br
   }
 });
 
-test('servesConfig: only a Kiosko that says it serves this config, not whatever answers on the port', async () => {
+test('servesConfig: only the Kiosko that proves it runs with this config, not whatever answers on the port', async () => {
   const { createServer: http } = await import('node:http');
+  const { answerProof } = await import('./proving-server.test-helper.ts');
+  const { writeRunningKey } = await import('./running-proof.ts');
   const dir = mkdtempSync(join(tmpdir(), 'kiosko-running-'));
   const config = join(dir, 'config.json');
-  let served = config;
+  const key = writeRunningKey(config);
+  let holds = key;
   const s = http((req, res) => {
-    if (req.url !== '/api/state') return void res.writeHead(404).end();
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ paths: { config: served } }));
+    if (req.url === '/api/version') return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"version":"9"}');
+    if (req.url === '/api/running/proof') return void answerProof(req, res, holds);
+    res.writeHead(404).end();
   });
   await new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok));
   const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}/`;
   try {
     assert.equal(await servesConfig(url, config), true);
-    served = join(dir, 'other.json');
-    assert.equal(await servesConfig(url, config), false);
+    holds = 'C'.repeat(43);
+    assert.equal(await servesConfig(url, config), false, 'another key: another Kiosko (or another user\'s program)');
     assert.equal(await servesConfig('http://127.0.0.1:1/', config), false);
   } finally {
     s.close();

@@ -9,15 +9,23 @@ docker run -d --name kiosko --restart unless-stopped --network host \
   -v kiosko-data:/data ghcr.io/kiosko-lcd/kiosko:latest
 ```
 
-Then open **http://127.0.0.1:7420/** on that machine. On a machine you
-reach over SSH (a NAS, a Pi), bring the editor to yours first:
+The editor answers only with a session. Ask the container for a link that
+opens it signed in (once, within a minute):
+
+```sh
+docker exec kiosko kiosko editor --print
+```
+
+and open it on that machine. On a machine you reach over SSH (a NAS, a Pi),
+bring the editor to yours first, on the same port:
 
 ```sh
 ssh -N -L 7420:127.0.0.1:7420 you@the-server
 ```
 
-and open http://127.0.0.1:7420/ on your computer. The editor has no login,
-so it listens on `127.0.0.1` only, in the container as anywhere else.
+then open the link on your computer. Or open http://127.0.0.1:7420/ and type
+the code `docker exec kiosko kiosko editor --code` gives. The editor listens
+on `127.0.0.1` only, in the container as anywhere else.
 
 With Docker Compose: [docker/compose.yaml](../docker/compose.yaml), then
 `docker compose up -d`.

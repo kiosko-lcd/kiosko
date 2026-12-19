@@ -36,7 +36,9 @@ docker run --rm \
     # shots must not show the editor's SANDBOX badge.
     export KIOSKO_HOME=/tmp/kiosko-home
     node --conditions=source packages/server/src/cli.ts start --config examples/showcase.json --demo --port 7420 >/tmp/server.log 2>&1 &
-    for i in $(seq 60); do curl -sf http://127.0.0.1:7420/api/state >/dev/null && break; sleep 1; done
+    for i in $(seq 60); do curl -sf http://127.0.0.1:7420/api/version >/dev/null && break; sleep 1; done
     mkdir -p /tmp/pw && cd /tmp/pw && npm install --no-audit --no-fund playwright@1.55.0 >/dev/null 2>&1
-    node /w/kiosko/scripts/screenshots.mjs http://127.0.0.1:7420 /out || { tail -30 /tmp/server.log; exit 1; }
+    # The editor answers only with a session: a one-use link from the terminal (kiosko editor --print).
+    link="$(cd /w/kiosko && node --conditions=source packages/server/src/cli.ts editor --print --config examples/showcase.json | sed -n "s/^Open within a minute, once: //p")"
+    node /w/kiosko/scripts/screenshots.mjs "$link" /out || { tail -30 /tmp/server.log; exit 1; }
   '

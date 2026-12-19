@@ -18,6 +18,8 @@ import { kioskoHome, systemLocale, type ActiveAlert } from '@kiosko/core';
 import { utf16File, windowsLogonTask } from '../service.ts';
 import { ensureLauncher } from '../win-launcher.ts';
 import { followKiosko, trayTexts, type TrayView } from './tray-core.ts';
+import { editorLink } from '../editor-link.ts';
+import { signedFetch } from '../signed-fetch.ts';
 
 const say = (line: string) => console.log(`[${new Date().toLocaleTimeString()}] ${line}`);
 
@@ -30,9 +32,9 @@ function openUrl(url: string): void {
   }
 }
 
-async function act(url: string, alert: ActiveAlert, action: 'snooze' | 'ack'): Promise<void> {
+async function act(configPath: string, url: string, alert: ActiveAlert, action: 'snooze' | 'ack'): Promise<void> {
   try {
-    const r = await fetch(new URL(`api/alerts/${encodeURIComponent(alert.id)}/${action}`, url), { method: 'POST', headers: { 'x-kiosko': '1', 'content-type': 'application/json' }, body: '{}' });
+    const r = await signedFetch(configPath, new URL(url).origin, `/api/alerts/${encodeURIComponent(alert.id)}/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     if (!r.ok) say(`tray: ${action} ${alert.id}: HTTP ${r.status}`);
   } catch (err) {
     say(`tray: ${action} ${alert.id}: ${err instanceof Error ? err.message : String(err)}`);
@@ -187,18 +189,20 @@ export async function trayCommand(argv: string[], o: { configPath: string; expli
     quit = done;
     for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.once(sig, () => done());
   });
+  // The editor opens signed in: a ticket for this Kiosko goes with the address (editor-link.ts).
+  const open = (url: string) => openUrl(editorLink(url, o.configPath));
   let tray: { show: (v: TrayView) => Promise<void>; notify: (a: ActiveAlert, url: string) => Promise<void>; close: () => void };
   if (process.platform === 'win32' || process.platform === 'darwin') {
     const { helperTray } = await import('./tray-helper.ts');
     try {
-      tray = await helperTray({ open: openUrl, texts, quitLabel: process.platform === 'darwin' ? texts.quitMenuBar : texts.quitTaskbar, quit: () => quit(), log: say });
+      tray = await helperTray({ open, texts, quitLabel: process.platform === 'darwin' ? texts.quitMenuBar : texts.quitTaskbar, quit: () => quit(), log: say });
     } catch (err) {
       console.error(`kiosko tray: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
   } else {
     const { linuxTray } = await import('./tray-linux.ts');
-    tray = await linuxTray({ open: openUrl, act: (u, a, w) => void act(u, a, w), texts, quit: () => quit(), cacheDir: join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'kiosko-tray'), log: say });
+    tray = await linuxTray({ open, act: (u, a, w) => void act(o.configPath, u, a, w), texts, quit: () => quit(), cacheDir: join(process.env.XDG_RUNTIME_DIR || tmpdir(), 'kiosko-tray'), log: say });
   }
   const follow = followKiosko({
     configPath: o.configPath,

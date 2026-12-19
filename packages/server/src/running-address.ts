@@ -11,8 +11,8 @@
  */
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { resolve } from 'node:path';
 import { restrictToOwner } from '@kiosko/core';
+import { provesRunning } from './running-proof.ts';
 
 /** How many ports after the configured one a start tries before it gives up. */
 export const PORT_TRIES = 20;
@@ -97,14 +97,17 @@ export function runningPort(configPath: string): number | null {
   return readRunningInfo(configPath)?.port ?? null;
 }
 
-/** Whether the Kiosko answering at `url` says it serves `configPath` (a quick look, no proof: nothing secret is sent). */
+/**
+ * Whether the Kiosko answering at `url` is the one running with `configPath`: it proves it (running-proof.ts),
+ * which only the Kiosko that wrote this start's key can. Its API answers nobody else anyway (auth.ts).
+ */
 export async function servesConfig(url: string, configPath: string, timeoutMs = 800): Promise<boolean> {
+  const base = new URL(url).origin;
   try {
-    const r = await fetch(new URL('api/state', url), { signal: AbortSignal.timeout(timeoutMs) });
-    if (!r.ok) return false;
-    const served = ((await r.json()) as { paths?: { config?: unknown } }).paths?.config;
-    return typeof served === 'string' && resolve(served) === resolve(configPath);
+    const v = await fetch(`${base}/api/version`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!v.ok) return false;
   } catch {
     return false;
   }
+  return provesRunning(base, configPath);
 }

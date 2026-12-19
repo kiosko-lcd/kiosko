@@ -16,6 +16,7 @@ import { hostname } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { Pairing, REMOTE_PORT, REMOTE_PROTO, REMOTE_PROTO_V1_END, commitConfig, loadConfig, normalize, otaUpdate, probe, remoteBrowser, screenLogs, unpairScreen, type Config, type Registry, type Screen } from '@kiosko/core';
 import { remoteScreen } from './remote-api.ts';
+import { signedFetch } from './signed-fetch.ts';
 
 const say = (s: string) => console.log(s);
 
@@ -33,10 +34,10 @@ async function where(d: { uid: string; host?: string; port?: number }): Promise<
   return { host: f.address, port: f.port };
 }
 
-/** Through the Kiosko running here, if there is one; `null` when there is none. */
-async function viaServer(port: number, path: string, init: RequestInit): Promise<Response | null> {
+/** Through the Kiosko running here, if there is one; `null` when there is none (or it isn't this config's: it can't be signed for). */
+async function viaServer(configPath: string, port: number, path: string, init: RequestInit): Promise<Response | null> {
   try {
-    return await fetch(`http://127.0.0.1:${port}${path}`, { ...init, headers: { 'x-kiosko': '1', ...(init.headers ?? {}) } });
+    return await signedFetch(configPath, `http://127.0.0.1:${port}`, path, init);
   } catch {
     return null;
   }
@@ -86,7 +87,7 @@ export async function remoteCommand(args: string[], o: { configPath: string; por
       const id = encodeURIComponent(s.id);
       const image = sub === 'ota' ? readFileSync(b ?? '') : null;
       if (sub === 'ota' && !b) throw new Error('usage: kiosko remote ota <screen> <firmware.bin>');
-      const r = await viaServer(o.port, `/api/screens/${id}/remote/${sub}`, sub === 'logs' ? {} : { method: 'POST', ...(image ? { body: new Uint8Array(image) } : {}) });
+      const r = await viaServer(o.configPath, o.port, `/api/screens/${id}/remote/${sub}`, sub === 'logs' ? {} : { method: 'POST', ...(image ? { body: new Uint8Array(image) } : {}) });
       if (r && r.status !== 404) {
         const j = (await r.json()) as { error?: string; text?: string };
         if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);

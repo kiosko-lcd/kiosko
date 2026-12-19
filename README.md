@@ -662,10 +662,14 @@ quarter-hour runner becomes an interlude and your own modules run through the
 
 ## Security
 
-The editor listens on `127.0.0.1` only. Mutating requests need an
-`X-Kiosko: 1` header (a foreign web page can't send it without a CORS
-preflight, which is never granted) and the `Host` header is checked against
-DNS rebinding. Screens on the network get a second, separate server (off by
+The editor listens on `127.0.0.1` only, and its API answers nobody without a
+session or a signature: `127.0.0.1` is shared by every user of the computer
+and by containers with the host's network. The tray and `kiosko editor` open
+the editor signed in (a one-use ticket in the address); `kiosko editor
+--code` gives a code to type instead; the terminal signs each request with a
+key only your user can read. Mutating requests also need an `X-Kiosko: 1`
+header (a foreign web page can't send it without a CORS preflight, which is
+never granted) and the `Host` header is checked against DNS rebinding. Screens on the network get a second, separate server (off by
 default) that serves only the viewer, pairing and encrypted frames. Kiosko's
 own plugins run in its process; anyone else's run, by default, in a process
 of their own under Node's permission model, limited to what they declare

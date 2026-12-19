@@ -4,6 +4,7 @@
  * or, on a phone, the pad on screen; only changes are sent, grouped while a
  * request is on its way. The panel's picture is shown live beside it.
  */
+import { withMedia } from '../auth.ts';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import { Icon } from '../icons.tsx';
@@ -191,7 +192,7 @@ export function Play() {
               )}
             </div>
             {screenId && (
-              <img class="play-screen" src={`/api/screens/${encodeURIComponent(screenId)}/frame.jpg?t=${tick}`} alt="" style={{ aspectRatio: `${chosen!.screen.width} / ${chosen!.screen.height}` }} />
+              <img class="play-screen" src={withMedia(`/api/screens/${encodeURIComponent(screenId)}/frame.jpg?t=${tick}`)} alt="" style={{ aspectRatio: `${chosen!.screen.width} / ${chosen!.screen.height}` }} />
             )}
             <p class="muted small">{playing ? tr('play.playing') : tr('play.idle')}</p>
           </>

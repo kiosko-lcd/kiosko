@@ -18,14 +18,14 @@ test('the alerts API: post, list, snooze, ack, take away, a screen\'s test; the 
   const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath: join(dir, 'config.json'), webDir: dir, version: '0', checkUpdates: false, homeassistant: false });
   const port = await portOf(srv.server);
   const base = `http://127.0.0.1:${port}`;
-  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1' }) => {
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1', authorization: `Bearer ${srv.auth.session()}` }) => {
     const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body !== undefined ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
   };
   // The editor's live events.
   const events: string[] = [];
   const ac = new AbortController();
-  const sse = fetch(`${base}/api/events`, { signal: ac.signal }).then(async (r) => {
+  const sse = fetch(`${base}/api/events`, { signal: ac.signal, headers: { authorization: `Bearer ${srv.auth.session()}` } }).then(async (r) => {
     const reader = r.body!.getReader();
     for (;;) {
       const { value, done } = await reader.read();

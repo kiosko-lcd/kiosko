@@ -28,7 +28,7 @@ test('the setup wizard’s API: detection with fakes, and its config saved like 
   const srv = startServer({ runtime: rt, host: '127.0.0.1', port: 0, configPath, webDir: dir, version: '0', checkUpdates: false, homeassistant: false, discover: async (url, tokenFile) => (asked.push(tokenFile ? `${url} ${tokenFile}` : url), fake) });
   const port = await portOf(srv.server);
   const base = `http://127.0.0.1:${port}`;
-  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1' }) => {
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = { 'x-kiosko': '1', authorization: `Bearer ${srv.auth.session()}` }) => {
     const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: r.status, body: (await r.json()) as any };
   };
@@ -39,7 +39,8 @@ test('the setup wizard’s API: detection with fakes, and its config saved like 
     assert.deepEqual(d.body, fake);
     assert.deepEqual(asked, ['http://127.0.0.1:8099']);
     // A foreign page can make a GET with an <img>: it must not make Kiosko read a file and send it somewhere.
-    assert.equal((await call('GET', '/api/devices/discover', undefined, {})).status, 403, 'not without X-Kiosko');
+    assert.equal((await call('GET', '/api/devices/discover', undefined, { authorization: `Bearer ${srv.auth.session()}` })).status, 403, 'not without X-Kiosko');
+    assert.equal((await call('GET', '/api/devices/discover', undefined, { 'x-kiosko': '1' })).status, 401, 'not without a session');
     assert.equal((await call('GET', `/api/devices/discover?url=${encodeURIComponent('https://evil.example/')}`)).status, 400, 'not to another machine');
     assert.equal((await call('GET', `/api/devices/discover?url=${encodeURIComponent('http://127.0.0.1.evil.example:8099')}`)).status, 400, 'not to a name that starts like loopback');
     assert.equal((await call('GET', `/api/devices/discover?url=${encodeURIComponent('file:///etc/passwd')}`)).status, 400, 'http only');

@@ -237,14 +237,15 @@ Con el [sonido](browser-screens.md#sonido) de la pantalla activado, cada
 llamada suena y se lee en voz alta en las pantallas de navegador que
 muestran el panel.
 
-### Por qué los pushes no necesitan `X-Kiosko: 1`
+### Por qué los pushes no necesitan `X-Kiosko: 1` ni sesión
 
-Cualquier otra petición que cambie algo tiene que llevar la cabecera
-`X-Kiosko: 1`: una página web que visites no puede enviarla a `127.0.0.1` sin
+El resto de la API solo responde al editor (con una sesión) y al terminal
+(con una firma), y toda petición que cambie algo tiene que llevar además la
+cabecera `X-Kiosko: 1`: una página web que visites no puede enviarla a `127.0.0.1` sin
 que el navegador pregunte antes a Kiosko, y Kiosko nunca dice que sí, así que
 una página no puede manejar el editor a tus espaldas (CSRF). Un push lleva su
-propio secreto, el token, que esa página no puede conocer, así que pedir
-también la cabecera solo alargaría los scripts. Un push solo puede cambiar lo
+propio secreto, el token, que esa página u otro usuario no pueden conocer,
+así que pedir más solo alargaría los scripts. Un push solo puede cambiar lo
 que muestra su nombre; no puede tocar la configuración, los plugins ni nada
 más. La comprobación de `Host` que frena el DNS rebinding se sigue aplicando.
 
