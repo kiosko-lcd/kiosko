@@ -524,6 +524,11 @@ Ein AMOLED-Bildschirm (die meisten Handys der letzten Jahre, wenige Tablets)
 **brennt ein**, was monatelang stillsteht: Kachelränder, Titel, eine Uhr. Ein
 LCD nicht; für einen Bildschirm, der den ganzen Tag läuft, lieber eins davon.
 
+- **Der Editor warnt**, wenn die Kacheln eines Bildschirms länger als 10
+  Minuten an derselben Stelle bleiben und die Pixelverschiebung klein ist, in
+  der Übersicht des Bildschirms und im Reiter **Bild**, und behebt es mit einem
+  Klick: eine gespiegelte Seite, die sich alle 25 Sekunden mit ihr abwechselt,
+  oder eine Verschiebung um 6 Pixel.
 - *Pixelverschiebung (gegen Einbrennen)* im Reiter **Bild** des
   Bildschirms verschiebt das Bild alle 8 Minuten ein wenig. Auf einem Handy
   sind 2 Pixel wenig: gib ihr in der Konfigurationsdatei mehr,

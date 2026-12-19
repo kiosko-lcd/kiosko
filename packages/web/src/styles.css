@@ -1163,3 +1163,10 @@ ul.plain .pill { margin-left: 6px; }
 .undo-redo { display: flex; align-items: center; gap: 2px; flex: none; }
 /* The colours a panel shows rises and falls in, as on a panel: on its dark glass, in either theme. */
 .rises-sample { display: inline-flex; gap: 10px; padding: 4px 10px; border-radius: 8px; background: #0b0f17; font-weight: 600; }
+
+/* Burn-in warning (screen summary and Picture → Care) */
+.burn-in { display: grid; gap: 6px; margin: 8px 0 0; }
+.burn-in p { margin: 0; }
+.burn-in .wiz-warn { align-items: flex-start; flex-wrap: nowrap; }
+.burn-in .wiz-warn .icon { flex: none; margin-top: 2px; }
+.burn-in-fixes { display: flex; flex-wrap: wrap; gap: 6px; }

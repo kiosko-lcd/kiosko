@@ -513,6 +513,11 @@ tabletas) **se quema** con lo que está quieto durante meses: bordes de
 teselas, títulos, un reloj. Una LCD no; para una pantalla encendida todo el
 día, mejor una LCD.
 
+- **El editor avisa** cuando las teselas de una pantalla se quedan en el mismo
+  sitio más de 10 minutos con un desplazamiento de píxel pequeño, en el resumen
+  de la pantalla y en su pestaña **Imagen**, y lo arregla con un clic: una
+  página en espejo que se turna con ella cada 25 segundos, o un desplazamiento
+  de 6 píxeles.
 - El *Desplazamiento de píxel (anti quemado)*, en la pestaña **Imagen**
   de la pantalla, mueve la imagen un poco cada 8 minutos. En un móvil, 2 píxeles es
   poco: en el archivo de configuración dale más, `"pixelShift": { "enabled":
