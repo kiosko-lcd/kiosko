@@ -101,6 +101,8 @@ prompts you answered in the terminal.
 - A command that is too long, or that has a secret hidden in it, can only be
   denied from the panel. Invisible and text-reordering characters are written
   out (`\u{202e}`).
+- A Deny may carry words (`said`): what the user wants instead. They reach the
+  agent as the user's; an Allow can't have any.
 - Questions and plans (`AskUserQuestion`, `ExitPlanMode`) stay in the terminal.
 - `--ask 120` waits 120 seconds instead of 570. Keep it under the hook's `timeout`.
 

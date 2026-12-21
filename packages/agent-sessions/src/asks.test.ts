@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { MAX_ASK_CHARS, answerAsk, askFrom, isListening, listen, openAsksDir, readAsks, settleAsks, showHidden, stopListening, waitForAnswer, type Ask } from './asks.ts';
+import { MAX_ASK_CHARS, MAX_SAID_CHARS, answerAsk, askFrom, isListening, listen, openAsksDir, readAsks, settleAsks, showHidden, stopListening, waitForAnswer, type Ask } from './asks.ts';
 
 const LISTENING = `listening-${process.pid}`;
 const NOW = 1_800_000_000_000;
@@ -70,16 +70,17 @@ test('answerAsk: once, for an ask that is there, and never allows what is not co
   assert.ok(openAsksDir(dir));
   const put = (a: Ask) => (writeFileSync(join(dir, `${a.id}.ask.json`), JSON.stringify(a)), a.id);
   const id = put(ask('ls'));
-  assert.equal(answerAsk(id, 'allow', dir, NOW), true);
-  assert.equal(answerAsk(id, 'deny', dir, NOW), false, 'the first answer counts');
+  assert.equal(answerAsk(id, { behavior: 'allow' }, dir, NOW), true);
+  assert.equal(answerAsk(id, { behavior: 'deny' }, dir, NOW), false, 'the first answer counts');
   assert.deepEqual(readAsks(dir, NOW), [], 'answered: no longer offered');
   const cut = put(ask('a'.repeat(9999)));
-  assert.equal(answerAsk(cut, 'allow', dir, NOW), false);
-  assert.equal(answerAsk(cut, 'deny', dir, NOW), true);
-  assert.equal(answerAsk('../../etc/x', 'allow', dir, NOW), false);
-  assert.equal(answerAsk('00000000-0000-4000-8000-000000000001', 'allow', dir, NOW), false);
+  assert.equal(answerAsk(cut, { behavior: 'allow' }, dir, NOW), false);
+  assert.equal(answerAsk(cut, { behavior: 'deny' }, dir, NOW), true);
+  assert.equal(answerAsk(put(ask('ls')), { behavior: 'allow', said: 'but first…' }, dir, NOW), false, 'words with an Allow would go unheard');
+  assert.equal(answerAsk('../../etc/x', { behavior: 'allow' }, dir, NOW), false);
+  assert.equal(answerAsk('00000000-0000-4000-8000-000000000001', { behavior: 'allow' }, dir, NOW), false);
   const late = put(ask('ls'));
-  assert.equal(answerAsk(late, 'allow', dir, NOW + 3_600_000), false);
+  assert.equal(answerAsk(late, { behavior: 'allow' }, dir, NOW + 3_600_000), false);
   assert.deepEqual(readAsks(dir, NOW + 3_600_000), []);
   assert.ok(!existsSync(join(dir, `${late}.ask.json`)), 'one past its time is deleted');
 });
@@ -122,11 +123,15 @@ test('waitForAnswer: null at once with no panel, null when the ask is taken away
   listen(dir);
   for (const as of ['allow', 'deny'] as const) {
     const w = waitForAnswer(fresh(), dir, 10);
-    answerAsk((await first(dir)).id, as, dir);
-    assert.equal(await w, as);
+    answerAsk((await first(dir)).id, { behavior: as }, dir);
+    assert.deepEqual(await w, { behavior: as });
     assert.deepEqual(readdirSync(dir), [LISTENING]);
   }
   let w = waitForAnswer(fresh(), dir, 10);
+  answerAsk((await first(dir)).id, { behavior: 'deny', said: ` use\u202e pnpm${'x'.repeat(2000)}` }, dir);
+  const said = (await w)!.said!;
+  assert.ok(said.startsWith('use\\u{202e} pnpm') && said.length === MAX_SAID_CHARS);
+  w = waitForAnswer(fresh(), dir, 10);
   rmSync(join(dir, `${(await first(dir)).id}.ask.json`));
   assert.equal(await w, null);
   // An answer for another ask, or a made-up one, is no answer.
@@ -158,11 +163,14 @@ test('agent-sessions-hook --ask: prints the decision Claude Code takes; silent w
   assert.deepEqual(await hook(dir, request('ls'), ['--provider', 'codex', '--ask']).done, { code: 0, out: '' });
   assert.deepEqual(await hook(dir, 'nonsense', ['--ask']).done, { code: 0, out: '' });
   let h = hook(dir, request('ls'), ['--ask', '20']);
-  answerAsk((await first(dir)).id, 'allow', dir);
+  answerAsk((await first(dir)).id, { behavior: 'allow' }, dir);
   assert.deepEqual(JSON.parse((await h.done).out), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
   h = hook(dir, request('ls'), ['--ask', '20']);
-  answerAsk((await first(dir)).id, 'deny', dir);
+  answerAsk((await first(dir)).id, { behavior: 'deny' }, dir);
   assert.equal(JSON.parse((await h.done).out).hookSpecificOutput.decision.behavior, 'deny');
+  h = hook(dir, request('ls'), ['--ask', '20']);
+  answerAsk((await first(dir)).id, { behavior: 'deny', said: 'use pnpm' }, dir);
+  assert.match(JSON.parse((await h.done).out).hookSpecificOutput.decision.message, /the user said:\nuse pnpm$/);
 });
 
 test('agent-sessions-hook --ask: answered in the terminal, or killed, it goes without a word and leaves nothing', { skip: process.platform === 'win32' }, async (t) => {

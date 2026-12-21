@@ -33,7 +33,16 @@ export const ASK_WAIT_MS = 570_000;
 export const LISTEN_EVERY_MS = 5_000;
 export const LISTEN_STALE_MS = 15_000;
 
+/** Longest instruction that may go with a Deny. */
+export const MAX_SAID_CHARS = 1000;
+
 export type AskBehavior = 'allow' | 'deny';
+
+export interface AskAnswer {
+  behavior: AskBehavior;
+  /** With `deny`: what the user wants instead, in their words. */
+  said?: string;
+}
 
 export interface Ask {
   askVersion: typeof ASK_VERSION;
@@ -178,15 +187,24 @@ export function readAsks(dir = defaultAsksDir(), now = Date.now()): Ask[] {
   return asks.sort((a, b) => a.asked - b.asked || a.id.localeCompare(b.id));
 }
 
+/** An answer that may be taken for this ask; null for anything else. An Allow carries no words: they would go unheard. */
+function validAnswer(ask: Ask, a: any): AskAnswer | null {
+  if (a?.behavior === 'allow') return ask.complete && a.said === undefined ? { behavior: 'allow' } : null;
+  if (a?.behavior !== 'deny') return null;
+  const said = typeof a.said === 'string' ? showHidden(a.said).trim().slice(0, MAX_SAID_CHARS) : '';
+  return said ? { behavior: 'deny', said } : { behavior: 'deny' };
+}
+
 /** Answers an ask. False when it is gone, was answered already, or is to be allowed without being `complete`. */
-export function answerAsk(id: string, behavior: AskBehavior, dir = defaultAsksDir(), now = Date.now()): boolean {
+export function answerAsk(id: string, answer: AskAnswer, dir = defaultAsksDir(), now = Date.now()): boolean {
   if (!ID.test(id)) return false;
   const ask = readJson(askFile(dir, id));
   if (!isAsk(ask) || ask.id !== id || now >= ask.expires) return false;
-  if (behavior === 'allow' && !ask.complete) return false;
+  const valid = validAnswer(ask, answer);
+  if (!valid) return false;
   try {
     // `wx`: two panels answering at once, the first one counts.
-    writeFileSync(answerFile(dir, id), JSON.stringify({ id, behavior, at: now }), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    writeFileSync(answerFile(dir, id), JSON.stringify({ id, ...valid, at: now }), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     return true;
   } catch {
     return false;
@@ -220,7 +238,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Puts the ask where the panels see it and waits. Null: nobody answered here
  * (no panel, no answer in time, the terminal did, Kiosko stopped).
  */
-export async function waitForAnswer(ask: Ask, dir = defaultAsksDir(), pollMs = 150): Promise<AskBehavior | null> {
+export async function waitForAnswer(ask: Ask, dir = defaultAsksDir(), pollMs = 150): Promise<AskAnswer | null> {
   if (!isListening(dir) || !openAsksDir(dir)) return null;
   writeAtomic(askFile(dir, ask.id), ask);
   const drop = () => dropAsk(dir, ask.id);
@@ -233,7 +251,8 @@ export async function waitForAnswer(ask: Ask, dir = defaultAsksDir(), pollMs = 1
   try {
     while (Date.now() < ask.expires && existsSync(askFile(dir, ask.id)) && isListening(dir)) {
       const a = readJson(answerFile(dir, ask.id));
-      if (a?.id === ask.id && (a.behavior === 'deny' || (a.behavior === 'allow' && ask.complete))) return a.behavior;
+      const valid = a?.id === ask.id ? validAnswer(ask, a) : null;
+      if (valid) return valid;
       await sleep(pollMs);
     }
     return null;
@@ -243,12 +262,14 @@ export async function waitForAnswer(ask: Ask, dir = defaultAsksDir(), pollMs = 1
   }
 }
 
-/** What the hook prints for Claude Code to take the answer. */
-export function decisionOutput(behavior: AskBehavior): string {
+/**
+ * What the hook prints for Claude Code to take the answer. "The user said" is
+ * how Claude Code itself passes on what is typed when a prompt is rejected:
+ * worded otherwise, the agent takes it for a tool's output and doesn't follow it.
+ */
+export function decisionOutput({ behavior, said }: AskAnswer): string {
+  const message = said ? `The user doesn't want to run this. To tell you how to proceed, the user said:\n${said}` : 'The user denied this from their Kiosko panel.';
   return JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: 'PermissionRequest',
-      decision: behavior === 'allow' ? { behavior } : { behavior, message: 'The user denied this from their Kiosko panel.' },
-    },
+    hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: behavior === 'allow' ? { behavior } : { behavior, message } },
   });
 }

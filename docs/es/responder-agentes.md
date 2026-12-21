@@ -76,11 +76,11 @@ siquiera necesita Kiosko en marcha:
 | | | |
 |---|---|---|
 | comando | comando | comando |
-| **Denegar** | proyecto y página | **Permitir** |
+| **Denegar** | micrófono, proyecto y página | **Permitir** |
 
-- El comando se lee seguido en las tres teclas de arriba. Si no cabe, la del
-  centro pasa de página, y Permitir no aparece hasta haberlas visto todas (ocho
-  como mucho; más largo, al terminal).
+- El comando se lee seguido en las tres teclas de arriba. Si no cabe, se pasa
+  de página pulsando cualquiera de ellas o «Sigue leyendo», que está donde
+  Permitir hasta haberlas visto todas (ocho como mucho; más largo, al terminal).
 - Permitir son dos pulsaciones, como en el widget. Sin peticiones, sale Kioskito.
 - Mientras corre ocupa las seis teclas: no convive con otro programa que
   maneje el Stream Deck.
@@ -89,6 +89,39 @@ siquiera necesita Kiosko en marcha:
   necesita permiso sobre él.
 - **Funciona también con la sesión bloqueada:** quien llegue a las teclas puede
   aprobar.
+
+### Contestar otra cosa, de viva voz
+
+La tercera respuesta: «no, mejor haz esto». Necesita
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) y un modelo; sin ellos no
+hay tecla de micrófono y todo lo demás funciona igual.
+
+```bash
+kiosko streamdeck --voice-model ~/modelos/ggml-base-q5_1.bin --whisper /ruta/whisper-cli
+```
+
+1. **Mantén pulsado** el micrófono y habla. La tecla está roja mientras graba
+   (30 s como mucho).
+2. Al soltar, lo entendido sale en azul en las tres teclas de arriba.
+3. **Enviar**, **Cancelar** (vuelves a Denegar y Permitir), o el micrófono para
+   repetirlo.
+
+- Es un Denegar con palabras: el comando no se ejecuta y Claude recibe lo que
+  dijiste. **Nada de lo que digas permite nada**; lo que intente después pasa
+  por los permisos de siempre.
+- Si la petición cambia mientras hablas, se apaga el micrófono y se tira lo dicho.
+- El audio no sale de este ordenador ni se escribe en disco: va por tuberías de
+  `pw-record` (o `parec`, `arecord`) a `whisper-cli`. El texto pasa por
+  `~/.aimonitor/asks` unas décimas, como cualquier respuesta, y no se anota en
+  el registro.
+- El idioma es el de `locale` en la configuración de Kiosko.
+- Medido con una grabación sintética de 5 s y el modelo `base-q5_1`: 0,9 s
+  desde que se suelta la tecla. `small` tardó el triple y no acertó más con esa
+  frase.
+- **La redacción importa.** Con «el usuario no lo permite y dice qué hacer en
+  su lugar», Claude (Haiku) lo tomó por texto de una herramienta y no lo siguió
+  en ninguna de 3 pruebas; con la frase que usa el propio Claude Code al
+  rechazar escribiendo («the user said: …»), en las 3.
 
 ## Lo que falta
 

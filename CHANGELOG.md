@@ -27,7 +27,10 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   act: see [docs/es/responder-agentes.md](docs/es/responder-agentes.md) (in
   Spanish).
 - **`kiosko streamdeck`** (experimental, Linux): the same from a Stream Deck
-  Mini. The command is read across its keys, page by page if it is long.
+  Mini. The command is read across its keys, page by page if it is long. With
+  `--voice-model` and whisper.cpp, hold a key and say what to do instead: you
+  read what was understood, and send it. The audio stays on this computer, and
+  nothing you say allows anything.
 - **The editor warns about burn-in.** When a screen's tiles stay in the
   same place for more than 10 minutes and its pixel shift is small, the
   screen's summary and its **Picture** tab say so, and offer two fixes in

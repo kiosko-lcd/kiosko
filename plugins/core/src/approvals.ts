@@ -207,7 +207,7 @@ export const approvals = defineWidget({
     const v = view as ApprovalView | undefined;
     if (event.changedMs < SETTLE_MS || (v && 'done' in v && v.done === ask.id)) return {};
     const at = approvalLayout(box, ask, true);
-    const answer = (as: AskBehavior): { view: ApprovalView } => ({ view: { done: ask.id, as: answerAsk(ask.id, as) ? as : 'late' } });
+    const answer = (as: AskBehavior): { view: ApprovalView } => ({ view: { done: ask.id, as: answerAsk(ask.id, { behavior: as }) ? as : 'late' } });
     if (inside(at.deny, event.x, event.y)) return answer('deny');
     if (!inside(at.allow, event.x, event.y)) return v ? { view: null } : {};
     if (options.confirm && !(v && 'arm' in v && v.arm === ask.id)) return { view: { arm: ask.id } };

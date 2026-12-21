@@ -84,16 +84,21 @@ export function keyReports(key: number, bmp: Buffer): Buffer[] {
   return out;
 }
 
-/** The keys that went down between two states; `held` is updated. */
-export function pressed(report: Uint8Array, held: boolean[]): number[] {
-  const down: number[] = [];
-  if (report[0] !== 0x01) return down;
-  for (let k = 0; k < KEYS; k++) {
-    const on = !!report[k + 1];
-    if (on && !held[k]) down.push(k);
-    held[k] = on;
+export interface KeyChange {
+  key: number;
+  down: boolean;
+}
+
+/** The keys that went down or up between two states; `held` is updated. */
+export function keyChanges(report: Uint8Array, held: boolean[]): KeyChange[] {
+  const changes: KeyChange[] = [];
+  if (report[0] !== 0x01) return changes;
+  for (let key = 0; key < KEYS; key++) {
+    const down = !!report[key + 1];
+    if (down !== !!held[key]) changes.push({ key, down });
+    held[key] = down;
   }
-  return down;
+  return changes;
 }
 
 export interface Deck {
@@ -102,7 +107,7 @@ export interface Deck {
 }
 
 /** Opens it. `onGone`: unplugged. */
-export function openDeck(path: string, onPress: (key: number) => void, onGone: () => void): Deck {
+export function openDeck(path: string, onKey: (change: KeyChange) => void, onGone: () => void): Deck {
   // Without waiting: a read that waits, in one of Node's threads, keeps the process from ending until a key is pressed.
   const fd = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
   const held: boolean[] = [];
@@ -125,7 +130,7 @@ export function openDeck(path: string, onPress: (key: number) => void, onGone: (
       while (open) {
         const n = readSync(fd, report, 0, report.length, null);
         if (!n) return gone();
-        for (const k of pressed(report.subarray(0, n), held)) onPress(k);
+        for (const c of keyChanges(report.subarray(0, n), held)) onKey(c);
       }
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EAGAIN') gone();
