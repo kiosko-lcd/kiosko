@@ -209,6 +209,44 @@ jobs:
       - run: npm run build
 `;
 
+const auditYml = `name: Audit
+
+# Known vulnerabilities and registry signatures of this plugin's dependencies,
+# installed with Kiosko next to it as in development; Kiosko's
+# scripts/audit.mjs says what fails. On every pull request and push to main,
+# every Monday (a new advisory can appear with no change here), and before
+# every npm publish (prepublishOnly).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: kiosko-plugins/\${{ github.event.repository.name }}
+      - uses: actions/checkout@v7
+        with:
+          repository: \${{ github.repository_owner }}/kiosko
+          path: kiosko
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund --ignore-scripts
+        working-directory: kiosko
+      - run: node scripts/audit.mjs
+        working-directory: kiosko
+`;
+
 const buildMjs = `// Bundles the plugin into dist/index.js. What Kiosko itself provides to
 // every plugin (the SDK, the drawing kit, the canvas) stays external: the
 // host resolves those imports to its own copies at load time.
@@ -304,7 +342,7 @@ for (const { dir, def } of loaded) {
       build: 'node build.mjs',
       test: 'node --conditions=source --test "src/**/*.test.ts"',
       check: 'tsc -p tsconfig.json',
-      prepublishOnly: 'npm run build',
+      prepublishOnly: 'node ../../kiosko/scripts/audit.mjs --fresh && npm run build',
     },
     peerDependencies: { '@kiosko/sdk': def.sdk ?? SDK_RANGE },
     devDependencies: Object.fromEntries(Object.entries(devDependencies).sort()),
@@ -316,6 +354,7 @@ for (const { dir, def } of loaded) {
   writeFileSync(join(dir, 'LICENSE'), readFileSync(join(root, 'LICENSE'), 'utf8'));
   mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
   writeFileSync(join(dir, '.github', 'workflows', 'ci.yml'), ciYml);
+  writeFileSync(join(dir, '.github', 'workflows', 'audit.yml'), auditYml);
   writeFileSync(join(dir, 'src', 'kiosko-check.test.ts'), checkTest);
 
   // Screenshots, painted with demo data by Kiosko's own compositor.
