@@ -265,7 +265,8 @@ export async function waitForAnswer(ask: Ask, dir = defaultAsksDir(), pollMs = 1
 /**
  * What the hook prints for Claude Code to take the answer. "The user said" is
  * how Claude Code itself passes on what is typed when a prompt is rejected:
- * worded otherwise, the agent takes it for a tool's output and doesn't follow it.
+ * worded otherwise, or in another language, the agent takes it for a tool's output
+ * and doesn't follow it. It still answers in the language of what was said.
  */
 export function decisionOutput({ behavior, said }: AskAnswer): string {
   const message = said ? `The user doesn't want to run this. To tell you how to proceed, the user said:\n${said}` : 'The user denied this from their Kiosko panel.';

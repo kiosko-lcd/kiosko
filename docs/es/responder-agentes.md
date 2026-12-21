@@ -121,7 +121,10 @@ kiosko streamdeck --voice-model ~/modelos/ggml-base-q5_1.bin --whisper /ruta/whi
 - **La redacción importa.** Con «el usuario no lo permite y dice qué hacer en
   su lugar», Claude (Haiku) lo tomó por texto de una herramienta y no lo siguió
   en ninguna de 3 pruebas; con la frase que usa el propio Claude Code al
-  rechazar escribiendo («the user said: …»), en las 3.
+  rechazar escribiendo («the user said: …»), en las 3. Esa frase va siempre en
+  inglés, aunque hables en español: traducida, le hizo caso en 1 de 4, y sin
+  frase en ninguna (repitió el comando denegado). En inglés, en 4 de 4, y
+  contestando en español.
 
 ## Lo que falta
 
