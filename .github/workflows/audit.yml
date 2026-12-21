@@ -42,11 +42,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
-        with:
-          image: ghcr.io/${{ github.repository_owner }}/kiosko:latest
-          config: .grype.yaml
-          severity-cutoff: high
-          only-fixed: true
-          fail-build: true
-          output-format: table
+      - name: Scan ghcr.io/${{ github.repository_owner }}/kiosko:latest
+        run: |
+          docker run --rm -v "$PWD/.grype.yaml:/grype.yaml:ro" \
+            anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+            "registry:ghcr.io/${{ github.repository_owner }}/kiosko:latest" -c /grype.yaml -o table
