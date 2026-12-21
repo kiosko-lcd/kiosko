@@ -51,13 +51,13 @@ jobs:
           name: kiosko-screen-firmware
           path: firmware/esp32-screen/out/*
 
-  audit:
+  release-audit:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/audit.yml
 
   release:
     # A release ships only what passes the dependency audit.
-    needs: [esp32-screen, audit]
+    needs: [esp32-screen, release-audit]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
