@@ -27,6 +27,9 @@ La documentación no lo dice, así que se midió:
 - Al cancelar en el terminal (Esc), Claude Code mata el hook con SIGTERM, y un
   «permitir» posterior no llega.
 - Al denegar desde el panel, el agente recibe el motivo.
+- Con el modo que usa la app de escritorio, su diálogo también sale a la vez.
+- `claude -p` sí espera al hook antes de denegar, así que ahí no se pregunta al
+  panel: un script se pararía varios minutos.
 
 De punta a punta (Kiosko en sandbox, Chrome emulando un Pixel 7 como pantalla
 y Claude Code real), el hook recoge la respuesta 0,1-0,2 s después del toque.

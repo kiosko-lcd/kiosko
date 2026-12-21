@@ -104,6 +104,7 @@ prompts you answered in the terminal.
 - A Deny may carry words (`said`): what the user wants instead. They reach the
   agent as the user's; an Allow can't have any.
 - Questions and plans (`AskUserQuestion`, `ExitPlanMode`) stay in the terminal.
+- In `claude -p` it doesn't ask: Claude Code would wait for the answer there.
 - `--ask 120` waits 120 seconds instead of 570. Keep it under the hook's `timeout`.
 
 `@loksly/agent-sessions/asks` has the functions for other clients: `listen`,

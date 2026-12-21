@@ -46,7 +46,8 @@ try {
       }
     }
     const askMs = time('--ask', ASK_WAIT_MS);
-    if (askMs) {
+    // `claude -p` waits for this hook before it denies: a script nobody looks at would stop for minutes.
+    if (askMs && process.env.CLAUDE_CODE_ENTRYPOINT !== 'sdk-cli') {
       const ask = askFrom(provider, data, Date.now(), askMs);
       const answer = ask && (await waitForAnswer(ask));
       if (answer) process.stdout.write(decisionOutput(answer));

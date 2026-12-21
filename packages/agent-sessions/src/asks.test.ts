@@ -147,8 +147,8 @@ test('waitForAnswer: null at once with no panel, null when the ask is taken away
 });
 
 const CLI = fileURLToPath(new URL('./cli.ts', import.meta.url));
-function hook(dir: string, data: unknown, args: string[] = []) {
-  const p = spawn(process.execPath, ['--conditions=source', CLI, ...args], { env: { ...process.env, AGENT_SESSIONS_DIR: join(dir, '..', 'sessions') }, stdio: ['pipe', 'pipe', 'inherit'] });
+function hook(dir: string, data: unknown, args: string[] = [], entry = 'cli') {
+  const p = spawn(process.execPath, ['--conditions=source', CLI, ...args], { env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: entry, AGENT_SESSIONS_DIR: join(dir, '..', 'sessions') }, stdio: ['pipe', 'pipe', 'inherit'] });
   let out = '';
   p.stdout.on('data', (d) => (out += d));
   p.stdin.end(typeof data === 'string' ? data : JSON.stringify(data));
@@ -162,6 +162,7 @@ test('agent-sessions-hook --ask: prints the decision Claude Code takes; silent w
   assert.deepEqual(await hook(dir, request('ls')).done, { code: 0, out: '' });
   assert.deepEqual(await hook(dir, request('ls'), ['--provider', 'codex', '--ask']).done, { code: 0, out: '' });
   assert.deepEqual(await hook(dir, 'nonsense', ['--ask']).done, { code: 0, out: '' });
+  assert.deepEqual(await hook(dir, request('ls'), ['--ask'], 'sdk-cli').done, { code: 0, out: '' }, 'a script does not wait');
   let h = hook(dir, request('ls'), ['--ask', '20']);
   answerAsk((await first(dir)).id, { behavior: 'allow' }, dir);
   assert.deepEqual(JSON.parse((await h.done).out), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
