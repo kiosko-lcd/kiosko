@@ -14,7 +14,7 @@ cualquier pantalla táctil de Kiosko, sin ir a su terminal.
 4. El toque escribe `<id>.answer.json`; el hook lo lee y se lo dice a Claude.
 
 El hook solo espera si Kiosko dice que hay un widget puesto (el fichero
-`listening`, que se renueva cada 5 s y caduca a los 15).
+`listening-<pid>`, que se renueva cada 5 s y caduca a los 15).
 
 ## Lo que se comprobó con Claude Code 2.1.353
 
@@ -67,8 +67,33 @@ y Claude Code real), el hook recoge la respuesta 0,1-0,2 s después del toque.
 
 En el móvil, el primer toque solo pone la pantalla completa.
 
+## Con un Stream Deck Mini
+
+`kiosko streamdeck` (desde el clon: `node --conditions=source
+packages/server/src/cli.ts streamdeck`) responde sin móvil ni widget, y ni
+siquiera necesita Kiosko en marcha:
+
+| | | |
+|---|---|---|
+| comando | comando | comando |
+| **Denegar** | proyecto y página | **Permitir** |
+
+- El comando se lee seguido en las tres teclas de arriba. Si no cabe, la del
+  centro pasa de página, y Permitir no aparece hasta haberlas visto todas (ocho
+  como mucho; más largo, al terminal).
+- Permitir son dos pulsaciones, como en el widget. Sin peticiones, sale Kioskito.
+- Mientras corre ocupa las seis teclas: no convive con otro programa que
+  maneje el Stream Deck.
+- Solo en Linux y con el Mini (0fd9:0063; la revisión 0fd9:0090 usa el mismo
+  protocolo, sin probar). Lee y escribe `/dev/hidraw*`, así que tu usuario
+  necesita permiso sobre él.
+- **Funciona también con la sesión bloqueada:** quien llegue a las teclas puede
+  aprobar.
+
 ## Lo que falta
 
+- Stream Deck: otros modelos, brillo, arrancarlo con la sesión, y que no
+  permita con la sesión bloqueada.
 - Si permites en el terminal un comando largo, su petición sigue en el panel
   hasta que el comando termina.
 - Contestar preguntas y planes, y «permitir siempre».

@@ -63,7 +63,9 @@ export function defaultAsksDir(env: NodeJS.ProcessEnv = process.env): string {
 
 const askFile = (dir: string, id: string) => join(dir, `${id}.ask.json`);
 const answerFile = (dir: string, id: string) => join(dir, `${id}.answer.json`);
-const listeningFile = (dir: string) => join(dir, 'listening');
+/** One per process: a panel that stops must not speak for another that goes on. */
+const LISTENING = 'listening-';
+const listeningFile = (dir: string) => join(dir, `${LISTENING}${process.pid}`);
 /** Ids are ours (`randomUUID`): anything else never becomes a path. */
 const ID = /^[0-9a-f-]{36}$/;
 
@@ -128,10 +130,20 @@ function readJson(path: string): any {
   }
 }
 
+function listeners(dir: string): [string, number][] {
+  try {
+    return readdirSync(dir).filter((n) => n.startsWith(LISTENING)).map((n) => [n, statSync(join(dir, n), { throwIfNoEntry: false })?.mtimeMs ?? 0]);
+  } catch {
+    return [];
+  }
+}
+
 /** A panel says it is there to show asks (call it every `LISTEN_EVERY_MS`). */
 export function listen(dir = defaultAsksDir()): boolean {
   if (!openAsksDir(dir)) return false;
   writeFileSync(listeningFile(dir), '', { mode: 0o600 });
+  // Those of panels that were killed.
+  for (const [name, at] of listeners(dir)) if (Date.now() - at > 10 * LISTEN_STALE_MS) rmSync(join(dir, name), { force: true });
   return true;
 }
 
@@ -140,11 +152,7 @@ export function stopListening(dir = defaultAsksDir()): void {
 }
 
 export function isListening(dir = defaultAsksDir(), now = Date.now()): boolean {
-  try {
-    return now - statSync(listeningFile(dir)).mtimeMs < LISTEN_STALE_MS;
-  } catch {
-    return false;
-  }
+  return listeners(dir).some(([, at]) => now - at < LISTEN_STALE_MS);
 }
 
 function isAsk(x: any): x is Ask {

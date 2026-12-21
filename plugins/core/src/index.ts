@@ -505,4 +505,5 @@ export default definePlugin({
 });
 
 export { jsonList, jsonText, jsonValue, push, pushSource, kioskito, approvals, asksSource };
+export { drawKioskito } from './kioskito.ts';
 export { pushes, PushStore, PUSH_LIMITS, PUSH_NAME, type PushData, type PushEntry } from './push-store.ts';

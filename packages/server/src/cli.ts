@@ -43,6 +43,7 @@ const USAGE = `Kiosko ${VERSION}: a widget mosaic for USB LCD panels
 
   kiosko start [--port 7420] [--host 127.0.0.1] [--config file] [--open] [--demo]
   kiosko editor [--print]                    open the editor of the Kiosko running here
+  kiosko streamdeck                         answer your AI agents' permission prompts from a Stream Deck Mini (Linux)
   kiosko tray [install|uninstall]            Kioskito in the desktop's tray: opens the editor, tells the alerts (Linux)
   kiosko render [--screen id|name] [--page id|name] [--out frame.png] [--live]
   kiosko import-aimonitor [--from ~/.aimonitor/config.json] [--with-secrets] [--write]
@@ -308,6 +309,12 @@ async function main(): Promise<void> {
       if (sandbox) refuse('kiosko tray: not in a sandbox (the tray follows the real Kiosko)');
       const { trayCommand } = await import('./tray/tray-cli.ts');
       process.exitCode = await trayCommand(argv.slice(1), { configPath: path, explicitConfig: !!opt('--config') });
+      return;
+    }
+    case 'streamdeck': {
+      if (sandbox) refuse('kiosko streamdeck: not in a sandbox (it drives real hardware)');
+      const { streamDeckCommand } = await import('./streamdeck/streamdeck-cli.ts');
+      process.exitCode = await streamDeckCommand({ configPath: path });
       return;
     }
     case 'editor': {

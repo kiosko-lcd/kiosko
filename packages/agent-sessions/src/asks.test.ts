@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { MAX_ASK_CHARS, answerAsk, askFrom, listen, openAsksDir, readAsks, settleAsks, showHidden, stopListening, waitForAnswer, type Ask } from './asks.ts';
+import { MAX_ASK_CHARS, answerAsk, askFrom, isListening, listen, openAsksDir, readAsks, settleAsks, showHidden, stopListening, waitForAnswer, type Ask } from './asks.ts';
 
+const LISTENING = `listening-${process.pid}`;
 const NOW = 1_800_000_000_000;
 const request = (command: string, o: Record<string, unknown> = {}) => ({ session_id: 's1', cwd: '/work/repo', hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command, description: 'harmless' }, ...o });
 const ask = (command: string, o: Record<string, unknown> = {}, now = NOW) => askFrom('claude', request(command, o), now)!;
@@ -24,6 +25,18 @@ async function first(dir: string): Promise<Ask> {
   }
   throw new Error('no ask');
 }
+
+test('listen: one panel that stops does not speak for another', (t) => {
+  const dir = folder(t);
+  listen(dir);
+  writeFileSync(join(dir, 'listening-1'), '');
+  stopListening(dir);
+  assert.ok(isListening(dir));
+  utimesSync(join(dir, 'listening-1'), 1, 1);
+  assert.ok(!isListening(dir));
+  listen(dir);
+  assert.deepEqual(readdirSync(dir), [LISTENING], 'one that was killed is cleaned up');
+});
 
 test('askFrom: the whole command and every other input, without the words the model says of it', () => {
   const a = ask('npm test');
@@ -111,7 +124,7 @@ test('waitForAnswer: null at once with no panel, null when the ask is taken away
     const w = waitForAnswer(fresh(), dir, 10);
     answerAsk((await first(dir)).id, as, dir);
     assert.equal(await w, as);
-    assert.deepEqual(readdirSync(dir), ['listening']);
+    assert.deepEqual(readdirSync(dir), [LISTENING]);
   }
   let w = waitForAnswer(fresh(), dir, 10);
   rmSync(join(dir, `${(await first(dir)).id}.ask.json`));
@@ -123,9 +136,9 @@ test('waitForAnswer: null at once with no panel, null when the ask is taken away
   assert.equal(await w, null);
   w = waitForAnswer(fresh(), dir, 10);
   await first(dir);
-  utimesSync(join(dir, 'listening'), 1, 1);
+  utimesSync(join(dir, LISTENING), 1, 1);
   assert.equal(await w, null, 'Kiosko stopped');
-  assert.deepEqual(readdirSync(dir), ['listening']);
+  assert.deepEqual(readdirSync(dir), [LISTENING]);
 });
 
 const CLI = fileURLToPath(new URL('./cli.ts', import.meta.url));
