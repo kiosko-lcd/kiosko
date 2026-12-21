@@ -75,6 +75,10 @@ for (const a of allow) {
   if (!a.id || !a.reason || !/^\d{4}-\d{2}-\d{2}$/.test(a.until ?? '')) problems.push(`audit-allow.json: an entry needs id, reason and until (YYYY-MM-DD): ${JSON.stringify(a)}`);
   else if (a.until < today) problems.push(`audit-allow.json: ${a.id} was allowed until ${a.until}: look at it again (fix it, or give it a new date and the reason)`);
 }
+// The Docker image scan's allow list (.grype.yaml) has a review date too.
+const grype = join(root, '.grype.yaml');
+const reviewBy = existsSync(grype) ? /^# review-by: (\d{4}-\d{2}-\d{2})$/m.exec(readFileSync(grype, 'utf8'))?.[1] : undefined;
+if (reviewBy && reviewBy < today) problems.push(`.grype.yaml: its allowed vulnerabilities were to be looked at again by ${reviewBy}: fix or drop them, or give a new date and the reason`);
 const allowed = new Set(allow.filter((a) => a.until >= today).map((a) => a.id));
 const used = new Set();
 

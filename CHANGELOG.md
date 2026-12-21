@@ -40,6 +40,11 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   Windows installer includes, are checked on every change, every Monday and
   before anything is published: the npm packages, the installer, the screen
   firmware and the Docker image. The first audit found nothing to fix.
+- **The Docker image is scanned before it is published**, and the published
+  one every week, for known vulnerabilities in its system packages, Node and
+  npm. The only findings today are in the npm that comes with Node's image
+  (its own tar, glob and minimatch), which no npm release fixes yet; Kiosko
+  doesn't use them, except npm itself when it installs a plugin.
 
 ## [0.2.36] - 2026-12-19
 

@@ -2,7 +2,7 @@ name: Docker image
 
 # Builds Kiosko's image (docker/Dockerfile) from the npm release of a version,
 # natively on amd64 and arm64 runners, checks that it starts and answers,
-# and on a `v*` tag (or by hand) publishes it as
+# scans it for known vulnerabilities (.grype.yaml), and on a `v*` tag (or by hand) publishes it as
 # ghcr.io/<owner>/kiosko:<version> and :latest. See docs/docker.md.
 on:
   workflow_dispatch:
@@ -19,6 +19,7 @@ on:
   pull_request:
     paths:
       - 'docker/**'
+      - '.grype.yaml'
       - '.github/workflows/docker.yml'
 
 permissions:
@@ -26,6 +27,8 @@ permissions:
 
 env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/kiosko
+  # Grype 0.124.0 (multi-arch index); see .grype.yaml.
+  GRYPE: anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
 
 jobs:
   # A release ships only what passes the dependency audit.
@@ -80,6 +83,14 @@ jobs:
           docker exec kiosko-check test -f /data/config.json
           docker logs kiosko-check | tail -20
           docker rm -f kiosko-check
+      # Known vulnerabilities in the image (Debian packages, Node, npm): high or worse with a fix
+      # fails, so nothing is pushed. What is allowed, and why, is in .grype.yaml. Grype runs from its
+      # own image pinned by digest (the repository allows only GitHub's own actions); its
+      # vulnerability database is downloaded fresh on every run.
+      - name: Scan the image
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/.grype.yaml:/grype.yaml:ro" \
+            "$GRYPE" "docker:$IMAGE:${{ steps.v.outputs.version }}-${{ matrix.arch }}" -c /grype.yaml -o table
       - name: Push
         if: github.event_name != 'pull_request'
         run: |
