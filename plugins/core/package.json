@@ -22,5 +22,8 @@
   },
   "peerDependencies": {
     "@kiosko/sdk": "*"
+  },
+  "scripts": {
+    "prepublishOnly": "node ../../scripts/audit.mjs --fresh"
   }
 }

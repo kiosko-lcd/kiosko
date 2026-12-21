@@ -18,5 +18,8 @@
     "@kiosko/sdk": "0.2.36",
     "@kiosko/web": "0.2.36",
     "@particle/dbus-next": "0.11.4"
+  },
+  "scripts": {
+    "prepublishOnly": "node ../../scripts/audit.mjs --fresh"
   }
 }

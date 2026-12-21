@@ -15,12 +15,21 @@ on:
       - 'scripts/build-tray-helper.mjs'
       - 'packages/server/native/**'
       - '.github/workflows/windows-installer.yml'
+      - '.github/installer-plugins.txt'
 
 permissions:
   contents: read
 
 jobs:
+  # A release ships only what passes the dependency audit.
+  audit:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/audit.yml
+
   installer:
+    needs: audit
+    # On a pull request or by hand the audit is skipped (audit.yml runs on its own then).
+    if: ${{ !failure() && !cancelled() }}
     runs-on: windows-latest
     permissions:
       contents: write # to attach the installer to a release
@@ -34,7 +43,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p ../kiosko-plugins
-          for p in agents cats system vitals usage weather calendar news mirror gitlab github calls timesheet llm gpu homeassistant; do
+          for p in $(grep -v '^#' .github/installer-plugins.txt); do
             git clone --depth 1 "https://github.com/${{ github.repository_owner }}/kiosko-plugin-$p" "../kiosko-plugins/kiosko-plugin-$p" || echo "no kiosko-plugin-$p"
           done
       - run: npm install --no-audit --no-fund

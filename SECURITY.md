@@ -34,6 +34,10 @@ each official plugin. Fixes are not backported.
 - **Configs from elsewhere** (one an AI wrote, someone else's): `kiosko
   config import <file>` lists every value that runs a program, contacts a
   host or reads a path before applying it.
+- **Dependencies are audited before every release.** Known
+  vulnerabilities and npm registry signatures, of Kiosko and of the plugins
+  its installer includes, are checked on every change, every week and before
+  anything is published (`scripts/audit.mjs`); Dependabot's alerts are on.
 
 ## Contact
 

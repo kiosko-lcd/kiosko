@@ -1,0 +1,19 @@
+# The official plugins the Windows installer includes (one per line, without the
+# kiosko-plugin- prefix). The installer workflow bundles them, and the audit
+# workflow checks their dependencies too, since they ship with it.
+agents
+cats
+system
+vitals
+usage
+weather
+calendar
+news
+mirror
+gitlab
+github
+calls
+timesheet
+llm
+gpu
+homeassistant

@@ -84,8 +84,9 @@ const pkg = {
   license: 'MIT',
   bin: { kiosko: './cli.js' },
   exports: { './sdk': './sdk.js' },
-  // Both tray helpers must be in a published package (build-dist may have gone without them).
-  scripts: { prepublishOnly: "node -e \"for (const f of ['tray/kiosko-tray.exe', 'tray/kiosko-tray.app/Contents/MacOS/kiosko-tray']) if (!require('fs').existsSync(f)) { console.error('missing ' + f + ': see scripts/build-tray-helper.mjs'); process.exit(1) }\"" },
+  // A published package passes the dependency audit (dist/kiosko sits two levels under the
+  // repository), and has both tray helpers (build-dist may have gone without them).
+  scripts: { prepublishOnly: "node ../../scripts/audit.mjs --fresh && node -e \"for (const f of ['tray/kiosko-tray.exe', 'tray/kiosko-tray.app/Contents/MacOS/kiosko-tray']) if (!require('fs').existsSync(f)) { console.error('missing ' + f + ': see scripts/build-tray-helper.mjs'); process.exit(1) }\"" },
   files: ['*.js', '*.LEGAL.txt', 'web', 'vendor', 'tray', 'assets', 'README.md', 'LICENSE', 'examples'],
   engines: { node: '>=22.18' },
   keywords: ['lcd', 'dashboard', 'widgets', 'usb-display', 'esp32', 'self-hosted', 'home-assistant', 'claude-code', 'ai-agents', 'system-monitor', 'kiosk', 'aio', 'thermalright', 'trofeo-vision'],

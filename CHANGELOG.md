@@ -33,6 +33,14 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   Wi-Fi screen, with the widget as its face and its USB-C cable as its tail
   (brand/mascot/desk). It is a design, not printed yet.
 
+### Security
+
+- **Every release passes a dependency audit.** Known vulnerabilities and
+  npm registry signatures of Kiosko's dependencies, and of the plugins its
+  Windows installer includes, are checked on every change, every Monday and
+  before anything is published: the npm packages, the installer, the screen
+  firmware and the Docker image. The first audit found nothing to fix.
+
 ## [0.2.36] - 2026-12-19
 
 ### Security
