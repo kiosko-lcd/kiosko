@@ -109,6 +109,24 @@ prompts you answered in the terminal.
 `@loksly/agent-sessions/asks` has the functions for other clients: `listen`,
 `readAsks`, `answerAsk`.
 
+## Telling a session something from a panel (experimental)
+
+`agent-sessions-hook --wait`, on Claude Code's `SessionStart` and `Stop` as a
+background hook, waits for a message and wakes the session with it, idle or
+at work:
+
+```json
+"Stop": [{ "hooks": [{ "type": "command", "command": "agent-sessions-hook --wait", "asyncRewake": true, "timeout": 86400 }] }]
+```
+
+- `@loksly/agent-sessions/messages` has `canReach`, `sendMessage`, `isPending`
+  and `withdrawMessage`. A message is taken once or withdrawn, never both.
+- It doesn't wait in `claude -p`, which would not end. `--wait-apps` also waits in
+  the desktop app and VS Code.
+- `--wait 3600` waits an hour instead of a day.
+- `messages/` is next to `sessions/`, for you alone: who can write there can
+  give your agents orders.
+
 ## Reading it
 
 ```ts

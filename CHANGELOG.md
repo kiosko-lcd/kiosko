@@ -26,11 +26,14 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   needs `agent-sessions-hook --ask` in Claude Code and a screen whose taps may
   act: see [docs/es/responder-agentes.md](docs/es/responder-agentes.md) (in
   Spanish).
-- **`kiosko streamdeck`** (experimental, Linux): the same from a Stream Deck
-  Mini. The command is read across its keys, page by page if it is long. With
-  `--voice-model` and whisper.cpp, hold a key and say what to do instead: you
-  read what was understood, and send it. The audio stays on this computer, and
-  nothing you say allows anything.
+- **`kiosko streamdeck`** (experimental, Linux): your agents on a Stream Deck
+  Mini, a key each with its state, and their permission prompts. The command
+  is read across its keys, page by page if it is long. With `--voice-model`
+  and whisper.cpp, hold a key and say what to do instead: you read what was
+  understood, and send it. The audio stays on this computer, and nothing you
+  say allows anything. Open an agent and you can talk to it the same way, if
+  it runs `agent-sessions-hook --wait`: it wakes up with your message. The
+  keys do nothing while the computer's session is locked.
 - **The editor warns about burn-in.** When a screen's tiles stay in the
   same place for more than 10 minutes and its pixel shift is small, the
   screen's summary and its **Picture** tab say so, and offer two fixes in

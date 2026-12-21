@@ -81,14 +81,16 @@ siquiera necesita Kiosko en marcha:
 - El comando se lee seguido en las tres teclas de arriba. Si no cabe, se pasa
   de página pulsando cualquiera de ellas o «Sigue leyendo», que está donde
   Permitir hasta haberlas visto todas (ocho como mucho; más largo, al terminal).
-- Permitir son dos pulsaciones, como en el widget. Sin peticiones, sale Kioskito.
+- Permitir son dos pulsaciones, como en el widget.
+- Sin peticiones se ven los agentes (más abajo); sin agentes, Kioskito.
 - Mientras corre ocupa las seis teclas: no convive con otro programa que
   maneje el Stream Deck.
 - Solo en Linux y con el Mini (0fd9:0063; la revisión 0fd9:0090 usa el mismo
   protocolo, sin probar). Lee y escribe `/dev/hidraw*`, así que tu usuario
   necesita permiso sobre él.
-- **Funciona también con la sesión bloqueada:** quien llegue a las teclas puede
-  aprobar.
+- **Con la sesión bloqueada** sale un candado y ninguna tecla hace nada. Lo dice
+  `loginctl` (GNOME y KDE), que se mira cada 2 s. Si no se puede saber, avisa al
+  arrancar y las teclas funcionan. El bloqueo real está sin probar.
 
 ### Contestar otra cosa, de viva voz
 
@@ -126,10 +128,51 @@ kiosko streamdeck --voice-model ~/modelos/ggml-base-q5_1.bin --whisper /ruta/whi
   frase en ninguna (repitió el comando denegado). En inglés, en 4 de 4, y
   contestando en español.
 
+### Tus agentes, y hablarles
+
+Mientras nadie pide permiso, cada tecla es un agente, por orden alfabético:
+inicial, proyecto, estado y desde hace cuánto. En relleno, los que te esperan.
+Con más de seis, la última tecla pasa de página, y avisa si te espera alguno de
+las otras.
+
+Al pulsar uno se ve qué hace, y debajo **Volver**, el **micrófono** y su tecla.
+Mantén el micrófono, habla, lee lo entendido y **Enviar**. Si entretanto llega un
+permiso, el micrófono lo avisa con un «!» y las teclas cambian al terminar (o al
+minuto, si dejas lo dicho sin enviar).
+
+Los estados salen de `agent-sessions-hook`, como en los demás widgets. Para que
+un agente reciba mensajes hace falta además este hook; sin él, sale «Sin
+conexión»:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "node --conditions=source /ruta/kiosko/packages/agent-sessions/src/cli.ts --wait", "asyncRewake": true, "timeout": 86400 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "node --conditions=source /ruta/kiosko/packages/agent-sessions/src/cli.ts --wait", "asyncRewake": true, "timeout": 86400 }] }]
+  }
+}
+```
+
+- **Cómo llega:** el hook espera en segundo plano y, con un mensaje, termina con
+  código 2, que en Claude Code despierta la sesión. Ni ventanas ni teclado.
+- **Comprobado con Claude Code 2.1.354 en un terminal:** recién abierto, parado y a
+  mitad de un turno (lo atiende al acabar lo que hacía). Al cerrar no queda nada.
+- **«Enviado» es que lo ha recogido.** Si nadie lo recoge en 4 s, se retira y lo
+  dicho sigue ahí.
+- **Un mensaje pone a trabajar al agente, con sus permisos de siempre.** Puede
+  escribirlo cualquier programa del mismo usuario; la carpeta (`messages/`) es
+  solo suya.
+- **No espera en `claude -p`:** no acaba mientras haya un hook en segundo plano, y
+  colgaría cualquier script.
+- **La app de escritorio y VS Code, con `--wait-apps`.** Su modo de hablar con
+  Claude Code recibe el mensaje, pero las apps en sí están sin probar: si alguna
+  lo cerrase sin señal, seguiría en marcha hasta un día.
+- Cada agente que espera es un proceso de Node: unos 32 MB propios.
+
 ## Lo que falta
 
-- Stream Deck: otros modelos, brillo, arrancarlo con la sesión, y que no
-  permita con la sesión bloqueada.
+- Stream Deck: otros modelos, brillo, arrancarlo con la sesión, y saltar a la
+  ventana del agente.
 - Si permites en el terminal un comando largo, su petición sigue en el panel
   hasta que el comando termina.
 - Contestar preguntas y planes, y «permitir siempre».
