@@ -19,6 +19,13 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ### Added
 
+- **Answer your agents** (Essentials, experimental): what Claude Code asks
+  permission to run, whole, with Allow and Deny on a touch screen, such as an
+  old phone. The terminal keeps its prompt and the first answer wins. Allow
+  takes two taps, and is only offered when the whole command can be read. It
+  needs `agent-sessions-hook --ask` in Claude Code and a screen whose taps may
+  act: see [docs/es/responder-agentes.md](docs/es/responder-agentes.md) (in
+  Spanish).
 - **The editor warns about burn-in.** When a screen's tiles stay in the
   same place for more than 10 minutes and its pixel shift is small, the
   screen's summary and its **Picture** tab say so, and offer two fixes in

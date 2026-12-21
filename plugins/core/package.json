@@ -20,6 +20,9 @@
       "zh-Hans"
     ]
   },
+  "dependencies": {
+    "@loksly/agent-sessions": "^0.2.36"
+  },
   "peerDependencies": {
     "@kiosko/sdk": "*"
   },

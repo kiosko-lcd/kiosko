@@ -83,6 +83,30 @@ ready-to-paste snippets). `PermissionRequest` marks the session as waiting for
 your permission, with the tool it wants to run; Codex has no Notification
 event, so it is the one to hook there.
 
+## Answering a permission prompt from a panel (experimental)
+
+`agent-sessions-hook --ask`, on Claude Code's `PermissionRequest` only, also
+leaves the prompt in `asks/` (next to `sessions/`, readable by you alone) and
+waits for an answer; Kiosko's **Answer your agents** widget shows it with
+Allow and Deny. The other events keep the plain command: they take away the
+prompts you answered in the terminal.
+
+```json
+"PermissionRequest": [{ "hooks": [{ "type": "command", "command": "agent-sessions-hook --ask", "timeout": 600 }] }]
+```
+
+- The prompt is on the terminal at the same time, and the first answer wins.
+- No answer, an error, or no panel listening: the terminal decides. It never
+  allows by default.
+- A command that is too long, or that has a secret hidden in it, can only be
+  denied from the panel. Invisible and text-reordering characters are written
+  out (`\u{202e}`).
+- Questions and plans (`AskUserQuestion`, `ExitPlanMode`) stay in the terminal.
+- `--ask 120` waits 120 seconds instead of 570. Keep it under the hook's `timeout`.
+
+`@loksly/agent-sessions/asks` has the functions for other clients: `listen`,
+`readAsks`, `answerAsk`.
+
 ## Reading it
 
 ```ts

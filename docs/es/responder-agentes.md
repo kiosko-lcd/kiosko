@@ -1,0 +1,81 @@
+# Responder a tus agentes desde una pantalla: diseño y prototipo
+
+Fecha: 2026-12-21. Estado: prototipo, solo con Claude Code.
+
+**Objetivo:** cuando un agente pide permiso, contestarle con un toque en
+cualquier pantalla táctil de Kiosko, sin ir a su terminal.
+
+## Cómo funciona
+
+1. Claude Code pide permiso y lanza el hook `PermissionRequest`:
+   `agent-sessions-hook --ask`.
+2. El hook deja la petición en `~/.aimonitor/asks/<id>.ask.json` y espera.
+3. La fuente `core/asks` la ve y el widget `core/approvals` la enseña.
+4. El toque escribe `<id>.answer.json`; el hook lo lee y se lo dice a Claude.
+
+El hook solo espera si Kiosko dice que hay un widget puesto (el fichero
+`listening`, que se renueva cada 5 s y caduca a los 15).
+
+## Lo que se comprobó con Claude Code 2.1.353
+
+La documentación no lo dice, así que se midió:
+
+- El diálogo del terminal sale **a la vez** que corre el hook. Esperar no
+  bloquea a nadie.
+- Al decir que sí en el terminal, el hook **sigue vivo**: por eso la petición
+  se retira con el `PostToolUse` de ese comando, o al acabar el turno.
+- Al cancelar en el terminal (Esc), Claude Code mata el hook con SIGTERM, y un
+  «permitir» posterior no llega.
+- Al denegar desde el panel, el agente recibe el motivo.
+
+De punta a punta (Kiosko en sandbox, Chrome emulando un Pixel 7 como pantalla
+y Claude Code real), el hook recoge la respuesta 0,1-0,2 s después del toque.
+
+## Reglas de seguridad
+
+- **Nunca se permite por defecto.** Sin respuesta, con un error o con Kiosko
+  parado, decide el terminal.
+- **Lo que se permite se ha podido leer entero.** Si el texto no cabe, está
+  cortado o tiene un secreto tapado, no hay botón de Permitir.
+- **Lo invisible se escribe** (`\u{202e}`), y un salto de línea real se ve (`↵`).
+- **La descripción que da el modelo no se enseña:** no es lo que se ejecuta.
+- **Permitir son dos toques** (se puede cambiar). Los toques a menos de 0,5 s
+  de un cambio no cuentan, y el primero vale solo para esa petición.
+- **Solo pantallas autorizadas:** hace falta `touch.mode: all`, apagado de
+  serie. Quien pueda tocar esa pantalla puede aprobar comandos.
+- **La carpeta es solo del usuario** (0700). Otro programa que corra con el
+  mismo usuario sí podría contestar, igual que podría cambiar los hooks.
+
+## Probarlo desde esta rama
+
+1. `npm install && npm run web:build`, y arrancar Kiosko desde el clon.
+2. Emparejar el móvil ([browser-screens.md](browser-screens.md)), poner el
+   widget **Responde a tus agentes** y, en Pantallas → Táctil, dejar que los
+   toques actúen.
+3. En `~/.claude/settings.json`, con la ruta de tu clon. Los eventos que ya
+   tengas con `agent-sessions-hook` deben apuntar también al clon:
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "node --conditions=source /ruta/kiosko/packages/agent-sessions/src/cli.ts --ask", "timeout": 600 }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "command": "node --conditions=source /ruta/kiosko/packages/agent-sessions/src/cli.ts", "timeout": 5 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "node --conditions=source /ruta/kiosko/packages/agent-sessions/src/cli.ts", "timeout": 5 }] }]
+  }
+}
+```
+
+En el móvil, el primer toque solo pone la pantalla completa.
+
+## Lo que falta
+
+- Si permites en el terminal un comando largo, su petición sigue en el panel
+  hasta que el comando termina.
+- Contestar preguntas y planes, y «permitir siempre».
+- Que la página salga sola cuando un agente pregunta: hoy el widget tiene que
+  estar a la vista.
+- Codex y los demás: falta comprobar cómo aceptan la respuesta.
+- Probarlo en un móvil de verdad, en macOS y en Windows (allí no se comprueban
+  los permisos de la carpeta).
+- Decidir si el widget acaba en el plugin `agents`. Está en `core` para que el
+  prototipo quepa en un solo repositorio.

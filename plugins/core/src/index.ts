@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { jsonList, jsonText, jsonValue } from './json.ts';
 import { push, pushSource } from './push.ts';
 import { kioskito } from './kioskito.ts';
+import { approvals, asksSource } from './approvals.ts';
 import { createFormatters, definePlugin, hanScript, expandPath, defineWidget, drawEmpty, drawMore, listLayout, listOptions, t, type Graphics, type RenderContext } from '@kiosko/sdk';
 
 /** The largest size at which `text` fits `w×h` (one line). */
@@ -493,14 +494,15 @@ export default definePlugin({
   languages: ['en', 'es', 'de', 'zh-Hant', 'zh-Hans'],
   sdk: '^0.2.0',
   // The picture widget reads the image (or folder, or URL) you give it; the JSON ones ask the URL you give them.
-  permissions: { files: ['user'], network: ['user'] },
+  // Permission prompts wait in ~/.aimonitor/asks (approvals.ts).
+  permissions: { files: ['user', '~/.aimonitor/asks'], network: ['user'] },
   description: { en: 'Clock, date, notes, lists, pictures, any JSON and pushes from your scripts.', es: 'Reloj, fecha, notas, listas, imágenes, cualquier JSON y los push de tus scripts.', de: 'Uhr, Datum, Notizen, Listen, Bilder, beliebiges JSON und Pushes deiner Skripte.', 'zh-Hant': '時鐘、日期、便條、清單、圖片、任何 JSON，以及腳本傳來的推送。', 'zh-Hans': '时钟、日期、便签、列表、图片、任何 JSON，以及脚本发来的推送。' },
   author: 'Kiosko',
   license: 'MIT',
   icon: 'box',
-  widgets: [clock, date, text, list, image, jsonValue, jsonList, jsonText, push, kioskito],
-  sources: [pushSource],
+  widgets: [clock, date, text, list, image, jsonValue, jsonList, jsonText, push, kioskito, approvals],
+  sources: [pushSource, asksSource],
 });
 
-export { jsonList, jsonText, jsonValue, push, pushSource, kioskito };
+export { jsonList, jsonText, jsonValue, push, pushSource, kioskito, approvals, asksSource };
 export { pushes, PushStore, PUSH_LIMITS, PUSH_NAME, type PushData, type PushEntry } from './push-store.ts';

@@ -1,5 +1,6 @@
 export * from './protocol.ts';
 export * from './paths.ts';
+export * from './asks.ts';
 export * from './reader.ts';
 export * from './select.ts';
 export { handleEvent, runHook, providerFromArgs, type HookResult } from './hook.ts';
