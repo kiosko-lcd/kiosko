@@ -38,6 +38,8 @@ each official plugin. Fixes are not backported.
   vulnerabilities and npm registry signatures, of Kiosko and of the plugins
   its installer includes, are checked on every change, every week and before
   anything is published (`scripts/audit.mjs`); Dependabot's alerts are on.
+  The Docker image is scanned for known vulnerabilities (Grype) before it
+  is pushed, and the published one every week.
 
 ## Contact
 

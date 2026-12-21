@@ -83,7 +83,10 @@ jobs that publish the installer, the firmware and the Docker image need
 it), and every package's `prepublishOnly` runs it, so `npm publish` stops
 on a failure. An advisory with no fix yet goes into
 `.github/audit-allow.json` with its reason and a date to look at it again;
-past that date the audit fails until someone does.
+past that date the audit fails until someone does. The Docker image is
+scanned with Grype before it is pushed and every Monday (`.grype.yaml`:
+high or worse with a fix fails; what is allowed has a `review-by` date that
+`audit.mjs` checks too).
 
 ## Translations
 

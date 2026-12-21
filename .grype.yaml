@@ -1,0 +1,129 @@
+# Grype's configuration for the scan of Kiosko's Docker image (.github/workflows/docker.yml
+# and the weekly scan in audit.yml). It fails on a vulnerability of high severity or worse
+# that has a fix (fail-on and only-fixed below).
+#
+# Allowed, each with why. Look at them again by the review-by date (scripts/audit.mjs fails
+# after it), or as soon as Node's image ships an npm whose own dependencies are past these
+# advisories: then delete the entries.
+# review-by: 2027-02-01
+#
+# npm's own bundled tar, glob and minimatch (the npm that comes with node:24-bookworm-slim).
+# Advisories of 2026-10/12 fixed in tar 8 / glob 14 / minimatch 11; npm 12.2.3, the latest
+# on 2026-12-21, still uses tar ^7.5.22, so no npm release fixes them yet. Kiosko itself does
+# not depend on them (npm audit: 0). npm uses them to unpack the plugins the store installs;
+# installing a plugin already trusts its code (plugins run with the user's rights).
+only-fixed: true
+fail-on-severity: high
+ignore:
+  - vulnerability: GHSA-25mm-r35j-6hgm
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-343g-5v7x-x325
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-3g3m-2fjr-6pw4
+    package:
+      name: glob
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-3wwj-8j6r-q339
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-4pf9-5fpx-xmr6
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-5qxq-cgm8-6j7r
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-6wwr-g865-f46r
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-72fp-85cc-g945
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-7c32-79xj-j3jp
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-9239-v992-p74f
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-98v3-7xjr-fg83
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-9hmx-4f52-v64x
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-c6wh-w8c3-cv3g
+    package:
+      name: glob
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-c859-jr93-m5j4
+    package:
+      name: minimatch
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-ffhw-4r4q-5cwv
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-g3hv-75wg-m249
+    package:
+      name: minimatch
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-gvrf-jx37-rjv5
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-hqgx-p3r3-2cfg
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-jmj2-9c5q-vw73
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-mhqm-9wj8-w7r4
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-mpg7-vg3p-wc3m
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-p96f-8xj2-g85p
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-ph3c-p786-j4rp
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-qv2w-fc3h-pm27
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-qxr8-q827-836c
+    package:
+      name: glob
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-rgjp-p5j7-w36x
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-wpwg-r92p-fjjh
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**
+  - vulnerability: GHSA-xm6h-2993-3ch9
+    package:
+      name: tar
+      location: /usr/local/lib/node_modules/npm/node_modules/**

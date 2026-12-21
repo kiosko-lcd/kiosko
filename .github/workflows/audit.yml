@@ -34,3 +34,19 @@ jobs:
           done
       - run: npm install --no-audit --no-fund --ignore-scripts
       - run: node scripts/audit.mjs
+
+  # The published image (ghcr.io/<owner>/kiosko:latest), every Monday: a new advisory in its
+  # Debian packages, Node or npm shows up here between releases. Same rules as the release scan.
+  image:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/kiosko:latest
+          config: .grype.yaml
+          severity-cutoff: high
+          only-fixed: true
+          fail-build: true
+          output-format: table
