@@ -75,6 +75,16 @@ GitHub release of a `v*` tag takes its notes from that section
 (`node scripts/release-notes.mjs <version>` prints them); set the section's
 date when it is published.
 
+**Dependency audit.** `node scripts/audit.mjs` fails on a known
+vulnerability (moderate or worse in what Kiosko ships, high or worse in the
+build and test tools) and on a registry signature that does not check out.
+CI runs it on every pull request, every Monday and on every `v*` tag (the
+jobs that publish the installer, the firmware and the Docker image need
+it), and every package's `prepublishOnly` runs it, so `npm publish` stops
+on a failure. An advisory with no fix yet goes into
+`.github/audit-allow.json` with its reason and a date to look at it again;
+past that date the audit fails until someone does.
+
 ## Translations
 
 Kiosko speaks the languages listed in `packages/sdk/src/languages.ts`:

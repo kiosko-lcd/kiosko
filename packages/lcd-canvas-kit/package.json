@@ -39,7 +39,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "node --conditions=source --import tsx --test 'src/**/*.test.ts'",
-    "check": "tsc -p tsconfig.json --noEmit"
+    "check": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "node ../../scripts/audit.mjs --fresh"
   },
   "dependencies": {
     "@loksly/weather-astro": "0.2.36"

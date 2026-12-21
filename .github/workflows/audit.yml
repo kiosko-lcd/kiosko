@@ -1,0 +1,36 @@
+name: Audit
+
+# Known vulnerabilities and registry signatures of Kiosko's dependencies, and of
+# the official plugins the Windows installer ships (scripts/audit.mjs says what
+# fails). It runs on every pull request and push to main, every Monday (a new
+# advisory can appear with no change here), and before every release: the jobs
+# that publish a `v*` tag's installer, firmware and Docker image need it, and
+# each npm package's prepublishOnly runs it too.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Clone the plugins the installer ships next to Kiosko
+        run: |
+          mkdir -p ../kiosko-plugins
+          for p in $(grep -v '^#' .github/installer-plugins.txt); do
+            git clone -q --depth 1 "https://github.com/${{ github.repository_owner }}/kiosko-plugin-$p" "../kiosko-plugins/kiosko-plugin-$p" || echo "no kiosko-plugin-$p"
+          done
+      - run: npm install --no-audit --no-fund --ignore-scripts
+      - run: node scripts/audit.mjs

@@ -15,5 +15,8 @@
     "lucide": "^1.70.0",
     "preact": "^10.27.0",
     "three": "^0.170.0"
+  },
+  "scripts": {
+    "prepublishOnly": "node ../../scripts/audit.mjs --fresh"
   }
 }

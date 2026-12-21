@@ -50,7 +50,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
     "test": "node --conditions=source --import tsx --test 'src/**/*.test.ts'",
-    "check": "tsc -p tsconfig.json --noEmit"
+    "check": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "node ../../scripts/audit.mjs --fresh"
   },
   "bin": {
     "agent-sessions-hook": "./dist/cli.js"

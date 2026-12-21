@@ -69,7 +69,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "node ../../scripts/audit.mjs --fresh && npm run build"
   },
   "peerDependencies": {
     "@napi-rs/canvas": ">=0.1.65 <2",
