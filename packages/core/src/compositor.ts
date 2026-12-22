@@ -63,6 +63,12 @@ export interface ComposeInput {
   /** Reuse tiles whose inputs didn't change (the panel; not previews). */
   cache?: TileCache;
   /**
+   * With `cache`: a tile whose data just changed keeps showing it at least
+   * this long, ms, however often more comes (`MIN_DATA_REPAINT_MS` on the
+   * panel). Missing or 0: every change shows at the next frame.
+   */
+  minDataMs?: number;
+  /**
    * What each tile showed last, so its rotation doesn't flicker when widgets
    * become empty or come back (the panel; see `pickTurn`). Without it every
    * frame picks from the wall clock alone (previews).
@@ -300,10 +306,59 @@ export function chromeMetrics(theme: Theme, screenH: number, rect: PxRect) {
 
 /**
  * Rendered tiles kept between frames of one screen, so a frame only repaints
- * what changed. `gen` tells one painting of a tile from the next (see
- * `ComposeResult.sameAs`).
+ * what changed: one picture per widget (`tileCacheKey`), so one whose turn
+ * (or page) comes back with nothing new is not painted again. Oldest use
+ * first; `trimTiles` bounds what is kept off screen.
  */
-export type TileCache = Map<string, { key: string; refs: unknown[]; canvas: Canvas; error?: string; gen?: number }>;
+export type TileCache = Map<string, CachedTile>;
+
+export interface CachedTile {
+  /** What it was painted with, but its data: `look` and the redraw slot. */
+  key: string;
+  /** `key` without the redraw slot. */
+  look: string;
+  /** The data and sources it was painted with, by reference. */
+  refs: unknown[];
+  canvas: Canvas;
+  error?: string;
+  /** Tells one painting of a tile from the next (see `ComposeResult.sameAs`). */
+  gen: number;
+  /** When its redraw slot ends: from then on this picture can't be reused (Infinity: only its data or look change it). */
+  until: number;
+  /** When new data last replaced what it showed (see `ComposeInput.minDataMs`); -Infinity: not held. */
+  dataAt: number;
+}
+
+/** The place of a widget's picture in the cache. */
+export const tileCacheKey = (pageId: string, tileId: string, instanceId: string): string => JSON.stringify([pageId, tileId, instanceId]);
+
+/**
+ * How often a tile shows new data at most, on the panel: a source that
+ * changes several times a second would repaint, encode and send each time.
+ */
+export const MIN_DATA_REPAINT_MS = 1000;
+
+/** The pictures kept of tiles not on screen: at most these many screenfuls of pixels, and bytes. */
+export const KEPT_SCREENFULS = 2;
+export const KEPT_MAX_BYTES = 16 * 1024 * 1024;
+
+/** Drops the pictures of tiles not in `current` that can't be reused, then the least recently used over the limit. */
+function trimTiles(cache: TileCache, current: ReadonlySet<string>, now: number, screen: { width: number; height: number }): void {
+  const bytes = (t: CachedTile) => t.canvas.width * t.canvas.height * 4;
+  let kept = 0;
+  for (const [k, t] of cache) {
+    if (current.has(k)) continue;
+    if (t.until <= now) cache.delete(k);
+    else kept += bytes(t);
+  }
+  const max = Math.min(KEPT_MAX_BYTES, KEPT_SCREENFULS * screen.width * screen.height * 4);
+  for (const [k, t] of cache) {
+    if (kept <= max) break;
+    if (current.has(k)) continue;
+    cache.delete(k);
+    kept -= bytes(t);
+  }
+}
 
 /** Numbers each tile painted into a cache, so a frame's look can be told by its tiles' `gen`. */
 let tileGen = 0;
@@ -324,7 +379,7 @@ function drawCard(g: SKRSContext2D, rect: PxRect, theme: Theme): void {
  * empty tile (its card depends only on the theme and the rect, both in the
  * key), or null when painted outside the cache.
  */
-function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRect, out: TileResult, nextAt: { v: number }, idles: boolean[], animatable: Animatable[], shown: Record<string, ShownWidget>): number | string | null {
+function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRect, out: TileResult, nextAt: { v: number }, idles: boolean[], animatable: Animatable[], shown: Record<string, ShownWidget>, used: Set<string>): number | string | null {
   const { theme, now, working } = input;
   const candidates = tile.widgets
     .filter((w) => !w.disabled && whenMatches(w.when, working))
@@ -370,7 +425,24 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   }
   const state = stateCtx(r, now, working, input.cfg);
   idles.push(safe(() => r.def.idle?.(state) ?? false, false));
-  const step = redrawStep(r.def, state);
+  // The tile whose animation is being painted: this frame, never from or into the cache.
+  const frame = input.animate?.find((a) => a.tileId === tile.id && a.instanceId === r.inst.id)?.frame;
+  const cfg = input.cfg;
+  // The view a tap chose and whether the screen takes taps are painted too.
+  const look = JSON.stringify([r.inst.id, r.inst.type, r.inst.options, r.inst.title ?? '', zoomOf(r.inst), input.screen.textScale ?? 1, legibleCjkPx(input.screen), chrome, rect, theme.id, theme.colors.up, cfg.locale, cfg.timeFormat, cfg.workday, cfg.location ?? null, working, r.view ?? null, widgetTouch(input, r.def)]);
+  const cacheKey = tileCacheKey(input.page.id, tile.id, r.inst.id);
+  const cached = input.cache?.get(cacheKey);
+  if (cached) used.add(cacheKey);
+  const sourceTypes = r.def.sources ?? [];
+  const live = [r.data, ...sourceTypes.map((s) => r.sources[s])];
+  // Its data changed again too soon: it stays with what it shows until its time is up (all of it, its own redraws
+  // too, so nothing is painted for data nobody will see). One that needs the user doesn't wait.
+  const heldUntil = cached && cached.look === look && !sameRefs(cached.refs, live) && now >= cached.dataAt ? cached.dataAt + (input.minDataMs ?? 0) : -Infinity;
+  const held = !frame && now < heldUntil && !entries.some((e) => e.id === r.inst.id && e.urgent);
+  if (held) nextAt.v = Math.min(nextAt.v, heldUntil);
+  const refs = held ? cached!.refs : live;
+  const p: Resolved = held ? { ...r, data: refs[0], sources: { ...r.sources, ...Object.fromEntries(sourceTypes.map((s, i) => [s, refs[i + 1]])) } } : r;
+  const step = redrawStep(r.def, held ? stateCtx(p, now, working, cfg) : state);
   if (step) nextAt.v = Math.min(nextAt.v, (Math.floor(now / step) + 1) * step);
   const animation = r.def.animation;
   if (animation && !input.preview) {
@@ -390,29 +462,30 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
     });
   }
 
-  // The tile whose animation is being painted: this frame, never from or into the cache.
-  const frame = input.animate?.find((a) => a.tileId === tile.id && a.instanceId === r.inst.id)?.frame;
-  const draw = (tg: SKRSContext2D) => drawTileContent(tg, input, r, rect, chrome, out, frame);
+  const draw = (tg: SKRSContext2D) => drawTileContent(tg, input, p, rect, chrome, out, frame);
   // What a tap on it finds (touch.ts): where it painted and with what.
   const boxes = tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale);
-  shown[tile.id] = { instance: r.inst.id, type: r.inst.type, box: boxes.box, outer: boxes.outer, zoom: boxes.zoom, tap: typeof r.def.tap === 'function', acts: !!r.def.tapActs, options: r.options, data: r.data, sources: r.sources, view: r.view };
+  shown[tile.id] = { instance: r.inst.id, type: r.inst.type, box: boxes.box, outer: boxes.outer, zoom: boxes.zoom, tap: typeof r.def.tap === 'function', acts: !!r.def.tapActs, options: p.options, data: p.data, sources: p.sources, view: p.view };
   if (frame || !input.cache) {
     draw(g);
+    // The animation showed its latest data: the still picture after it doesn't go back to older.
+    if (frame && cached) cached.dataAt = -Infinity;
     return null;
   }
   // Same widget, options, size, data and sources (by reference: they're
   // replaced, never mutated, when they change) and same redraw slot: reuse.
-  const cfg = input.cfg;
-  // The view a tap chose and whether the screen takes taps are painted too.
-  const key = JSON.stringify([r.inst.id, r.inst.type, r.inst.options, r.inst.title ?? '', zoomOf(r.inst), input.screen.textScale ?? 1, legibleCjkPx(input.screen), chrome, rect, theme.id, theme.colors.up, step ? Math.floor(now / step) : 0, cfg.locale, cfg.timeFormat, cfg.workday, cfg.location ?? null, working, r.view ?? null, widgetTouch(input, r.def)]);
-  const refs = [r.data, ...(r.def.sources ?? []).map((s) => r.sources[s])];
-  const cached = input.cache.get(tile.id);
-  if (cached && cached.key === key && cached.refs.length === refs.length && cached.refs.every((x, i) => x === refs[i])) {
+  const slot = step ? Math.floor(now / step) : 0;
+  const key = `${slot}|${look}`;
+  used.add(cacheKey);
+  // Moved to the end: the cache is in order of use.
+  input.cache.delete(cacheKey);
+  if (cached && cached.key === key && sameRefs(cached.refs, refs)) {
+    input.cache.set(cacheKey, cached);
     g.drawImage(cached.canvas, rect.x, rect.y);
     if (cached.error) out.error = cached.error;
-    return cached.gen ?? null;
+    return cached.gen;
   }
-  // The tile's old picture is replaced: its canvas is painted again (drawImage
+  // The widget's old picture is replaced: its canvas is painted again (drawImage
   // copies what it draws, so frames that showed it keep their pixels).
   const canvas = cached && cached.canvas.width === rect.w && cached.canvas.height === rect.h ? cached.canvas : createCanvas(rect.w, rect.h);
   const tg = canvas.getContext('2d');
@@ -421,9 +494,13 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   draw(tg);
   g.drawImage(canvas, rect.x, rect.y);
   const gen = ++tileGen;
-  input.cache.set(tile.id, { key, refs, canvas, gen, ...(out.error ? { error: out.error } : {}) });
+  // The first picture holds nothing back: what follows a "loading" shows at once.
+  const dataAt = !cached ? -Infinity : sameRefs(cached.refs, refs) ? cached.dataAt : now;
+  input.cache.set(cacheKey, { key, look, refs, canvas, gen, until: step ? (slot + 1) * step : Infinity, dataAt, ...(out.error ? { error: out.error } : {}) });
   return gen;
 }
+
+const sameRefs = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
  * `ctx.touch` for a widget: the screen takes taps and a tap on the widget
@@ -556,17 +633,18 @@ export function composePage(input: ComposeInput): ComposeResult {
   const tiles: TileResult[] = [];
   const animatable: Animatable[] = [];
   const widgets: Record<string, ShownWidget> = {};
+  const used = new Set<string>();
   // The frame's look, by the paintings of its tiles (see `ComposeResult.sameAs`).
   let painted: (number | string)[] | null = input.cache && !input.preview ? [] : null;
   for (const tile of page.tiles) {
     const rect = toPx(tile, page.grid, screen.width, screen.height);
     const out: TileResult = { id: tile.id, rect, shown: null };
     tiles.push(out);
-    const look = paintTile(g, input, tile, rect, out, nextAt, idles, animatable, widgets);
+    const look = paintTile(g, input, tile, rect, out, nextAt, idles, animatable, widgets, used);
     if (painted && look === null) painted = null;
     else painted?.push(tile.id, look!);
   }
-  if (input.cache) for (const id of input.cache.keys()) if (!page.tiles.some((t) => t.id === id)) input.cache.delete(id);
+  if (input.cache) trimTiles(input.cache, used, now, screen);
   // A tile of another page starts afresh, from the wall clock, when its page comes back.
   if (input.turns) for (const id of input.turns.keys()) if (!page.tiles.some((t) => t.id === id)) input.turns.delete(id);
   g.restore();

@@ -11,10 +11,10 @@ import type { Canvas } from '@napi-rs/canvas';
 import { alertIntensity, alertStepMs, paintAlert } from './alert-paint.ts';
 import type { ShownAlert } from './alerts.ts';
 import { AnimationScheduler, type DueAnimation } from './animation.ts';
-import { composePage, rotateCanvas, type Animatable, type ComposeResult, type TileCache, type TileSize } from './compositor.ts';
+import { MIN_DATA_REPAINT_MS, composePage, rotateCanvas, type Animatable, type ComposeResult, type TileCache, type TileSize } from './compositor.ts';
 import { legibleCjkPx, paintTurn, screenTouch, whenMatches, type Config, type Page, type Screen } from './config/model.ts';
 import { choosePage, inRotation, type ContextPick } from './context.ts';
-import { CONFIRM_MS, GlassRing, MAX_VIEW_BYTES, MAX_VIEW_MS, RING_MS, TAP_AGAIN, TAP_TIMEOUT_MS, VIEW_MS, decideTap, type FrameLook, type GlassRecord, type TapDecision, type TapInput, type TapOutcome } from './touch.ts';
+import { CONFIRM_MS, GlassRing, MAX_VIEW_BYTES, MAX_VIEW_MS, RING_MS, TAP_AGAIN, TAP_ECHO_MS, TAP_TIMEOUT_MS, VIEW_MS, decideTap, type FrameLook, type GlassRecord, type TapDecision, type TapInput, type TapOutcome } from './touch.ts';
 import type { TurnMemos } from './layout/stack.ts';
 import { builtinDefinition, encodeFor, type Device } from './devices.ts';
 import { planParts, type FramePart, type FrameUpdate, type PartsPlan, type Rect } from './frame-parts.ts';
@@ -806,6 +806,7 @@ export class ScreenRunner implements Runner {
         log: this.rt.log,
         demo: this.rt.demoMode,
         cache: this.tiles,
+        minDataMs: this.minDataMs(now),
         turns: this.turns,
         rotate: turn,
         into,
@@ -1210,6 +1211,7 @@ export class ScreenRunner implements Runner {
         log: this.rt.log,
         demo: this.rt.demoMode,
         cache: this.tiles,
+        minDataMs: this.minDataMs(when),
         turns: this.turns,
         animate,
         rotate: turn,
@@ -1573,6 +1575,16 @@ export class ScreenRunner implements Runner {
   private touchInput(): { touch?: true; touchAll?: true } {
     if (!this.touchable()) return {};
     return screenTouch(this.screen).mode === 'all' ? { touch: true, touchAll: true } : { touch: true };
+  }
+
+  /**
+   * How long a tile keeps its data before newer replaces it (see
+   * `ComposeInput.minDataMs`). None on a screen that asks for its picture
+   * (what it shows stays for a whole sleep: always the latest), nor just
+   * after a tap: what changes then is likely its answer.
+   */
+  private minDataMs(now: number): number {
+    return this.device.pull || (this.tappedAt > 0 && now - this.tappedAt < TAP_ECHO_MS) ? 0 : MIN_DATA_REPAINT_MS;
   }
 
   /** A tap did something: the pages stay where they are a while (someone is looking), and it shows at once. */
