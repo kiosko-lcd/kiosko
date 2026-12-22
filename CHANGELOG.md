@@ -33,6 +33,21 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   Wi-Fi screen, with the widget as its face and its USB-C cable as its tail
   (brand/mascot/desk). It is a design, not printed yet.
 
+### Changed
+
+- **Less CPU when tiles and pages take turns.** Kiosko now keeps the last
+  picture of each widget, not only of the one on screen, so a widget that
+  comes back with nothing new is not painted again. In a test with four
+  tiles turning on a 1920×462 page, each turn went from 6.6 to 3.2 ms of CPU
+  with widgets that only follow their data, and from 8.7 to 5.6 ms when some
+  repaint every minute (encoding the frame, about 10 ms, is the same). It
+  costs at most 16 MB of memory per screen.
+- **A tile shows new data at most once a second.** A source that changes
+  several times a second made Kiosko paint and send up to four frames a
+  second. The first change still shows at once and the last one always does;
+  alerts, animations, widgets that need you, what follows a tap and screens
+  that ask for their picture (e-ink) don't wait.
+
 ### Security
 
 - **Every release passes a dependency audit.** Known vulnerabilities and

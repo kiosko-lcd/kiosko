@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createCanvas, type Canvas } from '@napi-rs/canvas';
 import { DEFAULT_THEME, definePlugin, defineWidget, t, themeById } from '@kiosko/sdk';
-import { MIN_LINE_PX, chromeMetrics, composePage, composeWidget, rotateCanvas, tileBoxes } from './compositor.ts';
+import { KEPT_SCREENFULS, MIN_LINE_PX, chromeMetrics, composePage, composeWidget, rotateCanvas, tileBoxes, tileCacheKey, type TileCache } from './compositor.ts';
 import type { Page } from './config/model.ts';
 import type { TurnMemos } from './layout/stack.ts';
 import { normalize as norm } from './config/store.ts';
@@ -178,6 +178,105 @@ test('sameAs: the same tiles from the cache make the same key, and a tile painte
   // An animation frame is painted outside the cache, and previews have none: no key.
   assert.equal(composePage({ cfg, screen, page: p, theme: DEFAULT_THEME, registry: reg, now: 5000, working: true, dataOf: () => undefined, sourcesOf: () => ({}), cache, animate: [{ tileId: 'a', instanceId: '1', frame: { plan: { id: 'x', frames: 3, fps: 10 }, i: 1, t: 0.5 } }] }).sameAs, null);
   assert.equal(composePage({ cfg, screen, page: p, theme: DEFAULT_THEME, registry: reg, now: 0, working: true, dataOf: () => undefined, sourcesOf: () => ({}) }).sameAs, null);
+});
+
+/** Composes with a cache kept between frames, as the panel does. */
+function cached(o: { data?: Record<string, unknown>; feed?: () => unknown; minDataMs?: number } = {}) {
+  const cache: TileCache = new Map();
+  const data = o.data ?? {};
+  const frame = (p: Page, now: number, extra: object = {}) =>
+    composePage({ cfg, screen, page: p, theme: DEFAULT_THEME, registry: reg, now, working: true, dataOf: (i) => data[i.id], sourcesOf: (types) => Object.fromEntries((types ?? []).map((x) => [x, o.feed?.()])), cache, ...(o.minDataMs === undefined ? {} : { minDataMs: o.minDataMs }), ...extra });
+  return { cache, data, frame };
+}
+
+test('the tile cache keeps a picture per widget: a turn that comes back with nothing new is not painted', () => {
+  painted.length = 0;
+  const c = cached({ data: { '1': 1, '2': 1 } });
+  const p = stackOf([slot('1'), slot('2')]);
+  const looks = [0, 10_000, 20_000, 30_000].map((t) => c.frame(p, t).sameAs);
+  assert.deepEqual(painted, ['1', '2'], 'each painted once in four turns');
+  assert.equal(looks[2], looks[0]);
+  assert.notEqual(looks[1], looks[0]);
+  c.data['1'] = 2;
+  c.frame(p, 40_000);
+  c.frame(p, 50_000);
+  assert.deepEqual(painted, ['1', '2', '1'], 'only the one with new data');
+});
+
+test('the tile cache keeps the other pages too, but not a picture whose minute is over', () => {
+  calls.length = 0;
+  painted.length = 0;
+  const c = cached({ data: { s: 1 } });
+  const one = page([{ id: 'a', x: 0, y: 0, w: 2, h: 2, rotateMs: 0, chrome: 'bare', widgets: [slot('s')] }, { id: 'b', x: 2, y: 0, w: 2, h: 2, rotateMs: 0, chrome: 'bare', widgets: [W('m', 'test/mark', { label: 'M' })] }]);
+  const two: Page = { ...page([]), id: 'q' };
+  c.frame(one, 0);
+  c.frame(two, 20_000);
+  c.frame(one, 40_000);
+  assert.deepEqual([painted, calls], [['s'], ['M']]);
+  c.frame(two, 60_000);
+  assert.deepEqual([...c.cache.keys()], [tileCacheKey('p', 'a', 's')], 'the minute widget can never be reused: dropped');
+  c.frame(one, 80_000);
+  assert.deepEqual([painted, calls], [['s'], ['M', 'M']]);
+});
+
+test('the tile cache keeps a bounded number of pictures off screen, the most recently used', () => {
+  const ids = ['1', '2', '3', '4', '5'];
+  const c = cached({ data: Object.fromEntries(ids.map((i) => [i, 1])) });
+  // A tile as big as the screen: each picture is a screenful.
+  const p = stackOf(ids.map((i) => slot(i)));
+  ids.forEach((_, i) => c.frame(p, i * 10_000));
+  assert.equal(c.cache.size, 1 + KEPT_SCREENFULS);
+  assert.deepEqual([...c.cache.keys()], ['3', '4', '5'].map((i) => tileCacheKey('p', 'a', i)));
+});
+
+test('minDataMs: data that keeps changing repaints a tile once per interval, and the last one always shows', () => {
+  painted.length = 0;
+  let n = 0;
+  const c = cached({ feed: () => n, minDataMs: 1000 });
+  const p = page([{ id: 'a', x: 0, y: 0, w: 4, h: 2, rotateMs: 0, chrome: 'bare', widgets: [W('1', 'test/fed')] }]);
+  c.frame(p, 0);
+  for (let t = 250; t <= 2250; t += 250) {
+    n = t;
+    c.frame(p, t);
+  }
+  assert.deepEqual(painted, ['fed:0', 'fed:250', 'fed:1250', 'fed:2250'], 'the first change at once');
+  n = 2500;
+  const held = c.frame(p, 2500);
+  assert.equal(held.nextAt, 3250, 'asks to be painted when its time is up');
+  assert.equal(held.widgets['a']!.sources['test/feed'], 2250, 'a tap finds what is shown');
+  c.frame(p, held.nextAt);
+  assert.equal(painted.at(-1), 'fed:2500');
+  n = 3300;
+  c.frame(p, 3300, { minDataMs: 0 });
+  assert.equal(painted.at(-1), 'fed:3300', 'no limit: at once');
+});
+
+test('minDataMs: a widget that needs the user, another widget or an animation is not held', () => {
+  const c = cached({ data: { '1': 1, '2': 1 }, minDataMs: 1000 });
+  const tile = (widgets: Page['tiles'][number]['widgets']) => page([{ id: 'a', x: 0, y: 0, w: 4, h: 2, rotateMs: 0, chrome: 'bare', widgets }]);
+  calls.length = 0;
+  const mark = (id: string, urgent = false) => tile([W(id, 'test/mark', { label: id, urgent })]);
+  c.frame(mark('1', true), 0);
+  c.data['1'] = 2;
+  c.frame(mark('1', true), 100);
+  c.data['1'] = 3;
+  c.frame(mark('1', true), 200);
+  assert.deepEqual(calls, ['1', '1', '1'], 'urgent: every change');
+  c.frame(mark('2'), 300);
+  assert.deepEqual(calls, ['1', '1', '1', '2']);
+  // After an animation (painted with the latest data) the still picture has it too.
+  painted.length = 0;
+  const s = tile([slot('s', { anim: true })]);
+  c.data['s'] = 1;
+  c.frame(s, 1000);
+  c.data['s'] = 2;
+  c.frame(s, 1100);
+  c.data['s'] = 3;
+  c.frame(s, 1200);
+  assert.equal(painted.length, 2, 'held');
+  c.frame(s, 1300, { animate: [{ tileId: 'a', instanceId: 's', frame: { plan: { id: 'a', frames: 3, fps: 10 }, i: 1, t: 0.5 } }] });
+  c.frame(s, 1400);
+  assert.equal(painted.length, 4, 'the frame, and the still one with the same data');
 });
 
 const pixel = (c: Canvas, x: number, y: number) => [...c.getContext('2d').getImageData(x, y, 1, 1).data.slice(0, 3)];
@@ -402,11 +501,11 @@ test('animation: only the animated tile gets the frame, and it is never taken fr
   const cache = new Map();
   composeA(page(tiles), { cache });
   frames.length = 0;
-  const still = [...cache.get('a')!.canvas.toBuffer('image/png')];
+  const still = [...cache.get(tileCacheKey('p', 'a', 'w1'))!.canvas.toBuffer('image/png')];
   const r = composeA(page(tiles), { cache, animate: [{ tileId: 'a', instanceId: 'w1', frame: { plan: { id: 'wag', frames: 5, fps: 10 }, i: 2, t: 0.5 } }] });
   // Tile b came from the cache (no render), tile a painted frame 2 of the plan.
   assert.deepEqual(frames, [{ id: 'one', anim: { i: 2, t: 0.5, plan: 'wag' }, frame: 2 }]);
-  assert.deepEqual([...cache.get('a')!.canvas.toBuffer('image/png')], still, 'the cached still picture is untouched');
+  assert.deepEqual([...cache.get(tileCacheKey('p', 'a', 'w1'))!.canvas.toBuffer('image/png')], still, 'the cached still picture is untouched');
   assert.notEqual(r.canvas.toBuffer('image/png').toString('base64'), composeA(page(tiles), { cache }).canvas.toBuffer('image/png').toString('base64'));
   // And right after, the still frame comes back from the cache.
   frames.length = 0;
