@@ -19,8 +19,8 @@ export interface TarFiles {
   skipped: { path: string; why: string }[];
 }
 
-/** 20 MB unpacked: no plugin's tarball comes close; more is a bomb. */
-export const MAX_TARBALL_BYTES = 20 * 1024 * 1024;
+/** 64 MB unpacked: the largest plugins (pictures for 4K screens) take some 40; more is a bomb. */
+export const MAX_TARBALL_BYTES = 64 * 1024 * 1024;
 
 const str = (b: Buffer, start: number, len: number) => {
   const s = b.subarray(start, start + len);
