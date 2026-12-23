@@ -333,7 +333,7 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   // A widget that fetches at its tile's size learns it here, before its turn: its data can be ready when it comes.
   for (const c of candidates) {
     if (!c.def.fetchSize) continue;
-    const { box, zoom } = tileBoxes(theme, input.screen.height, c.inst, rect, tile.chrome === 'auto' ? (c.def.chrome ?? 'card') : tile.chrome, input.screen.textScale);
+    const { box, zoom } = tileBoxes(theme, input.screen.height, c.inst, rect, tile.chrome === 'auto' ? (c.def.chrome ?? 'card') : tile.chrome, input.screen.textScale, c.def);
     (out.sizes ??= []).push({ id: c.inst.id, width: Math.round(box.w), height: Math.round(box.h), zoom, dark: isDarkTheme(theme) });
   }
   // Only the state hooks of the others run (`visible`, `empty`, `urgent`): a widget whose turn it isn't is never painted.
@@ -386,7 +386,7 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
         const [plugin] = r.inst.type.split('/');
         safe(() => r.def.animationEnded?.({ ...baseContext(input.cfg, plugin!, input.log ?? (() => undefined), input.now), options: r.options, plan, completed, data: r.data }), undefined);
       },
-      ask: (trigger, rnd, prev, at) => safe(() => animation({ ...state, ...(at !== undefined ? { now: at } : {}), box: tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale).box, trigger, rnd, ...(prev !== undefined ? { prev } : {}) }), null),
+      ask: (trigger, rnd, prev, at) => safe(() => animation({ ...state, ...(at !== undefined ? { now: at } : {}), box: tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale, r.def).box, trigger, rnd, ...(prev !== undefined ? { prev } : {}) }), null),
     });
   }
 
@@ -394,7 +394,7 @@ function paintTile(g: SKRSContext2D, input: ComposeInput, tile: Tile, rect: PxRe
   const frame = input.animate?.find((a) => a.tileId === tile.id && a.instanceId === r.inst.id)?.frame;
   const draw = (tg: SKRSContext2D) => drawTileContent(tg, input, r, rect, chrome, out, frame);
   // What a tap on it finds (touch.ts): where it painted and with what.
-  const boxes = tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale);
+  const boxes = tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale, r.def);
   shown[tile.id] = { instance: r.inst.id, type: r.inst.type, box: boxes.box, outer: boxes.outer, zoom: boxes.zoom, tap: typeof r.def.tap === 'function', acts: !!r.def.tapActs, options: r.options, data: r.data, sources: r.sources, view: r.view };
   if (frame || !input.cache) {
     draw(g);
@@ -443,17 +443,37 @@ export function widgetTouch(input: Pick<ComposeInput, 'touch' | 'touchAll'>, def
 export const MIN_TEXT_PX = 11;
 export const MIN_LINE_PX = Math.ceil(MIN_TEXT_PX * 1.25);
 
+type Growable = Pick<WidgetDefinition<any, any>, 'size' | 'chrome' | 'options'>;
+
+/** How much bigger than its preferred size a tile must be, both ways, before the widget is painted bigger; and how much bigger at most. */
+const GROW = { from: 1.25, max: 3 };
+
+/**
+ * How many times bigger a widget is painted in `area` when the user set no
+ * zoom: 1 up to a quarter more than its preferred size, then in proportion,
+ * so its text fills a whole monitor as it fills a tile of a panel. Widgets
+ * that take their size from the box by themselves stay at 1: see
+ * `WidgetDefinition.size`.
+ */
+export function growthOf(def: Growable, area: { w: number; h: number }): number {
+  const p = def.size?.preferred;
+  if (!p || !(p.w > 0) || !(p.h > 0)) return 1;
+  if (!(def.size?.grow ?? (def.chrome !== 'bare' && !(def.options && 'rows' in def.options.props)))) return 1;
+  return Math.min(GROW.max, Math.max(1, Math.min(area.w / p.w, area.h / p.h) / GROW.from));
+}
+
 /**
  * Where a widget paints inside its tile: `outer` is the area left by the
  * card's padding and title, and `box` is what the widget sees: the same area
- * `zoom` times smaller when zoomed (it keeps its top-left corner).
+ * `zoom` times smaller when zoomed (it keeps its top-left corner). `def` is
+ * the widget, for the zoom it gets by itself in a big tile (`growthOf`).
  *
  * `title`: whether the card's title is drawn. A title that would leave the
  * widget less than one line of the smallest text (`MIN_LINE_PX`) is dropped,
  * whatever the widget: on a strip (200×36) the widget's own content is worth
  * more than its name. Tiles where both fit are exactly as before.
  */
-export function tileBoxes(theme: Theme, screenH: number, inst: WidgetInstance, rect: PxRect, chrome: 'card' | 'bare', textScale = 1): { outer: Box; box: Box; zoom: number; title: boolean } {
+export function tileBoxes(theme: Theme, screenH: number, inst: WidgetInstance, rect: PxRect, chrome: 'card' | 'bare', textScale = 1, def?: Growable): { outer: Box; box: Box; zoom: number; title: boolean } {
   const m = chromeMetrics(theme, screenH, rect);
   const pad = chrome === 'card' ? m.pad : 0;
   const title = !!inst.title?.trim() && chrome === 'card' && rect.h - 2 * pad - m.titleBar >= MIN_LINE_PX;
@@ -463,7 +483,8 @@ export function tileBoxes(theme: Theme, screenH: number, inst: WidgetInstance, r
   // times bigger, so it fills the same space with bigger (or smaller) type.
   // Its box keeps its top-left corner, so widgets see nothing unusual.
   // The screen's text size multiplies every widget's own zoom.
-  const zoom = Math.round(zoomOf(inst) * textScale * 100) / 100;
+  // With no zoom of its own, a big tile gives it one (unless the screen's is already bigger).
+  const zoom = Math.round((inst.zoom === undefined && def ? Math.max(textScale, growthOf(def, outer)) : zoomOf(inst) * textScale) * 100) / 100;
   const box: Box = zoom === 1 ? outer : { x: outer.x, y: outer.y, w: Math.max(1, outer.w / zoom), h: Math.max(1, outer.h / zoom) };
   return { outer, box, zoom, title };
 }
@@ -473,7 +494,7 @@ function drawTileContent(g: SKRSContext2D, input: ComposeInput, r: Resolved, rec
   const m = chromeMetrics(theme, input.screen.height, rect);
   if (chrome === 'card') drawCard(g, rect, theme);
   const pad = chrome === 'card' ? m.pad : 0;
-  const { outer, box, zoom, title } = tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale);
+  const { outer, box, zoom, title } = tileBoxes(theme, input.screen.height, r.inst, rect, chrome, input.screen.textScale, r.def);
   if (title) {
     g.font = `${m.title}px "${theme.fonts.sans}"`;
     g.fillStyle = theme.colors.inkDim;

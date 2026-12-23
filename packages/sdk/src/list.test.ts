@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { localize, type Localized } from './i18n.ts';
-import { drawEmpty, drawMore, listLayout, listOptions, moreLabel, type ListSpec } from './list.ts';
+import { drawEmpty, drawMore, listLayout, listOptions, moreLabel, rowGrowth, type ListSpec } from './list.ts';
 import type { Graphics, RenderContext } from './plugin.ts';
 import { defaultsOf, t, toJsonSchema, validate } from './schema.ts';
 import { DEFAULT_THEME } from './theme.ts';
@@ -100,8 +100,24 @@ test('never zero rows when one fits: the "+N more" line is squeezed or left out'
   assert.deepEqual([d.shown, d.rowH, d.more], [1, 14, null]);
 });
 
+test('a big box: max grows with it both ways, min and small boxes do not', () => {
+  // Up to a third of a panel, as declared: a wide strip or a narrow column does not balloon its rows.
+  for (const b of [box(260, 480), box(190, 1900), box(400, 400)]) assert.equal(rowGrowth(b), 1);
+  assert.equal(rowGrowth(box(520, 960)), 2);
+  assert.equal(rowGrowth(box(2000, 3800)), 3);
+  // A column: 30 % more, from the height it has to spare.
+  assert.equal(rowGrowth(box(1800, 440)), 1.3);
+  // Few rows on a monitor are read from afar; many are as many as before.
+  const few = listLayout(box(520, 960), 4, {}, ONE);
+  assert.deepEqual([few.rowH, few.shown, few.textSize], [92, 4, 55]);
+  const many = listLayout(box(520, 960), 40, {}, ONE);
+  assert.deepEqual([many.rowH, many.shown], [22, 22]);
+  // The line under them grows too, still no taller than a row.
+  assert.equal(listLayout(box(520, 960), 5, { rows: 2 }, ONE).more!.h, 55);
+});
+
 test('textSize and detailSize follow the row, so they stop growing with it', () => {
-  const one = listLayout(box(400, 600), 2, { rows: 2 }, CI);
+  const one = listLayout(box(250, 600), 2, { rows: 2 }, CI);
   assert.deepEqual([one.layout, one.rowH, one.textSize, one.detailSize], ['one-line', 46, 28, 22]);
   const det = listLayout(box(400, 300), 2, { rows: 2 }, CI);
   assert.deepEqual([det.layout, det.rowH, det.textSize, det.detailSize], ['detailed', 80, 34, 24]);

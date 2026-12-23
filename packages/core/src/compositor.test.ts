@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createCanvas, type Canvas } from '@napi-rs/canvas';
-import { DEFAULT_THEME, definePlugin, defineWidget, t, themeById } from '@kiosko/sdk';
-import { MIN_LINE_PX, chromeMetrics, composePage, composeWidget, rotateCanvas, tileBoxes } from './compositor.ts';
+import { DEFAULT_THEME, definePlugin, defineWidget, listOptions, t, themeById } from '@kiosko/sdk';
+import { MIN_LINE_PX, chromeMetrics, composePage, composeWidget, growthOf, rotateCanvas, tileBoxes } from './compositor.ts';
 import type { Page } from './config/model.ts';
 import type { TurnMemos } from './layout/stack.ts';
 import { normalize as norm } from './config/store.ts';
@@ -213,6 +213,29 @@ test('zoom: the card title stays as it is; only the content is scaled', () => {
   const z = probes[0]!.box;
   assert.deepEqual([z.x, z.y], [plain.x, plain.y]);
   assert.ok(Math.abs(z.w - plain.w / 1.25) < 1e-9 && Math.abs(z.h - plain.h / 1.25) < 1e-9);
+});
+
+test('a tile much bigger than the preferred size: a card is painted bigger; scenes, lists and a zoom of the user are not touched', () => {
+  const size = { preferred: { w: 400, h: 200 } };
+  const big = { w: 2000, h: 1000 };
+  assert.equal(growthOf({ size }, big), 4 - 1);
+  assert.equal(growthOf({ size }, { w: 1000, h: 500 }), 2);
+  assert.equal(growthOf({ size }, { w: 500, h: 250 }), 1, 'a quarter bigger: as it was');
+  assert.equal(growthOf({ size }, { w: 2000, h: 200 }), 1, 'bigger one way only');
+  assert.equal(growthOf({}, big), 1, 'no preferred size');
+  assert.equal(growthOf({ size, chrome: 'bare' }, big), 1);
+  assert.equal(growthOf({ size, options: t.object({ ...listOptions() }) }, big), 1, 'its rows grow in listLayout');
+  assert.equal(growthOf({ size: { ...size, grow: false } }, big), 1);
+  assert.equal(growthOf({ size: { ...size, grow: true }, chrome: 'bare' }, big), 3);
+  // In the tile: the box it gets, unless the user (or a bigger text size of the screen) says otherwise.
+  const rect = { x: 0, y: 0, w: 1000, h: 500 };
+  const inst = { id: 'a', type: 'x/y', options: {} };
+  const b = tileBoxes(DEFAULT_THEME, 500, inst, rect, 'bare', 1, { size });
+  assert.deepEqual([b.zoom, b.box.w, b.box.h, b.outer.w], [2, 500, 250, 1000]);
+  assert.equal(tileBoxes(DEFAULT_THEME, 500, { ...inst, zoom: 1 }, rect, 'bare', 1, { size }).zoom, 1);
+  assert.equal(tileBoxes(DEFAULT_THEME, 500, { ...inst, zoom: 0.8 }, rect, 'bare', 1, { size }).zoom, 0.8);
+  assert.equal(tileBoxes(DEFAULT_THEME, 500, inst, rect, 'bare', 1.5, { size }).zoom, 2, 'not on top of each other');
+  assert.equal(tileBoxes(DEFAULT_THEME, 500, inst, rect, 'bare', 3, { size }).zoom, 3);
 });
 
 test('zoom is part of the tile cache key', () => {
