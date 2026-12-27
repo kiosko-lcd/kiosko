@@ -22,7 +22,9 @@
  * `min` and `max` px. `rows` = N shows N items, in rows of the box's height
  * divided by N but never taller than `max` (the rest of the box stays empty,
  * below them) nor shorter than `min` (then fewer rows). Items left out are
- * counted in "+N more", a compact line under the last row.
+ * counted in "+N more", a compact line under the last row. In a big box
+ * (a whole monitor) `max` grows with it (`rowGrowth`), so a few rows are
+ * read from as far as the rest of the screen.
  */
 import type { Localized } from './i18n.ts';
 import type { Box, Graphics, RenderContext } from './plugin.ts';
@@ -81,7 +83,7 @@ export function listOptions(o: { rows?: number; layouts?: readonly ListLayout[];
 export interface RowSize {
   /** Smallest row that can still be read. */
   min: number;
-  /** Tallest row: rows never grow past it, however few they are (the rest of the box stays empty). */
+  /** Tallest row in a box of an ordinary size: rows never grow past it, however few they are (the rest of the box stays empty). In a big box, times `rowGrowth(box)`. */
   max: number;
 }
 
@@ -104,7 +106,7 @@ export interface ListSpec<L extends ListLayout = ListLayout> {
 export interface ListPlan<L extends ListLayout = ListLayout> {
   /** The layout to draw (`auto` already resolved). */
   layout: L;
-  /** Height of every row, in px: between the layout's `min` and `max` (less only in a box shorter than one row). */
+  /** Height of every row, in px: between the layout's `min` and `max` times `rowGrowth(box)` (less only in a box shorter than one row). */
   rowH: number;
   /** One box per row to draw, top to bottom from the top of the box: item i goes in `rows[i]`. */
   rows: Box[];
@@ -126,9 +128,25 @@ const TOLERANCE = 0.1;
 const MIN_MORE_H = 12;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-/** Height of the "+N more" line under rows of `rowH` px: 60 % of a row, between 18 and 28 px, never more than a row. */
-export function moreHeight(rowH: number): number {
-  return Math.min(clamp(Math.round(rowH * 0.6), 18, 28), rowH);
+/** The box up to which rows keep their own `max`: about a third of a panel. */
+const ORDINARY = { w: 480, h: 260 };
+/** How many times `max` rows get in the biggest boxes. */
+const MAX_GROWTH = 3;
+
+/**
+ * How many times taller than its `max` a row can be in this box: 1 up to
+ * 480×260, then as many times as the box is bigger both ways, up to 3. A
+ * box much taller than wide gets 30 % more: its rows have room to breathe
+ * but no more width for their text.
+ */
+export function rowGrowth(box: Pick<Box, 'w' | 'h'>): number {
+  const k = clamp(Math.min(box.w / ORDINARY.w, box.h / ORDINARY.h), 1, MAX_GROWTH);
+  return box.h > ORDINARY.h * 2 && box.h >= box.w * 1.5 ? Math.min(MAX_GROWTH, k * 1.3) : k;
+}
+
+/** Height of the "+N more" line under rows of `rowH` px: 60 % of a row, between 18 and 28 px (times `growth` in a big box), never more than a row. */
+export function moreHeight(rowH: number, growth = 1): number {
+  return Math.min(clamp(Math.round(rowH * 0.6), 18, 28 * growth), rowH);
 }
 
 /**
@@ -136,7 +154,7 @@ export function moreHeight(rowH: number): number {
  * `layout`) and the widget's row heights. Pure: no drawing, no canvas.
  *
  * - `rows` 0: rows of `box.h / count` (at least `minRows`), clamped to the
- *   layout's `min`–`max`; as many as fit.
+ *   layout's `min`–`max` (`max` times `rowGrowth(box)`); as many as fit.
  * - `rows` N: N items in rows of `box.h / N` clamped the same way, so they
  *   never balloon; fewer when N rows don't fit at `min`.
  * - Items left out: a compact "+N more" line (`more`) right under the last
@@ -151,7 +169,8 @@ export function listLayout<L extends ListLayout>(box: Box, count: number, option
   const layout: L = want && want !== 'auto' && declared.includes(want) ? want : (spec.auto?.(box, fixed > 0 ? Math.min(fixed, n) : n) ?? declared[0]!);
   const size = spec.sizes[layout] ?? spec.sizes[declared[0]!];
   const min = Math.max(1, size.min);
-  const max = Math.max(min, size.max);
+  const growth = rowGrowth(box);
+  const max = Math.max(min, size.max * growth);
   const h = Math.max(0, box.h);
   const text = (rowH: number) => {
     const textSize = Math.round(rowH * (layout === 'detailed' ? 0.42 : 0.6));
@@ -168,7 +187,7 @@ export function listLayout<L extends ListLayout>(box: Box, count: number, option
   let more: Box | null = null;
   if (shown < n) {
     // Items left out: the same rows over a compact "+N more" line.
-    let moreH = Math.min(spec.moreH ?? moreHeight(rowH), rowH);
+    let moreH = Math.min(spec.moreH ?? moreHeight(rowH, growth), rowH);
     rowH = clamp((h - moreH) / divisor, min, max);
     shown = Math.min(target, fits(h - moreH, rowH));
     if (shown < 1) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { checkIntegrity, integrityOf, readTarGz, safeTarPath } from './tar.ts';
+import { MAX_TARBALL_BYTES, checkIntegrity, integrityOf, readTarGz, safeTarPath } from './tar.ts';
 import { makeTar, makeTgz, paxRecord } from './fixtures/tar.ts';
 
 const want = (p: string) => p === 'package/kiosko-manifest.json' || /^package\/docs\/[^/]+\.(png|jpg|webp)$/.test(p);
@@ -48,6 +48,12 @@ test('readTarGz: stops at its size limit (a gzip bomb)', () => {
   const big = gzipSync(Buffer.alloc(3 * 1024 * 1024));
   assert.throws(() => readTarGz(big, () => true, 1024 * 1024), /more than/);
   assert.throws(() => readTarGz(gzipSync(makeTar([{ path: 'package/a', body: 'x'.repeat(2000) }]).subarray(0, 1024)), () => true), /truncated/);
+});
+
+test('readTarGz: a plugin with 40 MB of pictures is read; past its own limit, a bomb', () => {
+  const plugin = makeTgz([{ path: 'package/assets/large.webp', body: Buffer.alloc(40 * 1024 * 1024) }, { path: 'package/kiosko-manifest.json', body: '{"manifest":1}' }]);
+  assert.deepEqual([...readTarGz(plugin, want).files.keys()], ['package/kiosko-manifest.json']);
+  assert.throws(() => readTarGz(gzipSync(Buffer.alloc(MAX_TARBALL_BYTES + 1)), want), /more than 67 MB/);
 });
 
 test('checkIntegrity: what npm says the tarball is', () => {

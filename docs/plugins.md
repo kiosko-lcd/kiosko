@@ -266,6 +266,17 @@ size, `zoom` on the instance, 0.5–2). The compositor hands the widget a box
 `zoom` times smaller and scales the drawing, so there is nothing to do but
 size everything from `ctx.box`, which every widget should do anyway.
 
+**Big tiles.** On a whole monitor a widget designed for 400×200 would be
+small print in a corner. While the user sets no zoom, Kiosko paints a card
+bigger once its tile is over 1.25 times its `size.preferred` both ways, up to
+3 times: `render` gets a box not much bigger than `preferred`, so declare the
+size it looks best at. Two kinds are left as they are, because they grow by
+themselves: `chrome: 'bare'` widgets (scenes, photos), and lists with the
+shared `rows` option, which show more rows, or taller ones (`listLayout`).
+`size: { …, grow: false }` opts a card out (a map or a table that shows more
+in more room), `grow: true` opts one in. Look at yours at 1904×1064 and in a
+column (446×900), not only at the size it is dropped at.
+
 Rules of thumb that come from running these panels 24/7:
 
 - **Darkness is the normal state.** Use `ink`/`inkDim` for information and spend
@@ -377,7 +388,8 @@ export const reviews = defineWidget({
   `layout` (`auto` plus those). One layout: no `layout` option.
 - `listLayout(box, count, options, spec)` returns `{ layout, rowH, rows,
   shown, hidden, more, textSize, detailSize }`. Rows are never taller than
-  the layout's `max` nor shorter than its `min`; they start at the top of
+  the layout's `max` nor shorter than its `min` (in a box over 480×260 `max`
+  grows with it, up to 3 times: `rowGrowth(box)`); they start at the top of
   the box and whatever is left stays empty below them. With `rows` 0 they
   are `box.h / count` (`minRows` sizes for at least that many), as many as
   fit. With `rows` N, N items in rows of `box.h / N`; fewer when N don't fit

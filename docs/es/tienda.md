@@ -450,7 +450,7 @@ Script nuevo `scripts/store/build-index.ts` (llamado desde
    anteriores que no estén en caché), **se comprueba su `integrity`** y se
    extrae **solo** `package/kiosko-manifest.json` y `package/docs/*` con un
    lector de tar en streaming (nada se escribe fuera de un directorio
-   temporal; rutas con `..` o enlaces se rechazan; tope de 20 MB). No se
+   temporal; rutas con `..` o enlaces se rechazan; tope de 64 MB). No se
    ejecuta nada del paquete. Sin manifiesto: entrada mínima con lo que dice
    `package.json` (`kiosko.sdk`, `kiosko.languages`, `os`) y `health.manifest:
    'missing'`.

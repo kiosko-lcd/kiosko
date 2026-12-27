@@ -406,8 +406,16 @@ export interface WidgetDefinition<OF extends ObjectField<any> = ObjectField<any>
   /**
    * Sizes in panel pixels. `min` is a hard limit enforced by the editor;
    * `preferred` is what it uses when the widget is dropped.
+   *
+   * In a tile much bigger than `preferred` both ways (a widget on a whole
+   * monitor), Kiosko paints a card bigger, as its zoom does, so it is read
+   * from as far as the rest: `render` gets a box not much bigger than
+   * `preferred`. `grow` says whether to: by default yes, except for what
+   * takes its size from the box by itself (`chrome: 'bare'`: scenes, photos;
+   * and lists with the shared `rows` option, whose rows grow in
+   * `listLayout`). A zoom the user sets always wins.
    */
-  size?: { min?: Size; preferred?: Size; max?: Size };
+  size?: { min?: Size; preferred?: Size; max?: Size; grow?: boolean };
   /** How the cell frames it: a card with optional title (default) or bare, edge to edge (scenes, photos). */
   chrome?: 'card' | 'bare';
   /**
