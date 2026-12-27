@@ -29,6 +29,16 @@
       "types": "./dist/git.d.ts",
       "default": "./dist/git.js"
     },
+    "./asks": {
+      "source": "./src/asks.ts",
+      "types": "./dist/asks.d.ts",
+      "default": "./dist/asks.js"
+    },
+    "./messages": {
+      "source": "./src/messages.ts",
+      "types": "./dist/messages.d.ts",
+      "default": "./dist/messages.js"
+    },
     "./cli": {
       "source": "./src/cli.ts",
       "types": "./dist/cli.d.ts",

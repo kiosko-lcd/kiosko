@@ -83,6 +83,51 @@ ready-to-paste snippets). `PermissionRequest` marks the session as waiting for
 your permission, with the tool it wants to run; Codex has no Notification
 event, so it is the one to hook there.
 
+## Answering a permission prompt from a panel (experimental)
+
+`agent-sessions-hook --ask`, on Claude Code's `PermissionRequest` only, also
+leaves the prompt in `asks/` (next to `sessions/`, readable by you alone) and
+waits for an answer; Kiosko's **Answer your agents** widget shows it with
+Allow and Deny. The other events keep the plain command: they take away the
+prompts you answered in the terminal.
+
+```json
+"PermissionRequest": [{ "hooks": [{ "type": "command", "command": "agent-sessions-hook --ask", "timeout": 600 }] }]
+```
+
+- The prompt is on the terminal at the same time, and the first answer wins.
+- No answer, an error, or no panel listening: the terminal decides. It never
+  allows by default.
+- A command that is too long, or that has a secret hidden in it, can only be
+  denied from the panel. Invisible and text-reordering characters are written
+  out (`\u{202e}`).
+- A Deny may carry words (`said`): what the user wants instead. They reach the
+  agent as the user's; an Allow can't have any.
+- Questions and plans (`AskUserQuestion`, `ExitPlanMode`) stay in the terminal.
+- In `claude -p` it doesn't ask: Claude Code would wait for the answer there.
+- `--ask 120` waits 120 seconds instead of 570. Keep it under the hook's `timeout`.
+
+`@loksly/agent-sessions/asks` has the functions for other clients: `listen`,
+`readAsks`, `answerAsk`.
+
+## Telling a session something from a panel (experimental)
+
+`agent-sessions-hook --wait`, on Claude Code's `SessionStart` and `Stop` as a
+background hook, waits for a message and wakes the session with it, idle or
+at work:
+
+```json
+"Stop": [{ "hooks": [{ "type": "command", "command": "agent-sessions-hook --wait", "asyncRewake": true, "timeout": 86400 }] }]
+```
+
+- `@loksly/agent-sessions/messages` has `canReach`, `sendMessage`, `isPending`
+  and `withdrawMessage`. A message is taken once or withdrawn, never both.
+- It doesn't wait in `claude -p`, which would not end. `--wait-apps` also waits in
+  the desktop app and VS Code.
+- `--wait 3600` waits an hour instead of a day.
+- `messages/` is next to `sessions/`, for you alone: who can write there can
+  give your agents orders.
+
 ## Reading it
 
 ```ts
