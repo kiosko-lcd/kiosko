@@ -25,7 +25,7 @@ function setupVoice(voice: Voice | null, commands: string[], clock = () => 0) {
 }
 const T = SETTLE_MS;
 
-test('mini: finds the deck by its USB ids, and only that one', (t) => {
+test('mini: finds the deck by its USB ids, and only that one', { skip: process.platform === 'win32' }, (t) => {
   const sys = mkdtempSync(join(tmpdir(), 'hidraw-'));
   t.after(() => rmSync(sys, { recursive: true, force: true }));
   const put = (n: string, id: string) => {
