@@ -13,6 +13,28 @@ Die Zahlen stammen aus den Messungen, die für jede Änderung gemacht wurden.
 USB-Panels, einem ESP32-Bildschirm und rund 30 Plugins; bei dir sehen sie
 anders aus.
 
+## 0.2.37: Kioskitos Gesicht und leichtere Zwischenspiele
+
+- **Das Kioskito-Widget** (Grundlagen): Kioskitos Gesicht, überrascht,
+  solange ein KI-Agent auf dich wartet, zufrieden für zehn Minuten, nachdem
+  einer fertig ist, schlafend außerhalb deiner Arbeitszeit und sonst
+  lächelnd. Ab und zu blinzelt oder zwinkert es. Dazu gibt es eine Figur
+  für den 3D-Druck, die im Kopf den 1,47"-WLAN-Bildschirm trägt
+  (brand/mascot/desk), ein noch nicht gedruckter Entwurf.
+- **Der Editor warnt vor Einbrennen**, wenn die Kacheln eines Bildschirms
+  länger als 10 Minuten an derselben Stelle bleiben und die
+  Pixelverschiebung klein ist, und bietet zwei Lösungen mit einem Klick: eine
+  gespiegelte Seite im Wechsel oder eine Verschiebung um 6 Pixel.
+- **Zwischenspiele kosten weniger auf einem Panel, das kopfüber oder
+  seitlich montiert ist**: 19 % weniger CPU pro Bild auf einem um 180°
+  gedrehten 1920×462-Panel. Auf dem Rechner des Maintainers machten die
+  Zwischenspiele alle fünf Minuten den Großteil von Kioskos CPU aus.
+- **Widgets füllen große Kacheln**: auf einem ganzen Monitor werden Karten
+  größer gemalt, und Listenzeilen wachsen mit der Kachel.
+- **Jede Version besteht eine Abhängigkeitsprüfung**, und das Docker-Image
+  wird vor der Veröffentlichung und jede Woche auf bekannte Schwachstellen
+  geprüft.
+
 ## 0.2.36: Der Editor fragt, wer du bist
 
 - **Nur du kannst den Editor benutzen.** Bisher konnte jedes Programm auf
