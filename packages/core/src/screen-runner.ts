@@ -961,6 +961,7 @@ export class ScreenRunner implements Runner {
     const kind = encodeFor(screen.device, screen.jpegQuality || 85);
     const canvas = CANVAS.createCanvas(screen.width, screen.height);
     const g = canvas.getContext('2d');
+    const { turnTo, snapshot } = this.frameCopies();
     // Kioskito's pictures, shared with the screens booting now and let go after.
     const held = acquireBootSprite();
     const kioskito = await held.ready;
@@ -974,11 +975,9 @@ export class ScreenRunner implements Runner {
         g.save();
         paintBoot(g, screen.width, screen.height, ms, look, kioskito);
         g.restore();
-        await this.emit(rotateCanvas(canvas, this.turn()), kind, screen.jpegQuality || 85, performance.now() - t0, { always: true, look: this.look('interlude', { interlude: { type: 'kiosko/boot', play: false } }) });
+        await this.emit(turnTo(canvas), kind, screen.jpegQuality || 85, performance.now() - t0, { always: true, look: this.look('interlude', { interlude: { type: 'kiosko/boot', play: false } }) });
         if (i % 4 === 0) {
-          const snap = CANVAS.createCanvas(canvas.width, canvas.height);
-          snap.getContext('2d').drawImage(canvas, 0, 0);
-          this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: Date.now(), image: lazyJpeg(snap), tiles: [], interlude: 'kiosko/boot', sleeping: false };
+          this.lastInfo = { screenId: screen.id, pageId: this.page?.id ?? null, at: Date.now(), image: lazyJpeg(snapshot(canvas)), tiles: [], interlude: 'kiosko/boot', sleeping: false };
           this.rt.frame(this.lastInfo);
         }
         const wait = start + ((i + 1) * 1000) / fps - Date.now();
@@ -1062,6 +1061,7 @@ export class ScreenRunner implements Runner {
     const kind = encodeFor(this.screen.device, this.screen.jpegQuality || 85);
     const canvas = CANVAS.createCanvas(this.screen.width, this.screen.height);
     const g = canvas.getContext('2d');
+    const { turnTo, snapshot } = this.frameCopies();
     const shows = this.look('interlude', { interlude: { type: due.type, play: playing } });
     let start = Date.now();
     // maxSeconds is a time: a screen slower than the interlude's fps plays fewer frames, not longer.
@@ -1083,12 +1083,10 @@ export class ScreenRunner implements Runner {
         g.restore();
       }
       // Encoded off the JS thread: meanwhile the other screens paint and play.
-      await this.emit(rotateCanvas(canvas, this.turn()), kind, this.screen.jpegQuality || 85, performance.now() - t0, { always: true, look: shows });
+      await this.emit(turnTo(canvas), kind, this.screen.jpegQuality || 85, performance.now() - t0, { always: true, look: shows });
       if (i % 3 === 0) {
         // The interlude draws every frame on the same canvas: snapshot it.
-        const snap = CANVAS.createCanvas(canvas.width, canvas.height);
-        snap.getContext('2d').drawImage(canvas, 0, 0);
-        this.lastInfo = { screenId: this.screen.id, pageId: this.page?.id ?? null, at: Date.now(), image: lazyJpeg(snap), tiles: [], interlude: due.type, sleeping: false };
+        this.lastInfo = { screenId: this.screen.id, pageId: this.page?.id ?? null, at: Date.now(), image: lazyJpeg(snapshot(canvas)), tiles: [], interlude: due.type, sleeping: false };
         this.rt.frame(this.lastInfo);
       }
       const wait = start + ((i + 1) * 1000) / fps - Date.now();
@@ -1106,6 +1104,39 @@ export class ScreenRunner implements Runner {
     this.last = null;
     this.dirty = true;
     return true;
+  }
+
+  /**
+   * For a loop that paints every frame on one canvas (an interlude, the boot
+   * animation): `turnTo` turns a frame the panel's way round, `snapshot`
+   * copies one for the editor (`FrameInfo.image` paints it lazily, after the
+   * loop has painted over the canvas). Both paint over the same two canvases
+   * again and again instead of making new ones: at 6–15 fps on a 1920×462
+   * bar, a new canvas a frame was 3.5 MB outside V8's heap each time.
+   * Sending awaits the encode, which takes what is on the canvas when it
+   * starts, so the turned one can be painted again for the next frame; the
+   * snapshot shown last is never painted over (`take`'s `keep`).
+   */
+  private frameCopies(): { turnTo: (c: Canvas) => Canvas; snapshot: (c: Canvas) => Canvas } {
+    const turned = new FrameCanvases();
+    const snaps = new FrameCanvases();
+    let shown: Canvas | null = null;
+    return {
+      turnTo: (c) => {
+        const r = this.turn();
+        if (!r) return c;
+        const swap = r === 90 || r === 270;
+        return rotateCanvas(c, r, turned.take(swap ? c.height : c.width, swap ? c.width : c.height));
+      },
+      snapshot: (c) => {
+        const snap = snaps.take(c.width, c.height, shown);
+        const sg = snap.getContext('2d');
+        sg.clearRect(0, 0, snap.width, snap.height);
+        sg.drawImage(c, 0, 0);
+        shown = snap;
+        return snap;
+      },
+    };
   }
 
   /**

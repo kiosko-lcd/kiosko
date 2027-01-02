@@ -33,6 +33,16 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   Wi-Fi screen, with the widget as its face and its USB-C cable as its tail
   (brand/mascot/desk). It is a design, not printed yet.
 
+### Changed
+
+- **Interludes cost less on a turned screen.** A panel mounted upside down
+  (or sideways) used to get a new canvas for every frame of an interlude and
+  of the boot animation, turned, plus another for the editor's picture every
+  few frames. They now paint over the same two. Measured on a 1920×462 panel
+  turned 180° playing at 30 fps: 19 % less CPU a frame (49 → 40 ms) and 60 %
+  fewer page faults. On the maintainer's machine the interludes on its three
+  panels, every five minutes, took most of Kiosko's CPU.
+
 ### Security
 
 - **Every release passes a dependency audit.** Known vulnerabilities and
