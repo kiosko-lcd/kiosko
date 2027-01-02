@@ -17,6 +17,8 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
 
 ## [Unreleased]
 
+## [0.2.37] - 2027-01-02
+
 ### Added
 
 - **The editor warns about burn-in.** When a screen's tiles stay in the
@@ -42,6 +44,13 @@ about 30 plugins. Your numbers will differ with your screens and widgets.
   turned 180° playing at 30 fps: 19 % less CPU a frame (49 → 40 ms) and 60 %
   fewer page faults. On the maintainer's machine the interludes on its three
   panels, every five minutes, took most of Kiosko's CPU.
+- **Widgets fill big tiles.** On a whole monitor, a widget made for a
+  panel's tile was small print in a corner. A card with no zoom of its own
+  is now painted bigger once its tile is well over its preferred size both
+  ways, and the rows of lists grow with the tile.
+- **The store reads plugins of up to 64 MB unpacked** (it was 20 MB). The
+  office plugin, with its pictures for 4K screens, showed without its
+  pictures or its audit.
 
 ### Security
 
@@ -1243,6 +1252,7 @@ Updated plugins:
 - **news 0.3.0**: several news decks as source profiles, and a per-tile
   **topics** filter (words to include, `!word` to leave out).
 
+[0.2.37]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.36...v0.2.37
 [0.2.36]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.35...v0.2.36
 [0.2.35]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.34...v0.2.35
 [0.2.34]: https://github.com/kiosko-lcd/kiosko/compare/v0.2.33...v0.2.34

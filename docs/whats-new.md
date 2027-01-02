@@ -10,6 +10,24 @@ Numbers below come from the measurements made for each change. "On the
 maintainer's machine" means one real Linux setup with three USB panels, an
 ESP32 screen and about 30 plugins; yours will differ.
 
+## 0.2.37: Kioskito's face, and lighter interludes
+
+- **The Kioskito widget** (Essentials): Kioskito's face, surprised while an
+  AI agent waits for you, pleased for ten minutes after one finishes, asleep
+  outside your work hours, and otherwise smiling. Now and then it blinks or
+  winks. There is also a 3D-printable figure whose head holds the 1.47"
+  Wi-Fi screen (brand/mascot/desk), a design not printed yet.
+- **The editor warns about burn-in** when a screen's tiles stay in place for
+  more than 10 minutes with a small pixel shift, and offers two fixes in one
+  click: a mirrored page that takes turns with it, or a 6-pixel shift.
+- **Interludes cost less on a panel mounted upside down or sideways**: 19 %
+  less CPU a frame on a 1920×462 panel turned 180°. On the maintainer's
+  machine the interludes, every five minutes, took most of Kiosko's CPU.
+- **Widgets fill big tiles**: on a whole monitor, cards are painted bigger
+  and list rows grow with the tile.
+- **Every release passes a dependency audit**, and the Docker image is
+  scanned for known vulnerabilities before it is published and every week.
+
 ## 0.2.36: the editor asks who you are
 
 - **Only you can use the editor.** Until now any program on the computer

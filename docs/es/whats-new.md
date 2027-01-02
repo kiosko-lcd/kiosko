@@ -12,6 +12,29 @@ Las cifras salen de las mediciones que se hicieron para cada cambio. «En el
 equipo del autor» quiere decir una instalación real en Linux con tres paneles
 USB, una pantalla ESP32 y unos 30 plugins; las tuyas serán otras.
 
+## 0.2.37: la cara de Kioskito e interludios más ligeros
+
+- **El widget Kioskito** (Básicos): la cara de Kioskito, sorprendida
+  mientras un agente de IA te espera, contenta diez minutos después de que
+  uno acabe, dormida fuera de tu horario y sonriente el resto del tiempo. De
+  vez en cuando parpadea o guiña. Hay también una figura para imprimir en
+  3D que lleva en la cabeza la pantalla Wi-Fi de 1,47" (brand/mascot/desk);
+  es un diseño, aún sin imprimir.
+- **El editor avisa del quemado de pantalla** cuando las teselas de una
+  pantalla siguen en el mismo sitio más de 10 minutos con un desplazamiento
+  pequeño, y ofrece dos arreglos de un clic: una página en espejo que se
+  turna con ella o un desplazamiento de 6 píxeles.
+- **Los interludios gastan menos en un panel montado al revés o de lado**:
+  un 19 % menos de CPU por fotograma en un panel de 1920×462 girado 180°. En
+  el equipo del autor, los interludios de cada cinco minutos eran la mayor
+  parte de la CPU de Kiosko.
+- **Los widgets llenan las teselas grandes**: en un monitor entero, las
+  tarjetas se pintan más grandes y las filas de las listas crecen con la
+  tesela.
+- **Cada versión pasa una auditoría de dependencias**, y la imagen de Docker
+  se revisa en busca de vulnerabilidades conocidas antes de publicarse y
+  cada semana.
+
 ## 0.2.36: el editor pregunta quién eres
 
 - **Solo tú puedes usar el editor.** Hasta ahora cualquier programa del
