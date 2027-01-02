@@ -387,14 +387,15 @@ test('runtime: an interlude on a turned screen sends every frame turned, each on
     }],
   }));
   const rt = new Runtime(reg, norm({ screens: [{ id: 'a', name: 'a', width: 64, height: 16, maxFps: 30, rotate: 180, device: { driver: 'virtual' }, interludes: [{ id: 'x', type: 'i/half', enabled: false, everyMs: 3_600_000, maxSeconds: 10 }], pages: [] }] }));
-  const runner = (rt as unknown as { runners: Map<string, { device: { send: (b: Buffer) => Promise<void> } }> }).runners;
+  const runner = (rt as unknown as { runners: Map<string, { interlude: unknown; device: { send: (b: Buffer) => Promise<void> } }> }).runners;
   const frames: Buffer[] = [];
   rt.start();
   try {
     await sleep(100);
     const device = runner.get('a')!.device;
     const send = device.send.bind(device);
-    device.send = (b) => (frames.push(b), send(b));
+    // The interlude's frames only: the page's comes right after it (or before it starts), on a slow machine too.
+    device.send = (b) => (runner.get('a')!.interlude && frames.push(b), send(b));
     const before = frames.length;
     const pictures: Promise<Buffer>[] = [];
     rt.on('frame', (f: FrameInfo) => void (f.interlude === 'i/half' && pictures.push(Promise.resolve(f.image()))));
