@@ -596,12 +596,23 @@ export function composePage(input: ComposeInput): ComposeResult {
   return { canvas, tiles, idle: idles.length > 0 && idles.every(Boolean), nextAt: nextAt.v, animatable, sameAs, shift, widgets };
 }
 
-/** A canvas rotated for a panel mounted at `rotate` degrees. */
-export function rotateCanvas(src: Canvas, rotate: number): Canvas {
+/**
+ * A canvas rotated for a panel mounted at `rotate` degrees. `into` (of the
+ * rotated size) is painted over instead of making a new one: animations turn
+ * every frame, and a new 1920×462 canvas each time (3.5 MB outside V8's heap)
+ * kept the garbage collector and the kernel (page faults) busy.
+ */
+export function rotateCanvas(src: Canvas, rotate: number, into?: Canvas): Canvas {
   if (!rotate) return src;
   const swap = rotate === 90 || rotate === 270;
-  const out = createCanvas(swap ? src.height : src.width, swap ? src.width : src.height);
+  const w = swap ? src.height : src.width;
+  const h = swap ? src.width : src.height;
+  const out = into && into.width === w && into.height === h ? into : createCanvas(w, h);
   const g = out.getContext('2d');
+  if (out === into) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, h);
+  }
   g.translate(out.width / 2, out.height / 2);
   g.rotate((rotate * Math.PI) / 180);
   g.drawImage(src, -src.width / 2, -src.height / 2);

@@ -116,6 +116,26 @@ test('rotateCanvas swaps dimensions for 90/270 and keeps them for 180', () => {
   assert.equal(rotateCanvas(c, 0), c);
 });
 
+test('rotateCanvas paints over `into` when it is of the turned size, and makes a new one when it is not', () => {
+  const src = createCanvas(40, 10);
+  const sg = src.getContext('2d');
+  const into = createCanvas(40, 10);
+  const px = (c: Canvas, x: number, y: number) => [...c.getContext('2d').getImageData(x, y, 1, 1).data];
+  for (const [color, rgba] of [['#ff0000', [255, 0, 0, 255]], ['#0000ff', [0, 0, 255, 255]]] as const) {
+    sg.clearRect(0, 0, 40, 10);
+    // The left half only: turned 180°, it is the right half, and the left half is clear (nothing left of the frame before).
+    sg.fillStyle = color;
+    sg.fillRect(0, 0, 20, 10);
+    const out = rotateCanvas(src, 180, into);
+    assert.equal(out, into);
+    assert.deepEqual(px(out, 35, 5), rgba);
+    assert.deepEqual(px(out, 5, 5), [0, 0, 0, 0]);
+  }
+  const other = rotateCanvas(src, 90, into);
+  assert.notEqual(other, into, 'another size: a new canvas');
+  assert.deepEqual([other.width, other.height], [10, 40]);
+});
+
 test('the file device writes frame.jpg atomically and counts frames', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiosko-'));
   const dev = openDevice({ driver: 'file', dir }, () => undefined);

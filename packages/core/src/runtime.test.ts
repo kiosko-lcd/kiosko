@@ -374,6 +374,61 @@ test('runtime: an interlude played from the Play page gets the buttons, outlasts
   }
 });
 
+test('runtime: an interlude on a turned screen sends every frame turned, each on a clean canvas', async () => {
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const colors = ['#ff0000', '#00ff00', '#0000ff'];
+  const reg = new Registry();
+  reg.add(definePlugin({
+    id: 'i', name: 'I', version: '1',
+    interludes: [{
+      id: 'half', name: 'Half', fps: 30,
+      // The left half of each frame in a colour of its own, the rest clear.
+      prepare: async () => ({ frames: 12, draw: (g, i) => { g.clearRect(0, 0, 64, 16); g.fillStyle = colors[i % 3]!; g.fillRect(0, 0, 32, 16); } }),
+    }],
+  }));
+  const rt = new Runtime(reg, norm({ screens: [{ id: 'a', name: 'a', width: 64, height: 16, maxFps: 30, rotate: 180, device: { driver: 'virtual' }, interludes: [{ id: 'x', type: 'i/half', enabled: false, everyMs: 3_600_000, maxSeconds: 10 }], pages: [] }] }));
+  const runner = (rt as unknown as { runners: Map<string, { device: { send: (b: Buffer) => Promise<void> } }> }).runners;
+  const frames: Buffer[] = [];
+  rt.start();
+  try {
+    await sleep(100);
+    const device = runner.get('a')!.device;
+    const send = device.send.bind(device);
+    device.send = (b) => (frames.push(b), send(b));
+    const before = frames.length;
+    const pictures: Promise<Buffer>[] = [];
+    rt.on('frame', (f: FrameInfo) => void (f.interlude === 'i/half' && pictures.push(Promise.resolve(f.image()))));
+    rt.playInterlude('a', 'x');
+    await until(() => rt.status().screens[0]!.interlude !== null);
+    await until(() => rt.status().screens[0]!.interlude === null, 5000);
+    const sentFrames = frames.slice(before);
+    assert.equal(sentFrames.length, 12, 'every frame went');
+    // Rounded to 0 or 1 a channel: the frames are JPEG (no alpha: clear is black).
+    const px = async (jpeg: Buffer, x: number) => {
+      const img = await loadImage(jpeg);
+      const c = createCanvas(img.width, img.height);
+      c.getContext('2d').drawImage(img, 0, 0);
+      return [...c.getContext('2d').getImageData(x, 8, 1, 1).data.slice(0, 3)].map((v) => Math.round(v / 255));
+    };
+    const rgb = (hex: string) => [1, 3, 5].map((k) => Math.round(parseInt(hex.slice(k, k + 2), 16) / 255));
+    for (const [i, f] of sentFrames.entries()) {
+      // Turned 180°: the colour on the right, the left clear (nothing of the frame before).
+      assert.deepEqual(await px(f, 48), rgb(colors[i % 3]!), `frame ${i}, turned`);
+      assert.deepEqual(await px(f, 16), [0, 0, 0], `frame ${i}: nothing else on it`);
+    }
+    // The editor's pictures: the page's way round (the colour on the left), each a frame as it was.
+    assert.ok(pictures.length >= 4);
+    for (const p of pictures) {
+      const b = await p;
+      const left = await px(b, 16);
+      assert.ok(colors.some((h) => JSON.stringify(rgb(h)) === JSON.stringify(left)), `the editor's picture, unturned: ${left}`);
+      assert.deepEqual(await px(b, 48), [0, 0, 0]);
+    }
+  } finally {
+    rt.stop();
+  }
+});
+
 test('runtime: maxSeconds is a time, even on a screen slower than the interlude', async () => {
   const reg = new Registry();
   let drawn = 0;
